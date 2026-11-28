@@ -18,3 +18,13 @@ def _sem_wikidata(monkeypatch):
 
 # fixture "b" (bot de tradução) usada também por test_motores e test_parar_tarefa
 from tests.test_traducao_bot import b  # noqa: E402,F401
+
+
+@pytest.fixture(autouse=True)
+def _sem_github_nos_ports(monkeypatch):
+    """Lista de ports nativos consulta o GitHub: nos testes, nunca."""
+    from dc import ports_nativos
+
+    def sem_rede(*a, **k):
+        raise OSError("sem rede nos testes")
+    monkeypatch.setattr(ports_nativos.urllib.request, "urlopen", sem_rede)

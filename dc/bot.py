@@ -105,6 +105,7 @@ Aviso aqui quando o download terminar.
 
 /add [console] <magnet> — baixa (console: ps2 psx gc wii snes n64 gba psp nds switch)
 /busca <jogo> [plataforma] — procura em todas as plataformas (o mesmo que mandar só o nome)
+/ports — ports nativos (jogos recompilados para PC): versões, Linux, se você tem o jogo · /port <id>
 /melhores <plataforma e/ou gênero> — os mais bem avaliados (ex.: ps2 · fps · rpg psp); também vale mandar só "ps2" ou "fps"
 /sync — leva downloads concluídos para a biblioteca  (/sync tudo confirma pacotes grandes)
 /console <id ou nome> <console> — diz ou corrige o console de um download (também baixando)
@@ -152,6 +153,7 @@ class Bot:
         self.searches = {}
         self.buscas = {}  # uid -> (texto, chat, future) da busca multiplataforma em andamento
         self.descobertas = {}  # uid -> lista de "mais bem avaliados" sendo montada (dc/descobrir.py)
+        self.ports_pedidos = {}  # uid -> consulta de versões dos ports nativos (dc/ports_nativos.py)
         import threading
         self.trava = threading.RLock()  # laço do Telegram x thread de manutenção (ambos mexem em self.cfg)
 
@@ -308,6 +310,10 @@ class Bot:
             return self._iniciar_descoberta(uid, chat, pedido_desc)
         if cmd == "/dp":  # página da lista de melhores
             return self._pagina_descoberta(uid, args)
+        if cmd == "/ports":
+            return self._iniciar_ports(uid, chat)
+        if cmd == "/port":
+            return self._detalhe_port(args[0] if args else "")
         if cmd == "/avisar":
             texto = " ".join(args).strip()[:120]
             if not texto:
@@ -764,6 +770,8 @@ class Bot:
                 return (f"⭐ Buscando os jogos mais bem avaliados de {rotulo(c)}…\n"
                         f"(Se for encaminhar um .torrent ou magnet agora: próximo .torrent ou magnet = {c}.)")
             return f"Ok, próximo .torrent ou magnet = {c}. Pode encaminhar."
+        if re.fullmatch(r"\s*(?:ports?|ports? nativos?)\s*", text, re.I):
+            return self._iniciar_ports(uid, chat)
         from . import descobrir
         pedido_desc = descobrir.interpretar(text)
         if pedido_desc:
@@ -790,6 +798,78 @@ class Bot:
                             "future": self.search_pool.submit(busca.pesquisar, self.paths, texto)}
         alvo = f" ({rotulo(q['console'])})" if q.get("console") else " em todas as plataformas"
         return f"🔎 Pesquisando «{q['termos']}»{alvo}…"
+
+    # -- ports nativos (dc/ports_nativos.py) ---------------------------------------------------------
+    def _iniciar_ports(self, uid: int, chat: int) -> str:
+        from . import ports_nativos
+        if uid in self.ports_pedidos and not self.ports_pedidos[uid]["future"].done():
+            return "Ainda estou consultando os ports. Já mando."
+        ports = ports_nativos.catalogo(self.paths)
+        self.ports_pedidos[uid] = {"chat": chat, "future": self.search_pool.submit(
+            ports_nativos.releases, self.paths, ports)}
+        return "🛠️ Conferindo as últimas versões dos ports nativos…"
+
+    def notify_ports(self) -> None:
+        for uid, d in list(self.ports_pedidos.items()):
+            if not d["future"].done():
+                continue
+            self.ports_pedidos.pop(uid)
+            try:
+                cache = d["future"].result()
+            except Exception as e:  # noqa: BLE001
+                self.log(f"ports: {e!r}")
+                cache = {}
+            self.send(d["chat"], self._lista_ports(cache))
+
+    def _lista_ports(self, cache: dict) -> str:
+        from . import ports_nativos, transferir
+        mapa = transferir.carregar_mapa()
+        linhas = ["🛠️ Ports nativos (jogo recompilado para PC — roda sem emulador)"]
+        botoes = []
+        ports = ports_nativos.catalogo(self.paths)
+        ordem = {"serve": 0, "parcial": 1, "ferramenta": 3, "sem": 4}
+        ports.sort(key=lambda p: (not ports_nativos.na_biblioteca(p, mapa), ordem.get(p.get("situacao"), 2), p["jogo"]))
+        for p in ports:
+            c = cache.get(p["id"], {})
+            marcas = [ports_nativos.SITUACAO.get(p.get("situacao"), p.get("situacao", ""))]
+            if c.get("versao"):
+                marcas.append(f"{c['versao']} ({c.get('data') or '?'})" + (" prévia" if c.get("previa") else ""))
+            elif c.get("erro"):
+                marcas.append(c["erro"])
+            marcas.append("🐧 Linux" if c.get("linux") else "sem build Linux pronta" if c.get("versao") else "")
+            if ports_nativos.no_deck(p, Path.home()):
+                marcas.append("📥 instalado no Deck")
+            elif ports_nativos.na_biblioteca(p, mapa):
+                marcas.append("🎮 você tem o jogo")
+            linhas.append(f"• {p['jogo']} [{rotulo(p['console'])}]\n   " + " · ".join(m for m in marcas if m))
+            botoes.append((f"ℹ️ {p['jogo'][:40]}", f"/port {p['id']}"))
+        linhas.append("Aviso aqui quando sair versão nova de algum deles.")
+        self.next_buttons = botoes
+        return "\n".join(linhas)
+
+    def _detalhe_port(self, pid: str) -> str:
+        from . import ports_nativos, transferir
+        p = next((x for x in ports_nativos.catalogo(self.paths) if x["id"] == pid), None)
+        if not p:
+            return "Port desconhecido. Mande ports para ver a lista."
+        try:
+            c = json.loads((self.paths.state / "ports-releases.json").read_text("utf-8")).get(pid, {})
+        except (OSError, ValueError):
+            c = {}
+        tem = ports_nativos.na_biblioteca(p, transferir.carregar_mapa())
+        linhas = [f"🛠️ {p['jogo']} [{rotulo(p['console'])}]",
+                  f"Situação: {ports_nativos.SITUACAO.get(p.get('situacao'), p.get('situacao'))}",
+                  f"Última versão: {c.get('versao') or '?'} ({c.get('data') or 'sem data'})"
+                  + (" — prévia" if c.get("previa") else ""),
+                  f"Linux/Deck: {'tem build' if c.get('linux') else 'sem build pronta (só Windows ou compilar)'}",
+                  f"Precisa do jogo original: {p.get('dump', '—')}",
+                  f"Você tem o jogo na biblioteca: {'sim' if tem else 'não'}"
+                  + (" · já instalado no Deck" if ports_nativos.no_deck(p, Path.home()) else "")]
+        if p.get("notas"):
+            linhas.append(f"Observações: {p['notas']}")
+        linhas.append(c.get("url") or f"https://github.com/{p['repo']}")
+        self.next_buttons = [("◀ Lista de ports", "/ports")]
+        return "\n".join(linhas)
 
     def _iniciar_descoberta(self, uid: int, chat: int, pedido: dict) -> str:
         from . import descobrir
@@ -1768,6 +1848,17 @@ class Bot:
     def _manutencao_longa(self) -> None:
         """Tarefas que podem levar minutos (protetor, guardião, nuvem): SEM a trava, para não segurar o bot."""
         if True:
+            try:  # ports nativos: versão nova de algum port acompanhado (1x por dia)
+                marca = self.paths.state / "ports-conferidos"
+                if not marca.exists() or time.time() - marca.stat().st_mtime > 86400:
+                    marca.write_text("ok")
+                    from . import ports_nativos
+                    cache = ports_nativos.releases(self.paths, ports_nativos.catalogo(self.paths))
+                    for aviso in ports_nativos.novidades(self.paths, cache):
+                        if self.cfg.get("notify_chat"):
+                            self.send(self.cfg["notify_chat"], aviso)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"ports nativos: {e}")
             try:  # protetor de tela com a arte dos jogos: refeito 1x por dia (jogos novos, recentes primeiro)
                 marca = self.paths.state / "protetor-montado"
                 if not marca.exists() or time.time() - marca.stat().st_mtime > 86400:
@@ -1817,7 +1908,7 @@ class Bot:
         threading.Thread(target=self._laco_manutencao, name="manutencao", daemon=True).start()
         while True:
             try:
-                ups = self.call("getUpdates", offset=offset, timeout=2 if (self.searches or self.buscas or self.descobertas) else 25,
+                ups = self.call("getUpdates", offset=offset, timeout=2 if (self.searches or self.buscas or self.descobertas or self.ports_pedidos) else 25,
                                 allowed_updates='["message","callback_query"]')
             except Exception as e:  # noqa: BLE001 — sem rede: espera e tenta de novo
                 self.log(f"rede: {type(e).__name__}"); time.sleep(30); continue
@@ -1848,6 +1939,7 @@ class Bot:
                     self.notify_searches()
                     self.notify_buscas()
                     self.notify_descobertas()
+                    self.notify_ports()
                 except Exception as e:  # noqa: BLE001
                     self.log(f"entrega de busca: {type(e).__name__}")
             with self.trava:
