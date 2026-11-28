@@ -147,6 +147,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/silencioso — o que muda quando você joga (downloads limitados, tradução em prioridade baixa) · sim|nao · limite <MB/s>
 /fila — downloads em ordem (ou pergunte "o que está baixando?") · /prioriza <nome> — passa para o primeiro lugar
 /pausar <nome> · /retomar <nome> · /cancelar <nome> — um download só (cancelar não apaga o que já baixou)
 /pause · /resume — todos os downloads
@@ -709,6 +710,13 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd == "/silencioso":
+            from . import silencioso
+            if args[:1] and args[0].lower() in ("sim", "nao", "não", "liga", "desliga"):
+                silencioso.definir(P, ligado=args[0].lower() in ("sim", "liga"))
+            elif args[:1] == ["limite"] and len(args) > 1 and args[1].replace(",", ".").replace(".", "", 1).isdigit():
+                silencioso.definir(P, limite_kib=max(256, int(float(args[1].replace(",", ".")) * 1024)))
+            return silencioso.texto(P)
         if cmd in ("/parear", "/revogar"):  # aparelhos do app (Commander Mobile): código de uso único / cortar acesso
             from . import api
             nome = (args[:1] or [""])[0].lower()

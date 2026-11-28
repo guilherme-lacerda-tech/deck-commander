@@ -97,6 +97,13 @@ def power_loop(paths: Paths, interval: float = 30) -> None:
                             _log(paths, "power", fim)
         except Exception as e:  # noqa: BLE001 — repouso nunca derruba o serviço de energia
             _log(paths, "power", f"repouso: {e}")
+        try:  # modo silencioso (2.0 §22): jogo aberto = downloads limitados e serviços pesados em prioridade baixa
+            from . import silencioso
+            msg = silencioso.aplicar(paths, q, ops.game_running())
+            if msg:
+                _log(paths, "power", msg)
+        except Exception as e:  # noqa: BLE001 - nunca derruba o serviço de energia
+            _log(paths, "power", f"silencioso: {e}")
         if (state, why) != last_written:
             last_written = (state, why)
             try:
@@ -301,12 +308,16 @@ def main(argv: list[str]) -> int:
     if what == "power":
         power_loop(paths)
     elif what == "tests":
+        if ops.game_running():  # 2.0 §22: testes não disputam CPU com o jogo; o timer tenta de novo na próxima vez
+            print("adiado: jogo aberto"); return 0
         print(run_tests(paths, repo))
     elif what == "updates":
         print("\n".join(check_updates(paths)))
     elif what == "dashboard":
         dashboard(paths)
     elif what == "backup":
+        if ops.game_running():  # backup com muito disco espera o jogo fechar (o timer diário é Persistent)
+            print("adiado: jogo aberto"); return 0
         from . import backup, cli
         res = backup.create_snapshot(cli.backup_sources(paths), paths.backups, paths.quarantine, kind="config")
         print(res.path if res.ok else res.error)

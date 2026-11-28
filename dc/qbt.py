@@ -175,6 +175,13 @@ class Qbt:
         if hashes:
             self._req("torrents/start" if self.v5 else "torrents/resume", {"hashes": "|".join(hashes)})
 
+    def limite_download(self) -> int:
+        """Limite global de download em bytes/s (0 = sem limite)."""
+        return int(self._req("transfer/downloadLimit").decode().strip() or 0)
+
+    def definir_limite_download(self, bps: int) -> None:
+        self._req("transfer/setDownloadLimit", {"limit": str(int(bps))})
+
     def prioridade(self, hashes: list[str], onde: str) -> None:
         """Posição na fila do qBittorrent: "topo" (baixa primeiro), "subir", "descer", "fim"."""
         acao = {"topo": "topPrio", "subir": "increasePrio", "descer": "decreasePrio", "fim": "bottomPrio"}[onde]
