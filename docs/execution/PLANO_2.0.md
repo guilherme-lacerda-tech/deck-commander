@@ -19,7 +19,7 @@ sistema em 28/11, saves conferidos (falha anterior: passo de shaders sem tela; c
 | Item | Estado | Observação |
 |---|---|---|
 | Visual do plugin Decky sem "cara de IA" | HARDWARE_VALIDATED (tela inicial e Qualidade vistas no Deck, 28/11) | telas internas ainda prolixas: revisar texto tela a tela na Fase 5 |
-| RG505: plataformas (PSP, 3DS, GameCube, Master System, Genesis, GB, GBC) | IN_PROGRESS | 28/11: 2 ISOs PSP da memória interna → SD:PSP; PSP do Daijishō aponta só para SD:PSP (backup do banco em Download/dj-backup-20261128); sincronização total rodando (lenta: MD5 das ISOs). 3DS ganhou 9 itens vindos de primary:ROMS (regex aceita tudo): limpar e apontar para SD:3DS, que precisa ser escolhida na tela (permissão de pasta do Android). GC/MS/Genesis/GB/GBC idem |
+| RG505: plataformas (PSP, 3DS, GameCube, Master System, Genesis, GB, GBC) | IN_PROGRESS | 28/11: PSP OK (35 no Daijishō; causa: 5 plataformas apontavam para RG505-Library/ROMS sem permissão do Android e a sincronização falhava e recomeçava sem parar, 350% de CPU). 3DS: aceita só arquivos de 3DS, 9 itens errados removidos; o Pokémon X em SD:3DS ainda precisa da pasta escolhida na tela. GC/MS/Genesis/GB/GBC: pastas a escolher na tela. Backups do banco: Download/dj-backup-20261128 e ...b |
 | RG505: RetroArch, atualização de emuladores com backup | PENDING | |
 | RG505: bot separado → bot principal; rg505_sync sem pasta ".ISO" | PENDING | |
 | RG505: DNS/AdGuard sobrevivem a reinício e troca de rede | PENDING | precisa reiniciar o aparelho |
@@ -37,7 +37,10 @@ sistema em 28/11, saves conferidos (falha anterior: passo de shaders sem tela; c
 | Biblioteca única (/meusjogos com filtros, /instalados, /zerados, /pendentes, /jogando, /favoritos, /traduzidos, duplicados entre aparelhos) | INTEGRATION_TESTED | 205 jogos únicos, 41 em Deck+RG505 |
 | Estados do backlog (/marcar, "zerei X"), nunca abandona sozinho | UNIT_TESTED | |
 | /oquejogar e /surpresa com filtros, frases comuns | UNIT_TESTED | falta validar pelo Telegram |
-| Bot único: tirar regras do bot antigo do RG505 (Codex/rg505-commander) | PENDING | agente já faz o status; falta instalar jogo pelo bot principal (fila do RG505) |
+| Instalar no RG505 pelo bot principal (/instalar <jogo> = rg505, "instala X no RG505") — melhoria 2 | HARDWARE_VALIDATED | Super Tilt Bro (homebrew) Deck → PC → RG505, tamanho conferido, RG505 182 → 183 |
+| Aviso de espaço antes de baixar (melhoria 7) | INTEGRATION_TESTED | dc/armazenamento.py; falta um download real recusado |
+| Fila com prioridade: /fila, /prioriza, /pausar, /retomar, /cancelar (melhoria 8) | HARDWARE_VALIDATED (/fila real no Deck) | dc/fila.py |
+| Bot único: aposentar o bot antigo do RG505 (Codex/rg505-commander) | PENDING | status e instalação já no bot principal; faltam busca de tradução/comunidade e acordar o PC |
 
 ## Fases 2–6 (restante)
 
