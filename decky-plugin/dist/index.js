@@ -362,16 +362,36 @@ async function painel(acao, args) {
     }
 }
 
-const Sec = (title, ...kids) => h(D.PanelSection, { title }, ...kids.flat(2).filter(Boolean));
+// Visual 2.0 (28/11/2026, pedido do dono: "tirar a cara de IA"): sem emoji em títulos, botões e avisos; textos curtos;
+// menu no estilo das telas do próprio Steam (título, uma linha cinza de apoio e seta). Emoji que ainda vier do backend
+// é tirado aqui, num lugar só, para todas as telas mudarem juntas.
+const RX_EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3]/gu;
+const semEmoji = (t) => typeof t === "string" ? t.replace(RX_EMOJI, "").replace(/ {2,}/g, " ").trim() : t;
+const COR = { texto: "#dcdedf", apoio: "#8b929a", azul: "#1a9fff", ok: "#5ba32b", aviso: "#d8a03a", erro: "#e0574f",
+    trilho: "rgba(255,255,255,0.10)" };
+const Sec = (title, ...kids) => h(D.PanelSection, { title: semEmoji(title) }, ...kids.flat(2).filter(Boolean));
 const Row = (child, key) => h(D.PanelSectionRow, { key }, child);
 // Texto: também é uma "parada" do direcional (Focusable). Sem isso a seta pula de botão em botão e o texto entre
 // eles nunca entra na tela. Quebra palavra/caminho comprido em vez de cortar.
 const ESTILO_TXT = { fontSize: "13px", whiteSpace: "pre-wrap", overflowWrap: "anywhere", wordBreak: "break-word",
     padding: "4px 2px", lineHeight: "1.4" };
 const Txt = (t, style, key) => Row(D.Focusable
-    ? h(D.Focusable, { style: Object.assign({}, ESTILO_TXT, style || {}), onActivate: () => {} }, t)
-    : h("div", { style: Object.assign({}, ESTILO_TXT, style || {}) }, t), key);
-const Bt = (label, onClick, opts, key) => Row(h(D.ButtonItem, Object.assign({ layout: "below", onClick }, opts || {}), label), key);
+    ? h(D.Focusable, { style: Object.assign({}, ESTILO_TXT, style || {}), onActivate: () => {} }, semEmoji(t))
+    : h("div", { style: Object.assign({}, ESTILO_TXT, style || {}) }, semEmoji(t)), key);
+const Bt = (label, onClick, opts, key) => Row(h(D.ButtonItem, Object.assign({ layout: "below", onClick }, opts || {}), semEmoji(label)), key);
+// Item de menu: título, uma linha de apoio e seta (como as listas do próprio Steam)
+const Item = (titulo, apoio, onClick, key, destaque) => Row(h(D.ButtonItem, { layout: "below", onClick },
+    h("div", { style: { display: "flex", alignItems: "center", width: "100%", textAlign: "left", gap: "10px" } },
+        h("div", { style: { flex: 1, minWidth: 0 } },
+            h("div", { style: { fontSize: "15px", color: COR.texto } }, titulo,
+                destaque ? h("span", { style: { marginLeft: "8px", fontSize: "11px", padding: "1px 6px", borderRadius: "8px",
+                    background: COR.aviso, color: "#1b1f24", fontWeight: 600 } }, destaque) : null),
+            apoio ? h("div", { style: { fontSize: "12px", color: COR.apoio, marginTop: "2px", whiteSpace: "nowrap",
+                overflow: "hidden", textOverflow: "ellipsis" } }, apoio) : null),
+        h("div", { style: { color: COR.apoio, fontSize: "18px" } }, "›"))), key);
+// Ícone do plugin (SVG na cor do tema, no lugar do emoji): controle simples
+const IconePlugin = () => h("svg", { viewBox: "0 0 24 24", width: "1em", height: "1em", fill: "currentColor" },
+    h("path", { d: "M7 6h10a5 5 0 0 1 4.9 6l-.9 4.6a2.5 2.5 0 0 1-4.3 1.2L14.6 16H9.4l-2.1 1.8a2.5 2.5 0 0 1-4.3-1.2L2.1 12A5 5 0 0 1 7 6zm0 3v1.5H5.5v1.5H7v1.5h1.5V12H10v-1.5H8.5V9H7zm9.5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm-2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" }));
 const Toggle = (label, checked, onChange, description) => Row(h(D.ToggleField, { label, checked: !!checked, onChange, description }));
 const Campo = (label, value, onChange, opts) => Row(h(D.TextField, Object.assign({ label, value: value || "",
     onChange: (e) => onChange(e.target.value) }, opts || {})));
@@ -388,17 +408,19 @@ const Lista = (label, opcoes, sel, onChange) => Row(h("div", { className: "dc-li
 // Barra de progresso própria: o texto aparece inteiro (a do Steam corta com "…")
 const Barra = (pct, texto, resto, key) => {
     const tem = pct !== null && pct !== undefined;
-    const linhas = [h("div", { key: "t", style: { fontWeight: "bold" } }, texto + (tem ? " — " + pct + "%" : ""))];
-    if (tem) linhas.push(h("div", { key: "b", style: { height: "6px", background: "#ffffff22", borderRadius: "3px",
-        margin: "4px 0" } }, h("div", { style: { width: Math.max(0, Math.min(100, pct)) + "%", height: "100%",
-        background: "#1a9fff", borderRadius: "3px" } })));
-    if (resto) linhas.push(h("div", { key: "r", style: { opacity: 0.8 } }, resto));
+    const linhas = [h("div", { key: "t", style: { display: "flex", gap: "8px", fontSize: "14px", color: COR.texto } },
+        h("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, semEmoji(texto)),
+        tem ? h("span", { style: { color: COR.apoio } }, pct + "%") : null)];
+    if (tem) linhas.push(h("div", { key: "b", style: { height: "4px", background: COR.trilho, borderRadius: "2px",
+        margin: "6px 0 4px" } }, h("div", { style: { width: Math.max(0, Math.min(100, pct)) + "%", height: "100%",
+        background: COR.azul, borderRadius: "2px" } })));
+    if (resto) linhas.push(h("div", { key: "r", style: { fontSize: "12px", color: COR.apoio } }, semEmoji(resto)));
     return Txt(linhas, null, key);
 };
 const Qr = (src) => src ? Row(h("img", { src, style: { width: "220px", height: "220px", display: "block",
     margin: "6px auto", imageRendering: "pixelated", background: "#fff" } })) : null;
-const Msg = (m) => m ? Txt(m.erro ? "⚠️ " + m.erro : m.texto, { color: m.erro ? "#ff8a80" : "#8bc34a" }) : null;
-const Carregando = (d) => !d ? Txt("carregando…") : (!d.ok ? Txt("⚠️ " + d.erro, { color: "#ff8a80" }) : null);
+const Msg = (m) => m ? Txt(m.erro ? m.erro : m.texto, { color: m.erro ? COR.erro : COR.ok }) : null;
+const Carregando = (d) => !d ? Txt("Carregando…", { color: COR.apoio }) : (!d.ok ? Txt(d.erro, { color: COR.erro }) : null);
 
 function confirmar(titulo, texto, okTxt, onOK) {
     if (!D.showModal || !D.ConfirmModal) { onOK(); return; }
@@ -426,10 +448,10 @@ function useAcao(recarregar) {
     const [ocupado, setOcupado] = SP_REACT.useState(false);
     const fazer = async (acao, args) => {
         setOcupado(true);
-        setMsg({ texto: "aguarde…" });
+        setMsg({ texto: "Aguarde…" });
         const r = await painel(acao, args);
         setOcupado(false);
-        setMsg(r.ok ? { texto: r.texto || "feito ✅" } : { erro: r.erro });
+        setMsg(r.ok ? { texto: r.texto || "Feito." } : { erro: r.erro });
         if (recarregar) await recarregar();
         return r;
     };
@@ -448,67 +470,67 @@ function TelaInicio({ ir }) {
     const [d, recarregar] = useDados("status", {}, 10000);
     const [diag, setDiag] = SP_REACT.useState(null);
     const [msg, ocupado, fazer] = useAcao(recarregar);
-    // painel por contexto: com jogo aberto, só as telas úteis para ele (botão "ver todas" mostra o resto)
+    // painel por contexto: com jogo aberto, as telas úteis para ele vêm primeiro (o resto continua logo abaixo)
     const [ctx] = useDados("contexto", { appid: runningAppId() }, 15000);
-    const [tudo, setTudo] = SP_REACT.useState(false);
     const modo = ctx && ctx.ok ? ctx.modo : "nenhum";
     const UTEIS = { switch: ["detonado", "traducao", "qualidade", "atalhos", "musica"], retro: ["retro", "detonado", "traducao", "qualidade", "musica"],
         emulador: ["retro", "saves", "detonado", "traducao", "qualidade", "musica"], pc: ["pc", "qualidade", "musica"] };
-    const filtro = !tudo && UTEIS[modo];
-    const itens = [
-        ["telegram", "💬 Telegram"], ["downloads", "⬇️ Downloads"],
-        ["traducao", "🈯 Tradução" + (d && d.perguntas ? " (" + d.perguntas + " pergunta" + (d.perguntas > 1 ? "s" : "") + ")" : "")],
-        ["pc", "🖥️ PC (jogar os jogos do PC)"], ["transferir", "📦 Transferir jogos (Deck ⇄ PC)"],
-        ["retro", "🕹️ Retrô: botões de trás, histórico/voltar no tempo e filtros"],
-        ["saves", "💾 Rever e restaurar cópias de save"],
-        ["detonado", "📖 Detonado (passo a passo em português)"],
-        ["qualidade", "🎚️ Qualidade e controles"], ["desinstalar", "🗑️ Desinstalar jogos"], ["musica", "🎵 Música"],
-        ["conquistas", "🏆 Conquistas (RetroAchievements)"],
-        ["familia", "👪 Família"], ["atalhos", "📚 Biblioteca e desempenho"]];
-    const menu = Sec(filtro ? "Para " + (ctx.titulo || "este jogo") : "Configurar e usar",
-        itens.filter(([k]) => !filtro || filtro.includes(k)).map(([k, rotulo]) => Bt(rotulo, () => ir(k), null, "m" + k)),
-        filtro ? Bt("☰ Ver todas as telas", () => setTudo(true), null, "tudo")
-            : (tudo && UTEIS[modo] ? Bt("🎮 Só as telas deste jogo", () => setTudo(false), null, "menos") : null));
-    if (!d || !d.ok) return h("div", null, Sec("Status", Carregando(d)), menu);
+    const perguntas = d && d.ok && d.perguntas ? d.perguntas : 0;
+    const ITENS = {
+        retro: ["Retrô", "Botões de trás, histórico e filtros"], saves: ["Saves", "Rever e restaurar cópias"],
+        detonado: ["Detonado", "Passo a passo em português"], qualidade: ["Qualidade e controles", "Imagem, emulador e botões"],
+        musica: ["Música", "Spotify e trilhas"], downloads: ["Downloads", "Fila e repetidos"],
+        atalhos: ["Biblioteca e desempenho", "Atalhos, ports e melhorias"], transferir: ["Transferir", "Entre o Deck e o PC"],
+        desinstalar: ["Desinstalar", "Liberar espaço"], pc: ["PC", "Jogar os jogos do PC"],
+        traducao: ["Tradução", "Jogos em português"], conquistas: ["Conquistas", "RetroAchievements"],
+        telegram: ["Telegram", "Controle pelo celular"], familia: ["Família", "Jogar junto e compartilhar"] };
+    const GRUPOS = [["Jogar", ["retro", "saves", "detonado", "qualidade", "musica"]],
+        ["Biblioteca", ["downloads", "atalhos", "transferir", "desinstalar", "pc"]],
+        ["Conta e extras", ["traducao", "conquistas", "telegram", "familia"]]];
+    const item = (k) => Item(ITENS[k][0], ITENS[k][1], () => ir(k), "m" + k,
+        k === "traducao" && perguntas ? perguntas + (perguntas > 1 ? " perguntas" : " pergunta") : null);
+    const doJogo = UTEIS[modo];
+    const menu = [doJogo ? Sec((ctx && ctx.titulo) || "Este jogo", doJogo.map(item)) : null]
+        .concat(GRUPOS.map(([t, ks]) => Sec(t, ks.filter((k) => !doJogo || !doJogo.includes(k)).map(item))));
+    if (!d || !d.ok) return h("div", null, Sec("Agora", Carregando(d)), menu);
     const ativos = d.downloads.filter((x) => !x.concluido);
+    const resumo = d.espaco.map((e) => (/interna/.test(e.onde) ? "Interno" : /SD/.test(e.onde) ? "SD" : e.onde) + " " + e.livre_gb + " GB livres")
+        .concat(d.bateria !== null && d.bateria !== undefined ? ["Bateria " + d.bateria + "%"] : []).join("  ·  ");
     let diagRows = null;
     if (diag && diag !== "carregando") {
         diagRows = diag.ok
-            ? [Txt(diag.problemas.length ? "Encontrei " + diag.problemas.length + " ponto(s) para ver:"
-                : "✅ Tudo certo (" + diag.total + " verificações).", null, "dgt")]
-                .concat(diag.problemas.map((p, i) => Txt("• " + p.problema + ": " + p.detalhe + (p.acao ? " → " + p.acao : ""), null, "dg" + i)))
-            : Txt("⚠️ " + diag.erro, { color: "#ff8a80" });
+            ? [Txt(diag.problemas.length ? diag.problemas.length + (diag.problemas.length > 1 ? " pontos para ver" : " ponto para ver")
+                : "Tudo certo em " + diag.total + " verificações.", { color: diag.problemas.length ? COR.aviso : COR.ok }, "dgt")]
+                .concat(diag.problemas.map((p, i) => Txt([h("div", { key: "a", style: { color: COR.texto } }, semEmoji(p.problema)),
+                    h("div", { key: "b", style: { color: COR.apoio, fontSize: "12px" } }, semEmoji(p.detalhe + (p.acao ? " — " + p.acao : "")))], null, "dg" + i)))
+            : Txt(diag.erro, { color: COR.erro });
     }
     return h("div", null,
-        d.atualizacao ? Sec("🆕 Atualização disponível",
-            Txt("Versão de " + d.atualizacao.data + ": " + d.atualizacao.resumo, null, "at"),
-            Bt(ocupado ? "Atualizando…" : "Atualizar o Deck Commander", () => fazer("atualizar"), { disabled: ocupado }, "atb"),
-            Txt("Jogos, saves e configurações ficam como estão. Se algo ficar estranho, /voltar no Telegram desfaz.",
-                { opacity: 0.8 }, "atx"), Msg(msg)) : null,
-        Sec("Status",
-            d.safe_mode ? Txt("🛑 Modo seguro LIGADO: downloads e automações parados. " + (d.safe_motivo || ""), { color: "#ffb74d" }) : null,
-            d.erro_downloads ? Txt("⚠️ " + d.erro_downloads, { color: "#ffb74d" }) : null,
-            ativos.length ? ativos.map((x) => Barra(x.pct, x.nome, x.estado + (x.eta_min ? " · faltam ~" + x.eta_min + " min" : ""), x.hash))
-                : Txt("Downloads: nada baixando agora (" + d.downloads.length + " concluído(s))."),
-            d.downloads_pausados_energia ? Txt("🔌 Downloads esperando a tomada (" + d.motivo_energia + ")") : null,
-            d.traducoes.map((t) => Barra(t.pct, "🈯 " + t.titulo, t.status + (t.eta ? " · " + t.eta : ""), t.op)),
-            d.perguntas ? Txt("❓ Tem pergunta de tradução esperando você: abra Tradução.", { color: "#ffb74d" }) : null,
-            Txt("💾 Espaço livre: " + d.espaco.map((e) => e.livre_gb + " GB " + e.onde).join(" · ")
-                + (d.bateria !== null && d.bateria !== undefined ? "   🔋 " + d.bateria + "%" : "")),
-            !diag ? Txt("🩺 O Diagnóstico confere se está tudo funcionando (backup, BIOS, emuladores, controles, "
-                + "plugins, biblioteca) e lista o que ainda precisa da sua mão, com o que fazer. Ele só olha: não muda nada.",
-                { opacity: 0.85 }, "dgx") : null,
-            Bt(diag === "carregando" ? "Verificando… (até 1 min)" : "🩺 Verificar se está tudo certo", async () => {
+        d.atualizacao ? Sec("Atualização disponível",
+            Txt([h("div", { key: "a", style: { color: COR.texto } }, "Versão de " + d.atualizacao.data),
+                h("div", { key: "b", style: { color: COR.apoio, fontSize: "12px" } }, semEmoji(d.atualizacao.resumo))], null, "at"),
+            Bt(ocupado ? "Atualizando…" : "Atualizar agora", () => fazer("atualizar"), { disabled: ocupado }, "atb"),
+            Msg(msg)) : null,
+        Sec("Agora",
+            d.safe_mode ? Txt("Modo seguro ligado: downloads e automações parados. " + (d.safe_motivo || ""), { color: COR.aviso }) : null,
+            d.erro_downloads ? Txt(d.erro_downloads, { color: COR.aviso }) : null,
+            ativos.map((x) => Barra(x.pct, x.nome, x.estado + (x.eta_min ? " · faltam ~" + x.eta_min + " min" : ""), x.hash)),
+            d.downloads_pausados_energia ? Txt("Downloads esperando a tomada (" + d.motivo_energia + ")", { color: COR.apoio }) : null,
+            d.traducoes.map((t) => Barra(t.pct, "Tradução: " + t.titulo, t.status + (t.eta ? " · " + t.eta : ""), t.op)),
+            !ativos.length && !d.traducoes.length ? Txt("Nada em andamento.", { color: COR.apoio }, "nada") : null,
+            Txt(resumo, { color: COR.apoio, fontSize: "12px" }, "res")),
+        menu,
+        Sec("Sistema",
+            Bt(diag === "carregando" ? "Verificando…" : "Diagnóstico", async () => {
                 setDiag("carregando");
                 setDiag(await painel("diagnostico"));
-            }, { disabled: diag === "carregando" }),
+            }, { disabled: diag === "carregando", description: diag ? null : "Confere backup, BIOS, emuladores e serviços. Só olha, não muda nada." }),
             diagRows,
             Toggle("Modo seguro", d.safe_mode, (v) => confirmar(v ? "Ligar o modo seguro?" : "Desligar o modo seguro?",
                 v ? "Para os downloads e as automações (nada é apagado). Use se algo estiver dando errado."
                   : "Religa os downloads e as automações.", v ? "Ligar" : "Desligar",
-                () => fazer("safe_mode", { ligar: v })), "Desliga as automações sem apagar nada"),
-            Msg(msg)),
-        menu);
+                () => fazer("safe_mode", { ligar: v })), "Pausa as automações sem apagar nada"),
+            Msg(msg)));
 }
 
 // ---- 2. Telegram --------------------------------------------------------------------------------
@@ -1108,7 +1130,7 @@ function Panel() {
     if (!TEM_DFL) return h(AtalhosPanel, null);  // Decky sem os componentes: só o painel antigo
     if (!tela || !TELAS[tela]) return h(TelaInicio, { ir: setTela });
     return h("div", null,
-        h(D.PanelSection, null, h(D.PanelSectionRow, null, h(D.ButtonItem, { layout: "below", onClick: () => setTela(null) }, "← Voltar"))),
+        h(D.PanelSection, null, h(D.PanelSectionRow, null, h(D.ButtonItem, { layout: "below", onClick: () => setTela(null) }, "Voltar ao início"))),
         h(TELAS[tela], null));
 }
 
@@ -1136,7 +1158,7 @@ var index = definePlugin(() => {
         name: "Deck Commander",
         titleView: h("div", null, "Deck Commander"),
         content: h(Panel, null),
-        icon: h("span", { style: { fontSize: "18px" } }, "🎮"),
+        icon: h(IconePlugin, null),
         onDismount() {
             clearInterval(timer);
             regsContinuar.forEach((r) => { try { r && r.unregister && r.unregister(); } catch (e) { } });
