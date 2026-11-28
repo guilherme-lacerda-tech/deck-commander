@@ -135,6 +135,7 @@ Aviso aqui quando o download terminar.
 /meusjogos [filtro] — todos os jogos de todos os aparelhos (filtros: psp, rg505, deck, zerados, pendentes, favoritos, pt, duplicados, nome)
 /zerados · /pendentes · /jogando · /favoritos · /traduzidos — atalhos da lista acima
 /marcar <jogo> = zerado|jogando|pausado|quero|abandonado|favorito|arquivado — ou só escreva "zerei Okami"
+/parear <aparelho> — código para ligar o app do celular · /revogar <aparelho> — corta o acesso dele
 /instalar <jogo> = rg505 — manda um jogo do Deck para o RG505 (ou: "instala Okami no RG505"); o PC copia quando o RG505 estiver ligado
 /oquejogar — sugestão do que jogar agora · /surpresa [filtro] — sorteia um jogo seu (ex.: /surpresa psp pt)
 /status · /queue · /disk · /diagnostico
@@ -706,6 +707,15 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd in ("/parear", "/revogar"):  # aparelhos do app (Commander Mobile): código de uso único / cortar acesso
+            from . import api
+            nome = (args[:1] or [""])[0].lower()
+            if not U._ID.match(nome or "-"):
+                return f"Uso: {cmd} <nome do aparelho> (ex.: {cmd} poco)"
+            if cmd == "/revogar":
+                return f"Acesso do {nome} cortado." if api.revogar(P, nome) else f"{nome} não tinha acesso."
+            return (f"Código para parear o {nome}: {api.novo_codigo(P, nome)}\nVale 10 minutos e uma vez só. "
+                    "Digite no app Deck Commander do aparelho.")
         if cmd == "/instalar":
             txt = " ".join(args)
             jogo, _, destino = txt.rpartition("=") if "=" in txt else (txt, "", "rg505")

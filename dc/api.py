@@ -1,0 +1,263 @@
+"""Commander API v1 — contrato único para o app Android, o Decky e outros aparelhos (2.0 Mobile §33).
+
+Segurança (Mobile §11/§30):
+- escuta SÓ no IP do Tailscale do Deck e em 127.0.0.1 (nunca 0.0.0.0): fora da sua rede Tailscale ninguém alcança;
+- cada aparelho tem o próprio token, obtido por pareamento com código de uso único gerado no bot (/parear);
+  no disco fica só o hash do token; /revogar <aparelho> corta o acesso na hora;
+- autorização por operação: um aparelho só publica o PRÓPRIO batimento; nada aqui executa comando no sistema;
+- POST com "Idempotency-Key" não repete a mesma ação (toque duplo/reenvio da rede);
+- corpo limitado a 4 MB; JSON inválido = 400.
+
+Catálogo ≠ arquivos (Mobile §2): /v1/biblioteca e /v1/jogo mostram onde cada jogo ESTÁ e o que dá para fazer em
+cada aparelho; nenhum arquivo é copiado por aparecer no catálogo. Instalar é sempre um pedido explícito (/v1/instalar).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import secrets
+import subprocess
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import universal as U
+from .arquivo_json import gravar, ler
+
+PORTA = 8766
+VERSAO_API = 1
+MAX_CORPO = 4 * 1024 * 1024
+CODIGO_VALIDADE = 10 * 60
+_trava = threading.Lock()
+
+
+# ---------------- tokens e pareamento -----------------------------------------------------------------------------
+
+def _tokens_path(paths):
+    return paths.secrets / "api-tokens.json"
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def novo_codigo(paths, dispositivo: str, agora: float | None = None) -> str:
+    """Código de 6 dígitos, uso único, 10 min. Gerado pelo bot (/parear <aparelho>)."""
+    if not U._ID.match(dispositivo):
+        raise ValueError("nome de aparelho inválido (use letras minúsculas, números e hífen)")
+    codigo = f"{secrets.randbelow(10**6):06d}"
+    with _trava:
+        d = ler(paths.state / "api-pareamento.json", {})
+        agora = agora or time.time()
+        d = {k: v for k, v in d.items() if agora - v["em"] < CODIGO_VALIDADE}
+        d[_hash(codigo)] = {"dispositivo": dispositivo, "em": agora}
+        gravar(paths.state / "api-pareamento.json", d)
+    return codigo
+
+
+def parear(paths, codigo: str, agora: float | None = None) -> tuple[str, str] | None:
+    """Troca o código por um token do aparelho. None se o código não vale (errado, vencido ou já usado)."""
+    agora = agora or time.time()
+    with _trava:
+        d = ler(paths.state / "api-pareamento.json", {})
+        e = d.pop(_hash(str(codigo).strip()), None)
+        gravar(paths.state / "api-pareamento.json", d)
+        if not e or agora - e["em"] >= CODIGO_VALIDADE:
+            return None
+        token = secrets.token_urlsafe(32)
+        t = ler(_tokens_path(paths), {})
+        t = {h: v for h, v in t.items() if v["dispositivo"] != e["dispositivo"]}  # um token vivo por aparelho
+        t[_hash(token)] = {"dispositivo": e["dispositivo"], "criado": agora}
+        paths.secrets.mkdir(parents=True, exist_ok=True)
+        gravar(_tokens_path(paths), t)
+    return e["dispositivo"], token
+
+
+def revogar(paths, dispositivo: str) -> bool:
+    with _trava:
+        t = ler(_tokens_path(paths), {})
+        novo = {h: v for h, v in t.items() if v["dispositivo"] != dispositivo}
+        gravar(_tokens_path(paths), novo)
+    return len(novo) != len(t)
+
+
+def autenticar(paths, cabecalho: str | None) -> str | None:
+    m = re.match(r"^Bearer ([A-Za-z0-9_\-]{20,100})$", cabecalho or "")
+    if not m:
+        return None
+    e = ler(_tokens_path(paths), {}).get(_hash(m.group(1)))
+    return e["dispositivo"] if e else None
+
+
+# ---------------- respostas (regras de negócio vêm de dc.universal: as mesmas do bot) ---------------------------
+
+def _jogo_publico(x: dict, aparelhos: list[dict]) -> dict:
+    """Uma linha do catálogo com o estado em cada aparelho (Mobile §3)."""
+    from . import dispositivos as D
+    por = {}
+    for d in aparelhos:
+        did = d["id"]
+        if did in x["aparelhos"]:
+            por[did] = "instalado"
+            continue
+        console = {"mastersystem": "sms", "3ds": "n3ds"}.get(x["console"], x["console"])
+        if did == "rg505" and console in U.IMPOSSIVEL_RG505:
+            por[did] = "incompativel"
+        elif did in ("deck", "rg505"):
+            nivel, _ = D.compatibilidade(did, console)
+            por[did] = {"bom": "disponivel_para_instalar", "varia": "disponivel_para_instalar",
+                        "nao": "compatibilidade_duvidosa"}.get(nivel, "compatibilidade_desconhecida")
+        else:
+            por[did] = "compatibilidade_desconhecida"
+    return {"chave": x["chave"], "titulo": x["titulo"], "console": x["console"],
+            "console_nome": U.CONSOLES.get(x["console"], x["console"]), "estado": x.get("estado"),
+            "favorito": x.get("favorito", False), "ultima": x.get("ultima"), "aparelhos": por,
+            "streaming": "nao_configurado"}
+
+
+def rotear(paths, metodo: str, caminho: str, corpo: dict | None, dispositivo: str | None,
+           idem: dict | None = None, chave_idem: str | None = None) -> tuple[int, dict]:
+    url = urllib.parse.urlparse(caminho)
+    q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+    rota = url.path.rstrip("/")
+    if metodo == "GET" and rota == "/v1/saude":
+        return 200, {"ok": True, "api": VERSAO_API}
+    if metodo == "POST" and rota == "/v1/parear":
+        r = parear(paths, str((corpo or {}).get("codigo", "")))
+        return (200, {"dispositivo": r[0], "token": r[1]}) if r else (403, {"erro": "código inválido ou vencido"})
+    if not dispositivo:
+        return 401, {"erro": "não autenticado"}
+    if metodo == "POST" and chave_idem and idem is not None and (dispositivo, chave_idem) in idem:
+        return idem[(dispositivo, chave_idem)]
+    r = _rotear_autenticado(paths, metodo, rota, q, corpo or {}, dispositivo)
+    if metodo == "POST" and chave_idem and idem is not None and r[0] < 500:
+        idem[(dispositivo, chave_idem)] = r
+    return r
+
+
+def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
+    if metodo == "GET" and rota == "/v1/dispositivos":
+        ds = U.dispositivos(paths)
+        return 200, {"dispositivos": [{k: d.get(k) for k in ("id", "nome", "so", "tipo", "online", "visto", "bateria",
+                                                            "armazenamento", "versao_agente")} | {"jogos": len(d.get("jogos", []))}
+                                      for d in ds]}
+    if metodo == "GET" and rota == "/v1/biblioteca":
+        ds = U.dispositivos(paths)
+        itens = U.filtrar(U.biblioteca(paths), q.get("filtro", "") + " " + q.get("q", ""))
+        ini, n = int(q.get("inicio", 0) or 0), min(int(q.get("limite", 100) or 100), 500)
+        return 200, {"total": len(itens), "jogos": [_jogo_publico(x, ds) for x in itens[ini:ini + n]]}
+    if metodo == "GET" and rota.startswith("/v1/jogo/"):
+        chave = urllib.parse.unquote(rota[len("/v1/jogo/"):])
+        x = next((x for x in U.biblioteca(paths) if x["chave"] == chave), None)
+        return (200, _jogo_publico(x, U.dispositivos(paths))) if x else (404, {"erro": "jogo não está no catálogo"})
+    if metodo == "GET" and rota == "/v1/oquejogar":
+        ds = U.dispositivos(paths)
+        return 200, {"jogos": [_jogo_publico(x, ds) for x in U.o_que_jogar(paths, n=int(q.get("n", 8) or 8))]}
+    if metodo == "POST" and rota == "/v1/batimento":
+        if corpo.get("id") != dispositivo:
+            return 403, {"erro": "um aparelho só publica o próprio estado"}
+        U.gravar_batimento(paths, corpo)
+        return 200, {"ok": True}
+    if metodo == "POST" and rota == "/v1/instalar":
+        x = next((x for x in U.biblioteca(paths) if x["chave"] == corpo.get("chave")), None)
+        if not x:
+            return 404, {"erro": "jogo não está no catálogo"}
+        msg, cands = U.pedir_instalacao(paths, str(corpo.get("destino", "")), x["titulo"])
+        return (200 if msg.startswith("Na fila") else 409), {"mensagem": msg}
+    if metodo == "POST" and rota == "/v1/marcar":
+        x = next((x for x in U.biblioteca(paths) if x["chave"] == corpo.get("chave")), None)
+        if not x:
+            return 404, {"erro": "jogo não está no catálogo"}
+        msg, _ = U.marcar(paths, x["titulo"], str(corpo.get("estado", "")))
+        return 200, {"mensagem": msg}
+    return 404, {"erro": "rota desconhecida"}
+
+
+# ---------------- servidor -----------------------------------------------------------------------------------------
+
+def enderecos() -> list[str]:
+    """127.0.0.1 e o IPv4 do Tailscale, se houver. Nunca 0.0.0.0."""
+    out = ["127.0.0.1"]
+    for exe in ("tailscale", "/opt/tailscale/tailscale"):
+        try:
+            r = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        ip = r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else ""
+        if re.fullmatch(r"100\.\d+\.\d+\.\d+", ip):
+            out.append(ip)
+            break
+    return out
+
+
+def servir(paths, porta: int = PORTA) -> None:
+    idem: dict = {}
+
+    class H(BaseHTTPRequestHandler):
+        server_version = "DeckCommander"
+
+        def log_message(self, *a):  # sem log de cada pedido (pode conter consulta pessoal)
+            pass
+
+        def _responder(self, codigo: int, dados: dict):
+            corpo = json.dumps(dados, ensure_ascii=False).encode()
+            self.send_response(codigo)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def _tratar(self, metodo):
+            corpo = None
+            if metodo == "POST":
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > MAX_CORPO:
+                    return self._responder(413, {"erro": "corpo grande demais"})
+                try:
+                    corpo = json.loads(self.rfile.read(n) or b"{}")
+                    if not isinstance(corpo, dict):
+                        raise ValueError
+                except ValueError:
+                    return self._responder(400, {"erro": "JSON inválido"})
+            disp = autenticar(paths, self.headers.get("Authorization"))
+            if len(idem) > 2000:
+                idem.clear()
+            try:
+                codigo, dados = rotear(paths, metodo, self.path, corpo, disp, idem, self.headers.get("Idempotency-Key"))
+            except Exception as e:  # noqa: BLE001 - erro interno não derruba o servidor
+                codigo, dados = 500, {"erro": type(e).__name__}
+            self._responder(codigo, dados)
+
+        def do_GET(self):  # noqa: N802
+            self._tratar("GET")
+
+        def do_POST(self):  # noqa: N802
+            self._tratar("POST")
+
+    servidores = []
+    for ip in enderecos():
+        try:
+            s = ThreadingHTTPServer((ip, porta), H)
+        except OSError:
+            continue
+        servidores.append(s)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    while True:
+        time.sleep(3600)
+
+
+def main(argv: list[str]) -> int:
+    from .paths import get_paths
+    paths = get_paths().ensure()
+    if argv[:1] == ["parear"] and len(argv) > 1:
+        print(novo_codigo(paths, argv[1]))
+        return 0
+    servir(paths)
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    raise SystemExit(main(sys.argv[1:]))

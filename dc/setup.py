@@ -83,6 +83,17 @@ RestartSec=30
 [Install]
 WantedBy=default.target
 """,
+    "deck-commander-api.service": f"""[Unit]
+Description=Deck Commander — API v1 para o app do celular e outros aparelhos (só Tailscale e 127.0.0.1)
+After=network-online.target tailscaled.service
+[Service]
+WorkingDirectory={REPO}
+ExecStart={PY} -m dc.api
+Restart=always
+RestartSec=30
+[Install]
+WantedBy=default.target
+""",
     "deck-commander-dashboard.service": f"""[Unit]
 Description=Deck Commander — painel local http://127.0.0.1:8765 (desligado por padrão)
 [Service]
@@ -114,7 +125,8 @@ WantedBy=timers.target
 
 MODULE_UNITS = {  # o que cada módulo liga
     "M0": ["deck-commander-backup.timer"],
-    "M4": ["deck-commander-qbittorrent.service", "deck-commander-power.service", "deck-commander-bot.service"],
+    "M4": ["deck-commander-qbittorrent.service", "deck-commander-power.service", "deck-commander-bot.service",
+           "deck-commander-api.service"],
     "M10": ["deck-commander-tests.timer"],
     "M11": ["deck-commander-updates.timer"],
     "A1": ["deck-commander-ollama.service"],
