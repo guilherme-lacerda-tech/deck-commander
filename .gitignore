@@ -15,3 +15,9 @@ id_*
 .env
 launch-map.json
 plugin-*.json
+
+# app Android (mobile/): caminho do SDK e saídas de build são locais
+mobile/local.properties
+mobile/.gradle/
+mobile/build/
+mobile/app/build/

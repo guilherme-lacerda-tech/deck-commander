@@ -236,6 +236,14 @@ def servir(paths, porta: int = PORTA) -> None:
         def do_POST(self):  # noqa: N802
             self._tratar("POST")
 
+    def batimento_do_deck():  # o próprio Deck: sem isto ele aparecia "desligado" no app (visto 28/11/2026)
+        while True:
+            try:
+                U.gravar_batimento(paths, U.batimento_deck(paths))
+            except Exception:  # noqa: BLE001, S110 - tenta de novo no próximo ciclo
+                pass
+            time.sleep(300)
+    threading.Thread(target=batimento_do_deck, daemon=True).start()
     servidores = []
     for ip in enderecos():
         try:

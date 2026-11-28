@@ -12,3 +12,15 @@
 | Usar uma imagem de sobreposição na VM | Testes de instalação podem mudar o disco, firmware e serviços do convidado | Usar novamente o arquivo base e sua NVRAM original |
 
 Fontes de contratos de integração: [RomM 5.4.1](https://github.com/rommapp/romm/blob/5.4.1/backend/endpoints/tasks.py), [Web API qBittorrent](https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-5.0%29), [Prowlarr](https://github.com/Prowlarr/Prowlarr/blob/develop/src/Prowlarr.Api.V1/Search/SearchController.cs), [perfis EmuDeck](https://github.com/dragoonDorise/EmuDeck/tree/d181675eb9ab43b270daf8b459d178b829258c5c/configs).
+
+## 28/11/2026 — 2.0 Mobile: API única e app nativo
+
+- **Commander API v1 (dc/api.py)** é o contrato único para app Android, Decky e outros aparelhos; usa as mesmas
+  funções do bot (dc/universal.py). Escuta só no IP do Tailscale e em 127.0.0.1; token por aparelho via código de
+  uso único; só o hash do token em disco; revogação; idempotência em POST; aparelho só publica o próprio estado.
+- **App em Kotlin + Jetpack Compose** (não Flutter, não webview): acesso direto a Intents de emuladores, WorkManager,
+  SAF e entrada de controle, que serão necessários para instalação sob demanda e streaming. Gradle/AGP/Kotlin nas
+  mesmas versões já em cache no PC (AGP 9.1.0, Kotlin 2.4.0).
+- **Servidor Debian**: não existe na rede Tailscale do dono (só PC, Fire TV, RG505 e Deck, 28/11). O Deck é o núcleo;
+  a API foi feita para poder mudar de máquina sem mudar os clientes.
+- **Catálogo ≠ arquivos**: consultar biblioteca nunca copia arquivo; instalar é sempre pedido explícito por destino.
