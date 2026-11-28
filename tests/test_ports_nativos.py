@@ -32,6 +32,8 @@ def test_releases_cache_e_limite_do_github(tmp_path):
 
     def abrir(req, timeout):
         chamadas.append(req.full_url)
+        if "api.github.com" not in req.full_url:
+            raise OSError("página fora")  # força o caminho da API neste teste
         if "/x/b/" in req.full_url:
             raise urllib.error.HTTPError(req.full_url, 403, "rate limit", {}, None)
         return Resp(rel("v1.0", "2026-11-28", ["Jogo-x86_64.AppImage"]))
@@ -71,3 +73,17 @@ def test_bot_ports_lista_e_detalhe(tmp_path, monkeypatch):
     assert "v0.5.4 (2026-11-28)" in txt and "🐧 Linux" in txt and "você tem o jogo" in txt
     det = b.handle_message({"from": {"id": 1}, "chat": {"id": 9}, "text": "/port gow1"})
     assert "SCUS-97399" in det and "github.com/Vnnc1/gow-native-pc" in det
+
+
+def test_versao_pela_pagina_publica_sem_limite_da_api(tmp_path):
+    """28/11/2026: na rede com IP compartilhado a API do GitHub chegava esgotada; feed Atom não tem esse limite."""
+    paths = get_paths(tmp_path).ensure()
+    atom = ('<feed><entry><updated>2026-11-28T10:00:00Z</updated>'
+            '<link href="https://github.com/x/a/releases/tag/v0.5.4"/></entry></feed>')
+    arquivos = '<a href="/x/a/releases/download/v0.5.4/Jogo-x86_64.AppImage">'
+
+    def abrir(req, timeout):
+        assert "api.github.com" not in req.full_url
+        return Resp((atom if req.full_url.endswith(".atom") else arquivos).encode())
+    c = ports_nativos.releases(paths, [{"id": "a", "repo": "x/a"}], abrir=abrir)
+    assert c["a"]["versao"] == "v0.5.4" and c["a"]["data"] == "2026-11-28" and c["a"]["linux"] is True

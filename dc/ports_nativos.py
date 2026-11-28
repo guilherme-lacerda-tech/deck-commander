@@ -40,6 +40,33 @@ def _cache(paths) -> Path:
     return paths.state / "ports-releases.json"
 
 
+def _ler(url: str, abrir, limite: int = 4 * 1024 * 1024) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with (abrir or urllib.request.urlopen)(req, timeout=20) as r:
+        return r.read(limite).decode("utf-8", "replace")
+
+
+def _pela_pagina(repo: str, abrir) -> dict | None:
+    """Última versão pelo feed Atom de releases + nomes dos arquivos pela página da versão. None se não deu."""
+    try:
+        atom = _ler(f"https://github.com/{repo}/releases.atom", abrir)
+        entrada = atom.split("<entry>", 1)[1] if "<entry>" in atom else ""
+        tag = re.search(r"/releases/tag/([^\"<]+)", entrada)
+        if not tag:
+            return {"versao": None, "data": None, "url": None, "linux": False, "previa": False,
+                    "erro": "sem versão publicada"} if "<feed" in atom else None
+        versao = urllib.request.unquote(tag.group(1))
+        data = re.search(r"<updated>(\d{4}-\d{2}-\d{2})", entrada)
+        arquivos = _ler(f"https://github.com/{repo}/releases/expanded_assets/{tag.group(1)}", abrir)
+        nomes = " ".join(re.findall(r'/releases/download/[^"/]+/([^"]+)"', arquivos)).lower()
+    except (OSError, ValueError):
+        return None
+    return {"versao": versao, "data": data.group(1) if data else None,
+            "url": f"https://github.com/{repo}/releases/tag/{tag.group(1)}",
+            "linux": any(k in nomes for k in ("linux", "appimage", "flatpak", "steamos")), "previa": False,
+            "erro": None}
+
+
 def releases(paths, ports: list[dict], abrir=None, agora: float | None = None) -> dict[str, dict]:
     """{id: {"versao", "data", "linux", "url", "erro"}}. Consulta só o que venceu (24 h); limite do GitHub (403)
     mantém o que já se sabia e marca "não consultado agora" — nunca some a informação anterior."""
@@ -52,6 +79,12 @@ def releases(paths, ports: list[dict], abrir=None, agora: float | None = None) -
     for p in ports:
         c = cache.get(p["id"], {})
         if c.get("repo") == p["repo"] and agora - c.get("at", 0) < CACHE_HORAS * 3600:
+            continue
+        # 1º: páginas públicas (feed Atom + lista de arquivos), sem o limite de 60/hora da API — teste real em
+        # 28/11/2026: na rede da casa da namorada (IP de saída compartilhado) a API já chegava esgotada.
+        pagina = _pela_pagina(p["repo"], abrir)
+        if pagina:
+            cache[p["id"]] = {"repo": p["repo"], "at": agora, **pagina}
             continue
         if limitado:
             continue
