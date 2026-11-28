@@ -9,7 +9,10 @@ from __future__ import annotations
 import json
 import re
 import secrets as pysecrets
+import shutil
+import subprocess
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import defaultdict, deque
@@ -132,7 +135,8 @@ Aviso aqui quando o download terminar.
 /nuvem [agora] — saves no Google Drive (ligar pelo PC: tools/pc/nuvem-google.ps1)
 /texturas <jogo> <link> — texturas HD (PS2, GameCube, Wii)
 /netplay <jogo> — jogar em rede com o Deck do par (RetroArch) · /netplay aceitar
-/conquistas — seu progresso no RetroAchievements (jogos recentes, masterizados)
+/conquistas — seu progresso no RetroAchievements · /conquistas configurar <usuário> <chave>
+/capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
 /pause · /resume — downloads
@@ -466,9 +470,23 @@ class Bot:
             if args[:1] == ["agora"]:
                 return "\n".join(n.sincronizar()) or "Nenhuma pasta de save ainda."
             return "☁️ Saves na nuvem (de hora em hora):\n" + (n.resumo() or "nada sincronizado ainda") + "\n/nuvem agora"
+        if cmd == "/conquistas" and args[:1] == ["configurar"]:
+            return self._configurar_conquistas(chat, args[1:])
         if cmd == "/conquistas":  # RetroAchievements: progresso dos jogos recentes (pedido 15/11/2026)
             from . import conquistas
+            if not conquistas.credenciais(P):
+                return self._configurar_conquistas(chat, [])
             return conquistas.texto(conquistas.resumo(P))
+        if cmd in ("/capas", "/capa"):
+            return self._configurar_capas(chat, args)
+        if cmd == "/configurar":
+            return self._checklist_configuracao()
+        if cmd == "/atualizar" and args[:1] == ["automatico"]:
+            from . import atualizar
+            liga = (args[1:2] or ["sim"])[0].lower() in ("sim", "s", "on", "liga", "ligar")
+            atualizar.definir_automatica(P, liga)
+            return ("🔄 Atualização automática LIGADA: na tomada e sem jogo aberto, o Deck atualiza sozinho (testa antes; "
+                    "/voltar desfaz)." if liga else "Atualização automática desligada: só aviso; você atualiza com /atualizar.")
         if cmd == "/atualizar":  # versão nova do GitHub: baixa, testa no Deck e troca (pedido 15/11/2026)
             from . import atualizar
             if args[:1] != ["sim"]:
@@ -615,6 +633,7 @@ class Bot:
     # -- mensagens sem "/" (console em texto, .torrent, magnet solto) ----------
     def handle_message(self, m: dict) -> str | None:
         uid, chat = m["from"]["id"], m["chat"]["id"]
+        self._msg_atual = m.get("message_id")  # para apagar a mensagem com chave depois de guardar
         text = m.get("text") or ""
         if text.startswith("/"):
             return self.handle(uid, chat, text)
@@ -803,6 +822,87 @@ class Bot:
         return f"🔎 Pesquisando «{q['termos']}»{alvo}…"
 
     # -- ports nativos (dc/ports_nativos.py) ---------------------------------------------------------
+    # -- configuração pelo bot (capas, conquistas, checklist) --------------------------------------
+    def _apagar_mensagem_atual(self, chat: int) -> None:
+        """A chave colada no chat é apagada logo depois de guardada (não fica no histórico do Telegram)."""
+        mid = getattr(self, "_msg_atual", None)
+        if mid:
+            try:
+                self.call("deleteMessage", chat_id=chat, message_id=mid)
+            except Exception:  # noqa: BLE001, S110 — se o Telegram não deixar, só não apaga
+                pass
+
+    def _configurar_capas(self, chat: int, args: list[str]) -> str:
+        from .telegram_setup import save_secret
+        if not args:
+            tem = (self.paths.secrets / "steamgriddb").exists()
+            return (("✅ Chave das capas já configurada. Para trocar: " if tem else "🖼️ Capas dos jogos (grátis):\n")
+                    + "1. Abra https://www.steamgriddb.com e entre com a conta Steam (Login → Steam).\n"
+                    "2. Abra https://www.steamgriddb.com/profile/preferences/api e toque em Generate API Key.\n"
+                    "3. Copie a chave e mande aqui: /capas SUA_CHAVE\n"
+                    "Eu confiro, guardo só no Deck, apago a sua mensagem do chat e já começo a baixar as capas.")
+        chave = re.sub(r"\s+", "", " ".join(args))
+        if not re.fullmatch(r"[A-Za-z0-9]{20,64}", chave):
+            self._apagar_mensagem_atual(chat)
+            return "Isso não parece a chave do SteamGridDB (são letras e números, sem espaços). Confira e mande de novo."
+        try:
+            req = urllib.request.Request("https://www.steamgriddb.com/api/v2/search/autocomplete/mario",
+                                         headers={"Authorization": f"Bearer {chave}", "User-Agent": "DeckCommander"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                ok = json.loads(r.read(1024 * 1024)).get("success") is True
+        except urllib.error.HTTPError as e:
+            ok = False if e.code in (401, 403) else None
+        except OSError:
+            ok = None
+        self._apagar_mensagem_atual(chat)
+        if ok is False:
+            return "O SteamGridDB recusou essa chave. Gere de novo no site e mande /capas NOVA_CHAVE."
+        if ok is None:
+            return "Não consegui falar com o SteamGridDB agora (internet?). Mande /capas de novo daqui a pouco."
+        save_secret(self.paths, "steamgriddb", chave)
+        from pathlib import Path as _P
+        raiz = _P(__file__).resolve().parents[1]
+        subprocess.run(["systemd-run", "--user", "--collect", "--unit", f"dc-capas-{int(time.time())}",
+                        "--working-directory", str(raiz), "python3", "-m", "dc", "artwork"],
+                       capture_output=True, check=False)
+        return "✅ Chave das capas guardada (e sua mensagem apagada). Já estou baixando as capas dos jogos; aparecem na biblioteca em alguns minutos."
+
+    def _configurar_conquistas(self, chat: int, args: list[str]) -> str:
+        from . import conquistas
+        if len(args) < 2:
+            return ("🏆 RetroAchievements (conquistas dos jogos retrô):\n"
+                    "1. Crie a conta grátis em https://retroachievements.org (ou entre na sua).\n"
+                    "2. Abra https://retroachievements.org/settings e copie a Web API Key (seção Keys).\n"
+                    "3. Mande aqui: /conquistas configurar SEU_USUARIO SUA_CHAVE\n"
+                    "Eu confiro no site, guardo só no Deck e apago a sua mensagem do chat.")
+        try:
+            msg = conquistas.salvar(self.paths, args[0], " ".join(args[1:]))
+        except ValueError as e:
+            self._apagar_mensagem_atual(chat)
+            return f"❌ {e}"
+        self._apagar_mensagem_atual(chat)
+        return f"✅ {msg} (sua mensagem com a chave foi apagada). Veja com /conquistas."
+
+    def _checklist_configuracao(self) -> str:
+        from . import atualizar, conquistas
+        s = self.paths.secrets
+        itens = [
+            ("Telegram (este bot)", True, ""),
+            ("Capas dos jogos", (s / "steamgriddb").exists(), "/capas"),
+            ("Conquistas (RetroAchievements)", bool(conquistas.credenciais(self.paths)), "/conquistas configurar"),
+            ("Atualização automática", atualizar.automatica_ligada(self.paths), "/atualizar automatico sim"),
+            ("Saves na nuvem (Google Drive)", (self.paths.config / "rclone.conf").exists(), "pelo PC: tools/pc/nuvem-google.ps1"),
+            ("Acesso remoto (Tailscale)", bool(shutil.which("tailscale") or Path("/opt/tailscale/tailscale").exists()), "ver o guia de instalação"),
+        ]
+        linhas = ["⚙️ Configuração do Deck Commander"]
+        botoes = []
+        for nome, ok, como in itens:
+            linhas.append(f"{'✅' if ok else '⬜'} {nome}" + ("" if ok or not como else f" — {como}"))
+            if not ok and como.startswith("/"):
+                botoes.append((f"Configurar: {nome[:30]}", como.split()[0]))
+        self.next_buttons = botoes
+        return "\n".join(linhas)
+
     def _iniciar_ports(self, uid: int, chat: int) -> str:
         from . import ports_nativos
         if uid in self.ports_pedidos and not self.ports_pedidos[uid]["future"].done():

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0 — 2026-11-28 — busca pelo nome, descobrir, ports e atualização automática
+- **Baixar pelo nome no Telegram:** "god", "god psp", "re4"… procura em todas as plataformas e fontes; lista com
+  ℹ️ detalhes e ⬇️ baixar; o que você já tem fica separado; pacote pede confirmação; toque duplo não baixa duas vezes.
+- **Descobrir:** "PS2", "fps", "rpg psp", "terror" trazem os mais bem avaliados (nota da plataforma), com 🔎 para baixar.
+- **Ports nativos:** "ports" mostra versões, Linux, se você tem o jogo; os instalados (ex.: DK Bananza) atualizam
+  sozinhos na tomada, com cópia e conferência dos saves.
+- **Atualização automática do Deck Commander:** na tomada e sem jogo aberto, aplica sozinho a versão nova (testada
+  isolada antes; /voltar desfaz). /atualizar automatico nao desliga.
+- **Configurar pelo bot:** /capas (capas dos jogos), /conquistas configurar (RetroAchievements), /configurar (o que falta).
+  A mensagem com a chave é apagada do chat depois de guardada.
+- **Ajuda remota opcional no instalador:** Tailscale + SSH só para a chave de quem gerou o instalador.
+- **Segurança:** testes no Deck sempre isolados (inclusive na implantação), atualização não oferece versão mais velha,
+  dono certo na pasta do plugin, bot responde na hora (manutenção em paralelo), Lichii 410 e saves de Switch/port na nuvem.
+
 ## 0.10.0 — 2026-11-16 — revisão profissional (instalação em outro Deck)
 Instalado no Deck do irmão do usuário (que já usava EmuDeck), o Deck Commander falhou em coisas básicas. Corrigido:
 - **Jogos do EmuDeck não entram sozinhos na biblioteca** (~400 jogos de Wii viraram atalhos): com EmuDeck/RetroDECK,

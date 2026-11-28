@@ -188,6 +188,10 @@ def power_loop(paths: Paths, interval: float = 30) -> None:
             if msg:
                 from .traducao import comunidade
                 comunidade.avisar(paths, msg)
+            auto = atualizar.automatico(paths)  # na tomada e sem jogo: aplica sozinho (testes isolados antes)
+            if auto:
+                from .traducao import comunidade
+                comunidade.avisar(paths, auto)
         except Exception as e:  # noqa: BLE001
             _log(paths, "worker", f"atualização: {e}")
         try:  # busca da comunidade que o PC não fez em 72 h: libera a tradução por IA

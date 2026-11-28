@@ -51,3 +51,12 @@ def test_plugin_de_outro_dono_e_detectado_pela_pasta_inteira():
     dizia 'em dia' e a atualização automática nunca conseguia trocar o plugin.json."""
     assert 'find "$HOME/homebrew/plugins/deck-commander" ! -user "$(id -u)"' in CAB
     assert '[ ! -w "$HOME/homebrew/plugins/deck-commander/dist/index.js" ]' not in CAB
+
+
+def test_ajuda_remota_opcional_so_com_chave_injetada_no_gerar():
+    """28/11/2026: dono quer entrar no Deck do irmão para ajudar. A chave pública entra só no arquivo gerado."""
+    assert 'CHAVE_AJUDA="__CHAVE_AJUDA__"' in CAB
+    assert '[ "${CHAVE_AJUDA#__}" = "$CHAVE_AJUDA" ]' in CAB  # sem chave injetada: o passo é pulado
+    assert 'pergunta_sn "Permitir a ajuda remota?"' in CAB and "--authkey" in CAB and "read -r -s chave_ts" in CAB
+    gerar = (Path(__file__).resolve().parents[1] / "tools/instalador/gerar.sh").read_text("utf-8")
+    assert "DC_CHAVE_AJUDA" in gerar and "ssh-ed25519" in gerar

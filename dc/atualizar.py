@@ -217,6 +217,49 @@ def aplicar(paths, sha: str | None = None, home: Path | None = None, baixar=_bai
         shutil.rmtree(trabalho, ignore_errors=True)
 
 
+def automatica_ligada(paths) -> bool:
+    """Padrão: LIGADA (pedido do dono, 28/11/2026: o Deck do irmão recebe as melhorias sozinho). Desliga com
+    ~/.config/deck-commander/atualizacao.json {"automatica": false} ou /atualizar automatico nao."""
+    try:
+        return bool(json.loads((paths.config / "atualizacao.json").read_text("utf-8")).get("automatica", True))
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def definir_automatica(paths, ligada: bool) -> None:
+    paths.config.mkdir(parents=True, exist_ok=True)
+    (paths.config / "atualizacao.json").write_text(json.dumps({"automatica": ligada}), "utf-8")
+
+
+def automatico(paths, jogo_aberto=None, na_tomada=None, aplicar_fn=None, agora: float | None = None) -> str | None:
+    """Aplica sozinho a versão nova já conhecida (avisar_se_nova): só na tomada, sem jogo aberto e no máximo uma
+    tentativa a cada 6 h por versão. A troca continua passando pelos testes isolados (aplicar) — se falharem, nada
+    muda. Devolve a mensagem para o Telegram, ou None se não fez nada."""
+    agora = agora or time.time()
+    if not automatica_ligada(paths):
+        return None
+    st = estado(paths)
+    nova = st.get("avisado")
+    local = versao_local()
+    if not nova or (local and nova.startswith(local)):
+        return None
+    if st.get("auto_tentado") == nova and agora - st.get("auto_em", 0) < 6 * 3600:
+        return None
+    from . import ops
+    if (jogo_aberto or ops.game_running)():
+        return None
+    if na_tomada is None:
+        from .power import read_power
+
+        def na_tomada():
+            return bool(read_power().ac_online)
+    if not na_tomada():
+        return None
+    st.update(auto_tentado=nova, auto_em=agora)
+    _cache(paths).write_text(json.dumps(st, ensure_ascii=False), "utf-8")
+    return "🔄 Atualização automática: " + (aplicar_fn or aplicar)(paths, nova)
+
+
 def depois(log=print) -> None:
     """Roda NA VERSÃO NOVA, logo depois da troca: termina a instalação sem baixar emuladores de novo."""
     from . import library, setup

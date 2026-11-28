@@ -24,7 +24,14 @@ echo "$COMMIT $(date '+%d/%m %H:%M')" > "$TMP/deck-commander/VERSAO.txt"
 tar -C "$TMP" -rf "$TMP/pacote.tar" deck-commander/VERSAO.txt
 gzip -9 "$TMP/pacote.tar"
 
-sed "s/__VERSAO__/$VERSAO ($COMMIT)/" "$AQUI/cabecalho.sh" > "$TMP/saida.sh"
+# Ajuda remota: a chave PÚBLICA de quem gera (DC_CHAVE_AJUDA=arquivo.pub) entra no instalador; nunca vai para o Git.
+CHAVE=""
+if [ -n "${DC_CHAVE_AJUDA:-}" ] && [ -f "$DC_CHAVE_AJUDA" ]; then
+  CHAVE="$(head -1 "$DC_CHAVE_AJUDA")"
+  case "$CHAVE" in ssh-ed25519\ *|ssh-rsa\ *) ;; *) echo "DC_CHAVE_AJUDA não é uma chave pública SSH" >&2; exit 1 ;; esac
+fi
+CHAVE_ESC="$(printf '%s' "$CHAVE" | sed 's/[\/&|]/\\&/g')"
+sed -e "s/__VERSAO__/$VERSAO ($COMMIT)/" -e "s|__CHAVE_AJUDA__|$CHAVE_ESC|" "$AQUI/cabecalho.sh" > "$TMP/saida.sh"
 base64 -w 76 "$TMP/pacote.tar.gz" >> "$TMP/saida.sh"
 mkdir -p "$(dirname "$SAIDA")"
 mv "$TMP/saida.sh" "$SAIDA"

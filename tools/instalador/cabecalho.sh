@@ -249,6 +249,54 @@ if [ ! -f "$HOME/.config/deck-commander/secrets/steamgriddb" ]; then
   fi
 fi
 
+# ── Ajuda remota (opcional): quem gerou este instalador pode acessar o Deck para ajudar ──────
+# A chave pública de quem gerou o instalador entra aqui no gerar.sh (nunca vai para o GitHub). Sem chave, pula.
+CHAVE_AJUDA="__CHAVE_AJUDA__"
+if [ -n "$CHAVE_AJUDA" ] && [ "${CHAVE_AJUDA#__}" = "$CHAVE_AJUDA" ]; then
+  echo
+  passo "Ajuda remota (opcional)"
+  echo "  Quem te mandou este instalador pode entrar no seu Deck pela internet para terminar a configuração"
+  echo "  e corrigir problemas. Isso liga o acesso remoto (SSH) SÓ para a chave dele e instala o Tailscale"
+  echo "  (rede privada e criptografada). Dá para desligar depois: sudo systemctl disable --now sshd"
+  if pergunta_sn "Permitir a ajuda remota?" s && garantir_senha; then
+    mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+    touch "$HOME/.ssh/authorized_keys" && chmod 600 "$HOME/.ssh/authorized_keys"
+    grep -qF "$CHAVE_AJUDA" "$HOME/.ssh/authorized_keys" || echo "$CHAVE_AJUDA" >> "$HOME/.ssh/authorized_keys"
+    if sudo systemctl enable --now sshd >/dev/null 2>&1; then ok "Acesso remoto (SSH) ligado só para a chave de quem ajuda"
+    else aviso "Não consegui ligar o SSH"; fi
+    TS="$(command -v tailscale || { [ -x /opt/tailscale/tailscale ] && echo /opt/tailscale/tailscale; } || true)"
+    if [ -z "$TS" ]; then
+      tmp_ts="$(mktemp -d)"
+      if curl -fsSL -o "$tmp_ts/tailscale.sh" \
+           https://raw.githubusercontent.com/tailscale-dev/deck-tailscale/main/tailscale.sh && sudo bash "$tmp_ts/tailscale.sh"; then
+        ok "Tailscale instalado (método oficial para Steam Deck)"
+      else
+        aviso "Não consegui instalar o Tailscale agora"
+      fi
+      rm -rf "$tmp_ts"
+      TS="$(command -v tailscale || { [ -x /opt/tailscale/tailscale ] && echo /opt/tailscale/tailscale; } || true)"
+    else
+      ok "Tailscale já instalado"
+    fi
+    if [ -n "$TS" ]; then
+      echo "  Cole a CHAVE DE ACESSO do Tailscale que quem te ajuda mandou (começa com tskey-auth-) e Enter."
+      echo "  (Ela não aparece na tela. Sem chave: só Enter, e ele te manda depois.)"
+      read -r -s chave_ts </dev/tty || chave_ts=""
+      echo
+      if [ -n "$chave_ts" ] && sudo "$TS" up --authkey="$chave_ts" --hostname="deck-$(id -un)-$(hostname -s)" >/dev/null 2>&1; then
+        ok "Deck na rede de ajuda: $(sudo "$TS" ip -4 2>/dev/null | head -1) (mande esse número para quem ajuda)"
+      elif [ -n "$chave_ts" ]; then
+        aviso "A chave do Tailscale não foi aceita (pode ter vencido). Peça outra e rode o instalador de novo."
+      else
+        aviso "Sem chave do Tailscale agora; rode o instalador de novo quando tiver."
+      fi
+      unset chave_ts
+    fi
+  else
+    aviso "Ajuda remota pulada."
+  fi
+fi
+
 # ── 6. Resumo ────────────────────────────────────────────────────────────────────────────────
 passo "8/8  Conferência final"
 for s in deck-commander-power deck-commander-bot deck-commander-qbittorrent; do
@@ -277,6 +325,8 @@ if decky_instalado && [ "$PLUGIN_OK" = 0 ]; then
   echo "      Downloads/deck-commander-plugin.zip"; n=$((n+1))
 fi
 echo "   $n. Reinicie o Deck uma vez."; n=$((n+1))
+echo "   $n. No Telegram, mande /configurar: ele mostra o que falta (capas com /capas, conquistas com"
+echo "      /conquistas configurar) e explica cada passo."; n=$((n+1))
 echo "   $n. Jogos novos: mande pelo Telegram, ou jogue em Downloads e rode de novo este instalador"
 echo "      (ele acha e organiza). BIOS vão em ~/Emulation/bios/ (o /diagnostico do bot avisa se faltar)."
 echo
