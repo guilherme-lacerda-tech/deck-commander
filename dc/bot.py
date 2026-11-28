@@ -1227,6 +1227,19 @@ class Bot:
         self.next_buttons = botoes
         return "\n".join(linhas)
 
+    def _checar_espaco(self, r: dict) -> tuple[bool, str]:
+        from . import armazenamento
+        try:
+            livre, total = armazenamento.livre_em(Path(syncer._cfg(self.paths)["downloads_root"]))
+            try:
+                reserva = armazenamento.reservado(self.qbt.torrents())
+            except Exception:  # noqa: BLE001 - qBittorrent fora do ar: conta sem reserva
+                reserva = 0
+            return armazenamento.checar(r.get("tamanho"), r.get("titulo", ""), livre, reserva, total)
+        except Exception as e:  # noqa: BLE001 - conta de espaço nunca impede o download por erro dela mesma
+            self.log(f"conta de espaço falhou: {type(e).__name__}: {e}")
+            return True, ""
+
     def _baixar_resultado(self, uid: int, chat: int, r: dict, destino: str) -> str:
         """Um toque = no máximo um pedido: o mesmo resultado no mesmo destino não é pedido de novo."""
         from . import dispositivos
@@ -1244,6 +1257,11 @@ class Bot:
         acao, console = r["acao"], r.get("console")
         if acao["tipo"] == "biblioteca":
             return "Esse já está na sua biblioteca."
+        aviso_espaco = ""
+        if destino == "deck":  # Smart Storage (2.0 §15): conta o espaço antes de pedir o download
+            ok, aviso_espaco = self._checar_espaco(r)
+            if not ok:
+                return aviso_espaco
         if acao["tipo"] == "catalogo":
             resposta = self._agendar_catalogo(uid, chat, acao["item"])
         elif acao["tipo"] == "magnet":
@@ -1271,6 +1289,8 @@ class Bot:
         if resposta.startswith(("Adicionado", "⬇️", "Esse download já está na fila")):
             feitos[chave] = {"at": time.time(), "resposta": resposta.split("\n")[0][:200]}
             self.save_cfg()
+        if aviso_espaco:
+            resposta = f"{resposta}\n{aviso_espaco}"
         return resposta
 
     def _adicionar_torrent_prowlarr(self, url: str, titulo: str, console: str | None) -> str:
