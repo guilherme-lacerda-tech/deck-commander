@@ -35,6 +35,7 @@ CONSOLES = {"ps2": "PS2", "psx": "PS1", "psp": "PSP", "ps3": "PS3", "switch": "S
             "gba": "GBA", "gb": "Game Boy", "gbc": "Game Boy Color", "nes": "NES", "snes": "SNES", "n64": "N64",
             "nds": "DS", "3ds": "3DS", "gc": "GameCube", "wii": "Wii", "wiiu": "Wii U", "genesis": "Mega Drive",
             "mastersystem": "Master System", "dreamcast": "Dreamcast", "x360": "Xbox 360", "xbox": "Xbox", "pc": "PC"}
+IMPOSSIVEL_RG505 = {"switch", "switch2", "xbox", "x360", "ps3", "wiiu", "pc"}
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
 
@@ -279,9 +280,73 @@ def intencao(texto: str) -> str | None:
     m = re.match(r"^(prioriza|pausa|retoma|cancela) (o |a |esse |o download (de |do )?)?(.+)$", t)
     if m and not m.group(4).startswith(("as traduc", "a traduc", "traduc")):  # pausar traduções = modo silencioso (fase 3)
         return {"prioriza": "/prioriza", "pausa": "/pausar", "retoma": "/retomar", "cancela": "/cancelar"}[m.group(1)] + " " + m.group(4)
+    m = re.match(r"^(instala|manda|coloca|passa) (o |a |esse |este )?(.+?) (no|pro|para o|pra) (rg505|rg|anbernic)$", t)
+    if m:
+        return f"/instalar {m.group(3)} = rg505"
     if re.match(r"^(meus jogos|minha biblioteca)$", t):
         return "/meusjogos"
     return None
+
+
+# ---------------- instalar em outro aparelho (melhoria aprovada 2: "instala esse jogo no RG505") ----------------
+# O Deck guarda o pedido; o agente do aparelho (no PC, para o RG505) busca os pendentes, copia e devolve o resultado.
+# O arquivo sai do Deck: só jogos que já estão no Deck podem ir (nada é baixado de fonte nova aqui).
+
+def _fila_path(paths, destino: str) -> Path:
+    return _pasta(paths) / f"{destino}-fila.json"
+
+
+def pedir_instalacao(paths, destino: str, consulta: str, agora: float | None = None) -> tuple[str, list[dict]]:
+    if destino not in ("rg505",):
+        return "Por enquanto dá para mandar jogos do Deck para o RG505.", []
+    itens = [x for x in achar(biblioteca(paths), consulta) if "deck" in x["aparelhos"]]
+    if not itens:
+        return f"Não achei \"{consulta}\" entre os jogos do Deck.", []
+    exatos = [x for x in itens if _sem_acento(x["titulo"]) == _sem_acento(consulta)]
+    if len(itens) > 1 and len(exatos) != 1:
+        return "Qual deles?", itens[:8]
+    x = exatos[0] if exatos else itens[0]
+    if destino in x["aparelhos"]:
+        return f"{x['titulo']} já está no RG505.", []
+    from . import dispositivos as D
+    console = {"mastersystem": "sms", "3ds": "n3ds"}.get(x["console"], x["console"])
+    nivel, por = D.compatibilidade(destino, console)
+    if console in IMPOSSIVEL_RG505:  # PS2/GameCube "variam" (o dono já joga vários lá); estes não rodam
+        return f"Não mando {x['titulo']} para o RG505: o RG505 não roda {CONSOLES.get(x['console'], x['console'])}.", []
+    fila = ler(_fila_path(paths, destino), [])
+    if any(j["chave"] == x["chave"] and j["estado"] in ("pendente", "copiando") for j in fila):
+        return f"{x['titulo']} já está na fila do RG505.", []
+    jid = f"{int(agora or time.time())}-{len(fila)}"
+    fila.append({"id": jid, "chave": x["chave"], "titulo": x["titulo"], "console": x["console"],
+                 "origem": x["aparelhos"]["deck"], "estado": "pendente", "criado": agora or time.time()})
+    gravar(_fila_path(paths, destino), fila)
+    aviso = "" if nivel == "bom" else f" (atenção: {por})"
+    return (f"Na fila do RG505: {x['titulo']}{aviso}. O PC copia assim que o RG505 estiver ligado e avisa aqui.", [])
+
+
+def pendentes(paths, destino: str) -> list[dict]:
+    return [j for j in ler(_fila_path(paths, destino), []) if j["estado"] == "pendente"]
+
+
+def concluir(paths, destino: str, jid: str, ok: bool, msg: str = "") -> None:
+    fila = ler(_fila_path(paths, destino), [])
+    for j in fila:
+        if j["id"] == jid:
+            j.update(estado="feito" if ok else "erro", msg=msg[:300], fim=time.time(), avisar=True)
+    gravar(_fila_path(paths, destino), fila[-200:])
+
+
+def avisos(paths, destino: str) -> list[str]:
+    fila = ler(_fila_path(paths, destino), [])
+    out = []
+    for j in fila:
+        if j.get("avisar"):
+            out.append(f"RG505: {j['titulo']} instalado." if j["estado"] == "feito"
+                       else f"RG505: não consegui instalar {j['titulo']} ({j.get('msg') or 'erro'}).")
+            j["avisar"] = False
+    if out:
+        gravar(_fila_path(paths, destino), fila)
+    return out
 
 
 def main(argv: list[str]) -> int:
@@ -292,6 +357,12 @@ def main(argv: list[str]) -> int:
         return 0
     if argv[:1] == ["receber"] and len(argv) > 1:  # agente do PC manda o JSON (arquivo) por SSH
         gravar_batimento(paths, json.loads(Path(argv[1]).read_text(encoding="utf-8")))
+        return 0
+    if argv[:1] == ["pendentes"] and len(argv) > 1:
+        print(json.dumps(pendentes(paths, argv[1]), ensure_ascii=False))
+        return 0
+    if argv[:1] == ["concluir"] and len(argv) >= 4:
+        concluir(paths, argv[1], argv[2], argv[3] == "ok", " ".join(argv[4:]))
         return 0
     print(texto_dispositivos(paths))
     return 0

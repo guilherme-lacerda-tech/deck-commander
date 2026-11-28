@@ -38,3 +38,16 @@ def test_espaco_do_df():
           "tmpfs 1000 0 1000 0% /mnt\n")
     assert ag.espaco(df) == [{"onde": "Interno", "livre_gb": 61, "total_gb": 102},
                              {"onde": "SD 7629-D7E8", "livre_gb": 410, "total_gb": 512}]
+
+
+def test_escolhe_o_cartao_com_mais_espaco():
+    df = ("Filesystem 1K-blocks Used Available Use% Mounted on\n"
+          "/dev/fuse 100 40 60 40% /storage/emulated\n"
+          "/dev/a 500000000 100000000 400000000 20% /storage/7629-D7E8\n"
+          "/dev/b 2000000 1000000 1000000 50% /storage/E407-EB92\n")
+    assert ag.cartao(df) == "/storage/7629-D7E8"
+
+
+def test_aspas_seguras_no_shell():
+    fecha = "'" + chr(92) + "''"  # ' \ ' ' : fecha a aspa, aspa escapada, reabre
+    assert ag._q("God of War (BR) 'x'.iso") == "'God of War (BR) " + fecha + "x" + fecha + ".iso'"

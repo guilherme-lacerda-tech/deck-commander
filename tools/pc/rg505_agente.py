@@ -129,6 +129,86 @@ def enviar(b: dict) -> None:
         os.unlink(local)
 
 
+PASTA_DESTINO = {"psp": "PSP", "psx": "PSX", "ps2": "PS2", "gba": "GBA", "gb": "GB", "gbc": "GBC", "nes": "NES",
+                 "snes": "SNES", "n64": "N64", "nds": "NDS", "3ds": "3DS", "gc": "CUBE", "mastersystem": "MS",
+                 "genesis": "GENESIS", "dreamcast": "DC"}
+
+
+def _ssh(*cmd: str, timeout: int = 60) -> str:
+    r = subprocess.run(["ssh", "-i", CHAVE, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", DECK, *cmd],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                       creationflags=SEM_JANELA)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout).strip()[:200] or "ssh falhou")
+    return r.stdout
+
+
+def _q(s: str) -> str:
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+def cartao(df: str) -> str | None:
+    """Cartão SD com mais espaço livre (/storage/XXXX-XXXX)."""
+    melhor = None
+    for linha in df.splitlines()[1:]:
+        c = linha.split()
+        if len(c) >= 6 and re.fullmatch(r"/storage/[0-9A-F]{4}-[0-9A-F]{4}", c[5]) and c[3].isdigit():
+            if not melhor or int(c[3]) > melhor[1]:
+                melhor = (c[5], int(c[3]))
+    return melhor[0] if melhor else None
+
+
+def instalar(job: dict, df: str) -> str:
+    """Copia um jogo do Deck para o RG505. Devolve mensagem curta; levanta erro se falhar."""
+    pasta = PASTA_DESTINO.get(job.get("console") or "")
+    if not pasta:
+        raise RuntimeError("console sem pasta no RG505")
+    sd = cartao(df)
+    if not sd:
+        raise RuntimeError("cartão SD não encontrado")
+    origem = job["origem"]
+    tam = int(_ssh(f"du -sb {_q(origem)} | cut -f1").strip() or 0)
+    livre = next((int(l.split()[3]) * 1024 for l in df.splitlines()[1:] if l.split()[-1:] == [sd]), 0)
+    if tam <= 0:
+        raise RuntimeError("arquivo não está mais no Deck")
+    if tam + 2_000_000_000 > livre:
+        raise RuntimeError(f"sem espaço no cartão do RG505 ({livre // 10**9} GB livres, precisa {tam // 10**9 + 2} GB)")
+    with tempfile.TemporaryDirectory(prefix="dc-rg505-") as tmp:
+        subprocess.run(["scp", "-r", "-i", CHAVE, "-o", "BatchMode=yes", f"{DECK}:{origem}", tmp], check=True,
+                       capture_output=True, timeout=6 * 3600, creationflags=SEM_JANELA)
+        local = Path(tmp) / Path(origem).name
+        destino = f"{sd}/{pasta}"
+        adb("shell", f"mkdir -p {_q(destino)}")
+        adb("push", str(local), destino + "/", timeout=6 * 3600)
+        if local.is_file():
+            remoto = adb("shell", f"stat -c %s {_q(destino + '/' + local.name)}").strip()
+            if remoto != str(local.stat().st_size):
+                raise RuntimeError("o tamanho no RG505 não bate com o original")
+    return f"{destino}/{local.name}"
+
+
+def processar_fila() -> list[str]:
+    """Pedidos do bot (/instalar ... = rg505): um por vez; cada resultado volta ao Deck, que avisa no Telegram."""
+    feitos = []
+    try:
+        jobs = json.loads(_ssh("cd ~/deck-commander && python3 -m dc.universal pendentes rg505") or "[]")
+    except (RuntimeError, ValueError) as e:
+        log(f"fila: não consegui ler os pedidos ({e})")
+        return feitos
+    for job in jobs:
+        try:
+            onde = instalar(job, adb("shell", "df -k"))
+            _ssh(f"cd ~/deck-commander && python3 -m dc.universal concluir rg505 {_q(job['id'])} ok {_q(onde)}")
+            feitos.append(f"ok {job['titulo']}")
+        except Exception as e:  # noqa: BLE001 - registra e segue para o próximo pedido
+            try:
+                _ssh(f"cd ~/deck-commander && python3 -m dc.universal concluir rg505 {_q(job['id'])} erro {_q(str(e)[:200])}")
+            except RuntimeError:
+                pass
+            feitos.append(f"erro {job['titulo']}: {e}")
+    return feitos
+
+
 def log(msg: str) -> None:
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("a", encoding="utf-8") as f:
@@ -143,6 +223,8 @@ def main(argv: list[str]) -> int:
         log("RG505 não respondeu (desligado ou fora da rede)")
         return 0
     try:
+        for r in processar_fila():
+            log("fila: " + r)
         b = batimento()
         enviar(b)
         log(f"ok: {len(b['jogos'])} jogos, bateria {b['bateria']}%")

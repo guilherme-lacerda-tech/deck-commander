@@ -141,3 +141,25 @@ def test_bot_frase_comum_vira_comando(paths, monkeypatch):
     monkeypatch.setattr(x, "handle", lambda uid, chat, cmd: ran.append(cmd) or "ok")
     x.handle_message({"from": {"id": 1}, "chat": {"id": 9}, "text": "quais aparelhos estão ligados?"})
     assert ran == ["/dispositivos"]
+
+
+def test_instalar_no_rg505_fila_e_aviso(paths):
+    msg, _ = U.pedir_instalacao(paths, "rg505", "okami", agora=AGORA)
+    assert msg.startswith("Na fila do RG505: Okami (atenção: desempenho inconsistente")  # PS2: vai, com aviso
+    assert U.pedir_instalacao(paths, "rg505", "okami")[0] == "Okami já está na fila do RG505."
+    assert "já está no RG505" in U.pedir_instalacao(paths, "rg505", "god of war chains of olympus")[0]
+    assert "entre os jogos do Deck" in U.pedir_instalacao(paths, "rg505", "pokemon fire red")[0]  # só no RG505
+    (j,) = U.pendentes(paths, "rg505")
+    assert j["origem"] == "/r/okami.iso" and j["console"] == "ps2"
+    U.concluir(paths, "rg505", j["id"], True)
+    assert U.pendentes(paths, "rg505") == [] and U.avisos(paths, "rg505") == ["RG505: Okami instalado."]
+    assert U.avisos(paths, "rg505") == []  # avisa uma vez só
+
+
+def test_frase_instalar():
+    assert U.intencao("instala o Okami no RG505") == "/instalar okami = rg505"
+
+
+def test_switch_nao_vai_para_o_rg505(paths):
+    U.gravar_batimento(paths, {"id": "deck", "visto": AGORA, "jogos": [{"titulo": "Zelda", "console": "switch", "caminho": "/z.nsp"}]})
+    assert "não roda Switch" in U.pedir_instalacao(paths, "rg505", "zelda")[0]

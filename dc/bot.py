@@ -135,6 +135,7 @@ Aviso aqui quando o download terminar.
 /meusjogos [filtro] — todos os jogos de todos os aparelhos (filtros: psp, rg505, deck, zerados, pendentes, favoritos, pt, duplicados, nome)
 /zerados · /pendentes · /jogando · /favoritos · /traduzidos — atalhos da lista acima
 /marcar <jogo> = zerado|jogando|pausado|quero|abandonado|favorito|arquivado — ou só escreva "zerei Okami"
+/instalar <jogo> = rg505 — manda um jogo do Deck para o RG505 (ou: "instala Okami no RG505"); o PC copia quando o RG505 estiver ligado
 /oquejogar — sugestão do que jogar agora · /surpresa [filtro] — sorteia um jogo seu (ex.: /surpresa psp pt)
 /status · /queue · /disk · /diagnostico
 /retro [2x|3x|4x] — botões de trás: L4 salva, R4 carrega, L5 abre histórico no PS2/volta no tempo nos compatíveis, R5 turbo · /retro desfazer
@@ -705,6 +706,15 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd == "/instalar":
+            txt = " ".join(args)
+            jogo, _, destino = txt.rpartition("=") if "=" in txt else (txt, "", "rg505")
+            if not jogo.strip():
+                return "Uso: /instalar <jogo> = rg505 (ou escreva: instala Okami no RG505)"
+            msg, cands = U.pedir_instalacao(P, destino.strip().lower() or "rg505", jogo.strip())
+            if cands:
+                return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands)
+            return msg
         if cmd in ("/oquejogar", "/sugestao"):
             sug = U.o_que_jogar(P)
             if not sug:
@@ -1033,6 +1043,13 @@ class Bot:
         quem = "Atualizando sozinho" if automatico else "Atualizando"
         return (f"⬆️ {quem} {pend['jogo']}: {pend['instalada']} → {pend['nova']}. Leva alguns minutos (o port é "
                 "recompilado com o seu jogo). Seus saves são copiados antes e conferidos depois. Aviso aqui quando terminar.")
+
+    def notify_dispositivos(self) -> None:
+        """Resultado das instalações em outros aparelhos (fila do RG505, feita pelo agente no PC)."""
+        from . import universal
+        if self.cfg.get("notify_chat"):
+            for m in universal.avisos(self.paths, "rg505"):
+                self.send(self.cfg["notify_chat"], m)
 
     def notify_ports_atualizados(self) -> None:
         """Resultado das atualizações que rodaram em segundo plano (dc/ports_atualizar.py)."""
@@ -2199,6 +2216,7 @@ class Bot:
                     self.notify_descobertas()
                     self.notify_ports()
                     self.notify_ports_atualizados()
+                    self.notify_dispositivos()
                 except Exception as e:  # noqa: BLE001
                     self.log(f"entrega de busca: {type(e).__name__}")
             with self.trava:
