@@ -79,3 +79,18 @@ def test_aes_fips197_and_ctr_roundtrip():
     data = bytes(range(256)) * 3
     enc = a.ctr(data, b"\x01" * 8, 0x40)
     assert enc != data and a.ctr(enc, b"\x01" * 8, 0x40) == data
+
+
+def test_esconder_atalho_feito_antes_do_plugin_acha_o_appid_pelo_nome(tmp_path, monkeypatch):
+    """Falha real 28/11/2026: FireRed/LeafGreen em espanhol tinham appid 0 no registro; o atalho não saía."""
+    from dc import remove, vdf
+    paths = get_paths(tmp_path / "dc").ensure()
+    (paths.data / "launch-map.json").write_text(json.dumps({"sw-es": {"title": "Pokémon FireRed (Spanish)", "rom": "x"}}))
+    sc = tmp_path / "home/.local/share/Steam/userdata/123/config/shortcuts.vdf"
+    sc.parent.mkdir(parents=True)
+    sc.write_bytes(vdf.dump_binary({"shortcuts": {"0": {"appid": -1658983722, "AppName": "Pokémon FireRed (Spanish)"},
+                                                  "1": {"appid": 5, "AppName": "Outro"}}}))
+    monkeypatch.setattr(remove.Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setattr(remove.plugin_bridge, "installed", lambda *a: True)
+    remove.hide(paths, "sw-es", "versão em espanhol")
+    assert json.loads((paths.data / "plugin-remove.json").read_text()) == [{"game_id": "sw-es", "appid": 2635983574}]

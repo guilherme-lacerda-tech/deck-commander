@@ -65,6 +65,26 @@ def _what_to_move(rom: Path, roots: list[Path], launch_map: dict, game_id: str) 
     return rom
 
 
+def _appids(paths: Paths, game_id: str, titulo: str, home: Path | None = None) -> list[int]:
+    """AppID do atalho: o que o plugin registrou; se não houver (atalho feito antes do plugin), procura pelo nome
+    nos shortcuts.vdf do Steam. Falha real 28/11/2026: as versões em espanhol de FireRed/LeafGreen tinham appid 0
+    no registro e o "esconder" não tirava o atalho da biblioteca."""
+    a = _load(plugin_bridge.done_path(paths), {}).get(game_id, {}).get("appid")
+    if a:
+        return [int(a) & 0xFFFFFFFF]
+    import glob
+    from . import vdf
+    achados = []
+    for sc in glob.glob(str((home or Path.home()) / ".local/share/Steam/userdata/*/config/shortcuts.vdf")):
+        try:
+            for x in vdf.read_shortcuts(Path(sc)):
+                if str(x.get("AppName") or x.get("appname") or "") == titulo and x.get("appid"):
+                    achados.append(int(x["appid"]) & 0xFFFFFFFF)
+        except Exception:  # noqa: BLE001 - arquivo do Steam ilegível: segue sem esse
+            continue
+    return sorted(set(achados))
+
+
 def plan(paths: Paths, game_id: str, roots: list[Path]) -> RemovePlan:
     lm = _load(paths.data / "launch-map.json", {})
     e = lm.get(game_id)
@@ -72,8 +92,7 @@ def plan(paths: Paths, game_id: str, roots: list[Path]) -> RemovePlan:
         raise KeyError(f"jogo '{game_id}' não está na biblioteca do Deck Commander")
     rom = Path(e["rom"])
     move = _what_to_move(rom, roots, lm, game_id)
-    done = _load(plugin_bridge.done_path(paths), {})
-    appids = [int(done[game_id]["appid"]) & 0xFFFFFFFF] if done.get(game_id, {}).get("appid") else []
+    appids = _appids(paths, game_id, e.get("title", game_id))
     st = _load(paths.state / "sync-state.json", {})
     hs = [h for h, v in st.get("ingested", {}).items()
           if any(f == str(rom) or (move and f.startswith(str(move))) for f in v.get("files", []))]
@@ -146,8 +165,8 @@ def effective_map(paths: Paths) -> dict:
 def hide(paths: Paths, game_id: str, reason: str) -> str:
     """Tira SÓ o atalho da biblioteca (os arquivos ficam). Usado quando a versão traduzida substitui a
     original, para a biblioteca não ficar duplicada. Volta com /devolver."""
-    appid = int(_load(plugin_bridge.done_path(paths), {}).get(game_id, {}).get("appid") or 0)
-    plugin_bridge.marcar_removido(paths, game_id, [appid], motivo=reason)
+    titulo = _load(paths.data / "launch-map.json", {}).get(game_id, {}).get("title", game_id)
+    plugin_bridge.marcar_removido(paths, game_id, _appids(paths, game_id, titulo), motivo=reason)
     try:  # o atalho sai do Steam: o registro "criado pelo DC" sai junto (senão o diagnóstico acusa atalho sumido)
         with Store(paths.db).tx() as c:
             c.execute("DELETE FROM provenance WHERE operation_id=?", (f"plugin:{game_id}",))
