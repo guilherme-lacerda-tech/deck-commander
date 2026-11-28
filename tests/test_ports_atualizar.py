@@ -118,3 +118,12 @@ def test_falha_nao_vira_laco_de_tentativas(deck):
     assert PA.ler_estado(paths)["dkb"]["falhas"] == 2
     assert not PA.pode_tentar_sozinho(paths, "dkb", "v0.5.4", agora=time.time() + 30 * 86400)  # bloqueada
     assert PA.pode_tentar_sozinho(paths, "dkb", "v0.5.5")  # versão nova: tenta de novo
+
+
+def test_instalador_recebe_a_tela_do_deck(tmp_path):
+    """Falha real 28/11/2026: dkb_shaders saiu com "no Vulkan device" porque rodava sem DISPLAY pelo systemd."""
+    (tmp_path / "gamescope-environment").write_text("DISPLAY=:0" + chr(10) + "GAMESCOPE_WAYLAND_DISPLAY=gamescope-0" + chr(10))
+    env = PA.ambiente_grafico({"HOME": "/home/deck"}, runtime=tmp_path)
+    assert env["DISPLAY"] == ":0" and env["WAYLAND_DISPLAY"] == "gamescope-0" and env["XDG_RUNTIME_DIR"] == str(tmp_path)
+    assert PA.ambiente_grafico({"DISPLAY": ":1"}, runtime=tmp_path)["DISPLAY"] == ":1"  # não sobrescreve
+    assert "DISPLAY" not in PA.ambiente_grafico({}, runtime=tmp_path / "nada")  # sem gamescope: segue sem tela

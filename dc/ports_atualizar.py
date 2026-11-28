@@ -79,6 +79,27 @@ def pendentes(paths, cache: dict | None = None, home: Path = H) -> list[dict]:
     return out
 
 
+def ambiente_grafico(base: dict | None = None, runtime: Path | None = None) -> dict:
+    """Ambiente com a tela do Deck. O passo de shaders do Bananza precisa de um dispositivo Vulkan com saída de vídeo;
+    rodando pelo systemd sem DISPLAY ele falhava com "no Vulkan device" (falha real 28/11/2026). Completa DISPLAY,
+    WAYLAND_DISPLAY e XDG_RUNTIME_DIR a partir do arquivo que o gamescope deixa em /run/user/<uid>."""
+    env = dict(os.environ if base is None else base)
+    runtime = runtime or Path(env.get("XDG_RUNTIME_DIR") or f"/run/user/{getattr(os, 'getuid', lambda: 1000)()}")
+    vars_gs = {}
+    try:
+        for linha in (runtime / "gamescope-environment").read_text(encoding="utf-8", errors="replace").splitlines():
+            k, _, v = linha.partition("=")
+            vars_gs[k.strip()] = v.strip()
+    except OSError:
+        pass
+    env.setdefault("XDG_RUNTIME_DIR", str(runtime))
+    if not env.get("DISPLAY") and vars_gs.get("DISPLAY"):
+        env["DISPLAY"] = vars_gs["DISPLAY"]
+    if not env.get("WAYLAND_DISPLAY") and vars_gs.get("GAMESCOPE_WAYLAND_DISPLAY"):
+        env["WAYLAND_DISPLAY"] = vars_gs["GAMESCOPE_WAYLAND_DISPLAY"]
+    return env
+
+
 def pode_tentar_sozinho(paths, pid: str, nova: str, agora: float | None = None) -> bool:
     """Falha real 28/11/2026: depois de uma falha a manutenção tentava de novo a cada ~50 s, sem parar. Agora:
     a mesma versão que falhou só é tentada sozinha depois de 24 h, e depois de 2 falhas fica bloqueada até alguém
@@ -192,7 +213,7 @@ def atualizar(paths, pid: str, home: Path = H, abrir=None, rodar=subprocess.run,
                "--dest", str(raiz / inst["destino"]), "--no-update-check"]
         with log.open("w", encoding="utf-8") as saida:
             r = rodar(cmd, cwd=sq, stdout=saida, stderr=subprocess.STDOUT, timeout=4 * 3600,
-                      env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "DKB_NO_UPDATE_CHECK": "1"})
+                      env={**ambiente_grafico(), "PYTHONDONTWRITEBYTECODE": "1", "DKB_NO_UPDATE_CHECK": "1"})
         if r.returncode != 0:
             raise RuntimeError(f"o instalador do port terminou com erro {r.returncode} (registro: {log.name})")
     except Exception as e:  # noqa: BLE001 — qualquer falha: saves conferidos/restaurados e setup antigo mantido
