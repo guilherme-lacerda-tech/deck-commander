@@ -127,3 +127,14 @@ def test_instalador_recebe_a_tela_do_deck(tmp_path):
     assert env["DISPLAY"] == ":0" and env["WAYLAND_DISPLAY"] == "gamescope-0" and env["XDG_RUNTIME_DIR"] == str(tmp_path)
     assert PA.ambiente_grafico({"DISPLAY": ":1"}, runtime=tmp_path)["DISPLAY"] == ":1"  # não sobrescreve
     assert "DISPLAY" not in PA.ambiente_grafico({}, runtime=tmp_path / "nada")  # sem gamescope: segue sem tela
+
+
+def test_copias_de_seguranca_nao_acumulam(deck):
+    """Falha real 28/11/2026: 19 cópias acumuladas pelo laço de tentativas."""
+    paths, home, raiz = deck
+    pasta = paths.state / "ports-backup"
+    pasta.mkdir(parents=True, exist_ok=True)
+    for i in range(6):
+        (pasta / f"dkb-20260101-00000{i}.tgz").write_bytes(b"x")
+    PA.atualizar(paths, "dkb", home=home, abrir=abrir, rodar=instalador(raiz), jogo_aberto=lambda: False)
+    assert len(list(pasta.glob("dkb-*.tgz"))) == 3

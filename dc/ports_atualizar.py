@@ -145,6 +145,8 @@ def _backup(paths, port: dict, home: Path) -> tuple[Path, dict]:
             if alvo.exists():
                 t.add(alvo, arcname=rel)
                 hashes[rel] = _hashes(alvo)
+    for velho in sorted(destino.parent.glob(f"{port['id']}-*.tgz"))[:-3]:  # guarda só as 3 cópias mais novas
+        velho.unlink(missing_ok=True)
     return destino, hashes
 
 
