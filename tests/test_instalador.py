@@ -60,3 +60,9 @@ def test_ajuda_remota_opcional_so_com_chave_injetada_no_gerar():
     assert 'pergunta_sn "Permitir a ajuda remota?"' in CAB and "--authkey" in CAB and "read -r -s chave_ts" in CAB
     gerar = (Path(__file__).resolve().parents[1] / "tools/instalador/gerar.sh").read_text("utf-8")
     assert "DC_CHAVE_AJUDA" in gerar and "ssh-ed25519" in gerar
+
+
+def test_tailscale_roda_de_dentro_do_repositorio_oficial():
+    """28/11/2026 na VM: baixar só o tailscale.sh dava 'cp: cannot stat override.conf'."""
+    assert "deck-tailscale/archive/refs/heads/main.tar.gz" in CAB and 'cd "$tmp_ts"/deck-tailscale-main' in CAB
+    assert "raw.githubusercontent.com/tailscale-dev/deck-tailscale/main/tailscale.sh" not in CAB

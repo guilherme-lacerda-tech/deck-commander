@@ -266,9 +266,13 @@ if [ -n "$CHAVE_AJUDA" ] && [ "${CHAVE_AJUDA#__}" = "$CHAVE_AJUDA" ]; then
     else aviso "Não consegui ligar o SSH"; fi
     TS="$(command -v tailscale || { [ -x /opt/tailscale/tailscale ] && echo /opt/tailscale/tailscale; } || true)"
     if [ -z "$TS" ]; then
+      # o script oficial roda de DENTRO do repositório dele (copia o override.conf que vem junto): baixar só o
+      # .sh dava "cp: cannot stat 'override.conf'" (teste na VM SteamOS, 28/11/2026)
       tmp_ts="$(mktemp -d)"
-      if curl -fsSL -o "$tmp_ts/tailscale.sh" \
-           https://raw.githubusercontent.com/tailscale-dev/deck-tailscale/main/tailscale.sh && sudo bash "$tmp_ts/tailscale.sh"; then
+      if curl -fsSL -o "$tmp_ts/deck-tailscale.tar.gz" \
+           https://github.com/tailscale-dev/deck-tailscale/archive/refs/heads/main.tar.gz && \
+         tar -xzf "$tmp_ts/deck-tailscale.tar.gz" -C "$tmp_ts" && \
+         ( cd "$tmp_ts"/deck-tailscale-main && sudo bash ./tailscale.sh ); then
         ok "Tailscale instalado (método oficial para Steam Deck)"
       else
         aviso "Não consegui instalar o Tailscale agora"
