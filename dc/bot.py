@@ -1993,7 +1993,8 @@ class Bot:
             try:  # ports instalados com versão nova: atualiza sozinho (na tomada, sem jogo aberto)
                 from . import ports_atualizar
                 from .power import read_power
-                pend = ports_atualizar.pendentes(self.paths)
+                pend = [x for x in ports_atualizar.pendentes(self.paths)
+                        if ports_atualizar.pode_tentar_sozinho(self.paths, x["id"], x["nova"])]
                 if pend and not ops.game_running() and read_power().ac_online:
                     for x in pend:
                         msg = self._atualizar_port(x["id"], automatico=True)

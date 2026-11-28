@@ -79,6 +79,26 @@ def pendentes(paths, cache: dict | None = None, home: Path = H) -> list[dict]:
     return out
 
 
+def pode_tentar_sozinho(paths, pid: str, nova: str, agora: float | None = None) -> bool:
+    """Falha real 28/11/2026: depois de uma falha a manutenção tentava de novo a cada ~50 s, sem parar. Agora:
+    a mesma versão que falhou só é tentada sozinha depois de 24 h, e depois de 2 falhas fica bloqueada até alguém
+    pedir pelo bot (/portatualizar)."""
+    agora = time.time() if agora is None else agora
+    e = ler_estado(paths).get(pid, {})
+    if e.get("situacao") == "atualizando" and agora - e.get("at", 0) < 4 * 3600:
+        return False
+    if e.get("versao_falhou") != nova:
+        return True
+    return e.get("falhas", 0) < 2 and agora - e.get("ultima_falha", 0) >= 24 * 3600
+
+
+def _registrar_falha(paths, pid: str, nova: str, motivo: str) -> None:
+    e = ler_estado(paths).get(pid, {})
+    falhas = e.get("falhas", 0) + 1 if e.get("versao_falhou") == nova else 1
+    _gravar_estado(paths, pid, situacao="falhou", motivo=motivo[:200], versao_falhou=nova, falhas=falhas,
+                   ultima_falha=time.time())
+
+
 def _hashes(pasta: Path) -> dict[str, str]:
     out = {}
     if pasta.is_dir():
@@ -178,7 +198,7 @@ def atualizar(paths, pid: str, home: Path = H, abrir=None, rodar=subprocess.run,
     except Exception as e:  # noqa: BLE001 — qualquer falha: saves conferidos/restaurados e setup antigo mantido
         _restaurar_se_mudou(raiz, backup, antes)
         shutil.rmtree(novo, ignore_errors=True)
-        _gravar_estado(paths, pid, situacao="falhou", motivo=str(e)[:200])
+        _registrar_falha(paths, pid, pend["nova"], str(e))
         return (f"❌ {port['jogo']}: a atualização para {pend['nova']} falhou ({str(e)[:120]}). Seus saves estão "
                 f"intactos e o jogo continua na versão {pend['instalada']} quando o instalador não chegou a mexer; "
                 f"se ele mexeu, mande /port {pid} para ver como voltar.")

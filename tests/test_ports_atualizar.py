@@ -2,6 +2,7 @@
 import io
 import json
 import subprocess
+import time
 
 import pytest
 
@@ -104,3 +105,16 @@ def test_espera_jogo_fechar_e_tomada(deck):
     assert "tomada" in PA.atualizar(paths, "dkb", home=home, abrir=abrir, rodar=instalador(raiz),
                                     jogo_aberto=lambda: False, na_tomada=lambda: False)
     assert json.loads((raiz / "game/dkb-install.json").read_text())["release"] == "0.5.3+ee62822"
+
+
+def test_falha_nao_vira_laco_de_tentativas(deck):
+    """Falha real 28/11/2026: após falhar, a manutenção retentava a cada ~50 s (5 backups em 3 minutos)."""
+    paths, home, raiz = deck
+    PA.atualizar(paths, "dkb", home=home, abrir=abrir, rodar=instalador(raiz, falha=True), jogo_aberto=lambda: False)
+    assert not PA.pode_tentar_sozinho(paths, "dkb", "v0.5.4")  # mesma versão: espera 24 h
+    e = PA.ler_estado(paths)["dkb"]
+    assert PA.pode_tentar_sozinho(paths, "dkb", "v0.5.4", agora=e["ultima_falha"] + 25 * 3600)
+    PA.atualizar(paths, "dkb", home=home, abrir=abrir, rodar=instalador(raiz, falha=True), jogo_aberto=lambda: False)
+    assert PA.ler_estado(paths)["dkb"]["falhas"] == 2
+    assert not PA.pode_tentar_sozinho(paths, "dkb", "v0.5.4", agora=time.time() + 30 * 86400)  # bloqueada
+    assert PA.pode_tentar_sozinho(paths, "dkb", "v0.5.5")  # versão nova: tenta de novo
