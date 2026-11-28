@@ -37,6 +37,9 @@ from pathlib import Path
 from dc import test_runner
 r = test_runner.run(Path("."), Path.home() / ".local/share/deck-commander/venv/bin/python")
 linhas = (r.stdout or "").strip().splitlines() or (r.stderr or "").strip().splitlines() or ["executor sem resultado"]
+for l in linhas:
+    if l.startswith(("FAILED", "ERROR")) or l.startswith("E   "):
+        print("  ", l[:300])
 print("testes isolados no Deck:", linhas[-1])
 sys.exit(r.returncode)
 PY
