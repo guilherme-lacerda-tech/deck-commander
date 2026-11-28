@@ -175,6 +175,12 @@ class Qbt:
         if hashes:
             self._req("torrents/start" if self.v5 else "torrents/resume", {"hashes": "|".join(hashes)})
 
+    def prioridade(self, hashes: list[str], onde: str) -> None:
+        """Posição na fila do qBittorrent: "topo" (baixa primeiro), "subir", "descer", "fim"."""
+        acao = {"topo": "topPrio", "subir": "increasePrio", "descer": "decreasePrio", "fim": "bottomPrio"}[onde]
+        if hashes:
+            self._req(f"torrents/{acao}", {"hashes": "|".join(hashes)})
+
     def set_category(self, h: str, category: str) -> None:
         """Troca a categoria (= console) de um download. O lugar dos arquivos não muda (o /sync lê de onde estiver)."""
         self._req("torrents/setCategory", {"hashes": h, "category": category})

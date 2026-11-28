@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import health, ops, quarantine, syncer
+from . import fila
 from .paths import Paths, get_paths
 from .qbt import Qbt, QbtError
 from .store import ApprovalError, Store
@@ -144,7 +145,9 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
-/pause · /resume — downloads
+/fila — downloads em ordem (ou pergunte "o que está baixando?") · /prioriza <nome> — passa para o primeiro lugar
+/pausar <nome> · /retomar <nome> · /cancelar <nome> — um download só (cancelar não apaga o que já baixou)
+/pause · /resume — todos os downloads
 /quarantine list | review <id> | clear <id>
 /aprovar <id> — aprova operação pendente (vale 1h)
 /sos — safe-mode (desliga automações, não apaga nada) · /sos off"""
@@ -589,12 +592,14 @@ class Bot:
                 return f"❌ {e}"
         if cmd == "/status":
             return health.status_text(P, S, self.qbt)
-        if cmd == "/queue":
+        if cmd in ("/queue", "/fila", "/downloads"):
             try:
                 ts = self.qbt.torrents()
             except QbtError as e:
                 return str(e)
-            return "\n".join(f"{t['name'][:40]} — {t['progress'] * 100:.0f}% {t['state']}" for t in ts) or "Fila vazia."
+            return fila.texto(ts)
+        if cmd in ("/prioriza", "/prioridade", "/pausar", "/retomar", "/cancelar"):
+            return self._mexer_na_fila(cmd, " ".join(args))
         if cmd in ("/pause", "/resume"):
             try:
                 hs = [t["hash"] for t in self.qbt.torrents()]
@@ -637,6 +642,37 @@ class Bot:
                 return "\n".join(ops.safe_mode_off(P)) or "Safe-mode desligado."
             return "Safe-mode ATIVADO.\n" + "\n".join(ops.safe_mode_on(P, f"/sos por {uid}", S))
         return "Comando desconhecido. /help"
+
+    # -- Fila com prioridade (2.0 §21, melhoria 8) ---------------------------------------------------------------------
+    def _mexer_na_fila(self, cmd: str, nome: str) -> str:
+        if not nome.strip():
+            return f"Uso: {cmd} <parte do nome do download> (veja os nomes no /fila)"
+        try:
+            ts = self.qbt.torrents()
+        except QbtError as e:
+            return str(e)
+        achados = fila.achar(ts, nome)
+        if not achados:
+            return f"Nenhum download com \"{nome}\" no nome. /fila mostra a lista."
+        if len(achados) > 1 and cmd == "/cancelar":
+            return "Mais de um download combina; seja mais específico:\n" + "\n".join(f"• {t['name'][:60]}" for t in achados[:8])
+        hs = [t["hash"] for t in achados]
+        nomes = ", ".join(t["name"][:40] for t in achados[:3])
+        try:
+            if cmd in ("/prioriza", "/prioridade"):
+                self.qbt.resume(hs)
+                self.qbt.prioridade(hs, "topo")
+                return f"Primeiro da fila agora: {nomes}."
+            if cmd == "/pausar":
+                self.qbt.pause(hs)
+                return f"Pausado: {nomes}. /retomar {nome} volta."
+            if cmd == "/retomar":
+                self.qbt.resume(hs)
+                return f"Retomado: {nomes}."
+            self.qbt.delete(hs[0], delete_files=False)  # /cancelar: tira da fila; o que já baixou fica no disco
+            return f"Cancelado: {nomes}. O que já tinha baixado continua na pasta de downloads."
+        except QbtError as e:
+            return str(e)
 
     # -- Commander Universal (2.0): aparelhos, biblioteca única, estados, o que jogar, surpresa ------------------------
     def _universal(self, cmd: str, args: list[str]) -> str | None:

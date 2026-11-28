@@ -274,6 +274,11 @@ def intencao(texto: str) -> str | None:
     m = re.match(r"^(zerei|terminei|abandonei|larguei|pausei) (o |a )?(.+)$", t)
     if m:
         return f"/marcar {m.group(3)} = {m.group(1)}"
+    if re.search(r"^o que (esta|ta) baixando|^(como esta|mostra) (a )?fila|^downloads$", t):
+        return "/fila"
+    m = re.match(r"^(prioriza|pausa|retoma|cancela) (o |a |esse |o download (de |do )?)?(.+)$", t)
+    if m and not m.group(4).startswith(("as traduc", "a traduc", "traduc")):  # pausar traduções = modo silencioso (fase 3)
+        return {"prioriza": "/prioriza", "pausa": "/pausar", "retoma": "/retomar", "cancela": "/cancelar"}[m.group(1)] + " " + m.group(4)
     if re.match(r"^(meus jogos|minha biblioteca)$", t):
         return "/meusjogos"
     return None
