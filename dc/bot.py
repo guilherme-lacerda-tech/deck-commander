@@ -315,6 +315,8 @@ class Bot:
         if cmd in ("/procurar", "/busca"):
             titulo = " ".join(args).strip()
             return self._iniciar_busca(uid, titulo, chat) if titulo else "Uso: /busca <nome do jogo> [plataforma]"
+        if cmd in ("/bt", "/bm", "/bc"):
+            return self._comando_destinos(uid, chat, cmd, args)
         if cmd in ("/bp", "/bf", "/bi", "/bd"):
             return self._comando_busca(uid, chat, cmd, args)
         r = self._universal(cmd, args)
@@ -1058,6 +1060,8 @@ class Bot:
         """Resultado das instalações em outros aparelhos (fila do RG505, feita pelo agente no PC)."""
         from . import universal
         if self.cfg.get("notify_chat"):
+            for m in universal.processar_encaminhamentos(self.paths):
+                self.send(self.cfg["notify_chat"], m)
             for m in universal.avisos(self.paths, "rg505"):
                 self.send(self.cfg["notify_chat"], m)
 
@@ -1282,13 +1286,72 @@ class Bot:
             linhas.append(r["origem"])
         botoes = []
         if r["fonte"] != "biblioteca" and not na_bib:
-            for d, info in dispositivos.DISPOSITIVOS.items():
-                nivel, _ = dispositivos.compatibilidade(d, r.get("console"))
-                if info["envio"] and nivel != "nao":
-                    botoes.append((f"⬇️ Baixar no {info['nome']}", f"/bd {sid} {r['rid']} {d}"))
+            botoes = self._botoes_destinos(sid, r)
         botoes.append(("◀ Voltar à lista", f"/bp {sid} 0"))
         self.next_buttons = botoes
         return "\n".join(linhas)
+
+    # -- destinos múltiplos (2.0 Mobile §13): marca os aparelhos e baixa só neles --------------------------------------
+    DESTINOS = (("deck", "Steam Deck"), ("rg505", "RG505"), ("poco", "Celular"))
+
+    def _destinos_marcados(self, sid: str, rid: str) -> list[str]:
+        return self.cfg.setdefault("destinos_sel", {}).get(f"{sid}:{rid}", ["deck"])
+
+    def _botoes_destinos(self, sid: str, r: dict) -> list:
+        from . import universal
+        marcados = self._destinos_marcados(sid, r["rid"])
+        conhecidos = {d["id"] for d in universal.dispositivos(self.paths)}
+        from . import dispositivos
+        botoes = []
+        for d, nome in self.DESTINOS:
+            if d == "poco" and d not in conhecidos:
+                continue  # celular ainda não pareado: nem aparece
+            console = {"mastersystem": "sms", "3ds": "n3ds"}.get(r.get("console"), r.get("console"))
+            if (d == "deck" and dispositivos.compatibilidade("deck", console)[0] == "nao") or                     (d == "rg505" and console in universal.IMPOSSIVEL_RG505) or console == "switch2":
+                continue  # destino incompatível nem aparece (Mobile §13: não obrigar a escolher o que não roda)
+            botoes.append(((("☑ " if d in marcados else "☐ ") + nome), f"/bt {r['rid']} {d} {sid}"))
+        if botoes:
+            botoes.append(("⬇️ Baixar nos marcados", f"/bm {sid} {r['rid']}"))
+        botoes.append(("📚 Só no catálogo (não baixa)", f"/bc {sid} {r['rid']}"))
+        return botoes
+
+    def _comando_destinos(self, uid: int, chat: int, cmd: str, args: list[str]) -> str:
+        from . import busca, universal
+        if cmd == "/bt":  # /bt <rid> <destino> <sid>: marca/desmarca
+            rid, d, sid = (args + ["", "", ""])[:3]
+        else:
+            sid, rid = (args + ["", ""])[:2]
+        s = busca.sessao(self.cfg, sid, uid)
+        r = busca.item(s, rid) if s is not None else None
+        if r is None:
+            return "Essa busca expirou. Mande o nome do jogo de novo."
+        sel = self.cfg.setdefault("destinos_sel", {})
+        chave = f"{sid}:{rid}"
+        if cmd == "/bt":
+            atual = list(sel.get(chave, ["deck"]))
+            atual = [x for x in atual if x != d] if d in atual else atual + [d]
+            sel[chave] = atual
+            self.save_cfg()
+            texto = self._detalhe_busca(sid, r)
+            return texto
+        if cmd == "/bc":
+            return universal.so_catalogo(self.paths, r["titulo"], r.get("console"))
+        marcados = sel.get(chave, ["deck"])
+        if not marcados:
+            return "Nenhum aparelho marcado. Marque pelo menos um, ou use Só no catálogo."
+        partes = []
+        if "poco" in marcados:
+            partes.append("Celular: instalar direto no celular ainda não existe; o jogo fica no catálogo do app.")
+        outros = [d for d in marcados if d in ("rg505",)]
+        if outros and "deck" not in marcados:
+            return ("Por enquanto o arquivo chega ao RG505 passando pelo Deck: marque também o Steam Deck "
+                    "(depois você pode liberar o espaço no Deck).")
+        if "deck" in marcados:
+            partes.insert(0, self._baixar_resultado(uid, chat, r, "deck"))
+            if outros:
+                universal.encaminhar_depois(self.paths, r["titulo"], r.get("console"), outros)
+                partes.append("RG505: quando o download terminar e entrar na biblioteca, o PC copia para o RG505 e eu aviso.")
+        return "\n".join(partes)
 
     def _checar_espaco(self, r: dict) -> tuple[bool, str]:
         from . import armazenamento

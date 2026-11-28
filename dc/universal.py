@@ -162,6 +162,9 @@ def biblioteca(paths, ultimas: dict | None = None, agora: float | None = None) -
             if u is not None:
                 ts = u.timestamp() if isinstance(u, datetime) else float(u)
                 ln["ultima"] = max(ln["ultima"] or 0, ts)
+    for k, e in ler(_extra_path(paths), {}).items():  # só no catálogo: sem aparelho nenhum
+        linhas.setdefault(k, {"chave": k, "titulo": e["titulo"], "console": e.get("console"), "aparelhos": {},
+                              "ultima": None})
     for k, ln in linhas.items():
         e = est.get(k, {})
         ln["estado"] = e.get("estado") or ("jogando" if ln["ultima"] and agora - ln["ultima"] < 30 * 86400 else None)
@@ -347,6 +350,52 @@ def avisos(paths, destino: str) -> list[str]:
     if out:
         gravar(_fila_path(paths, destino), fila)
     return out
+
+
+# ---------------- só no catálogo / encaminhar depois do download (2.0 Mobile §13) --------------------------------
+
+def _extra_path(paths) -> Path:
+    return paths.data / "catalogo-extra.json"
+
+
+def so_catalogo(paths, titulo: str, console: str | None) -> str:
+    """Põe o jogo no catálogo SEM baixar arquivo nenhum (ex.: para lembrar ou jogar por streaming depois)."""
+    k = dedup.match_key(titulo, console)
+    ex = ler(_extra_path(paths), {})
+    if k in ex or any(k == x["chave"] for x in biblioteca(paths)):
+        return f"{titulo} já está no catálogo."
+    ex[k] = {"titulo": titulo, "console": console, "em": time.time()}
+    gravar(_extra_path(paths), ex)
+    return f"{titulo} entrou no catálogo, sem baixar nada."
+
+
+def encaminhar_depois(paths, titulo: str, console: str | None, destinos: list[str]) -> None:
+    """Quando o download chegar à biblioteca do Deck, pede a cópia para cada destino (RG505 por enquanto)."""
+    f = ler(paths.data / "encaminhar.json", [])
+    f.append({"titulo": titulo, "console": console, "destinos": destinos, "em": time.time()})
+    gravar(paths.data / "encaminhar.json", f[-100:])
+
+
+def processar_encaminhamentos(paths, agora: float | None = None) -> list[str]:
+    """Roda na manutenção do bot. Casa pelo mesmo título normalizado + console (dedup.same_game)."""
+    agora = agora or time.time()
+    f = ler(paths.data / "encaminhar.json", [])
+    if not f:
+        return []
+    deck = [x for x in biblioteca(paths) if "deck" in x["aparelhos"]]
+    msgs, resto = [], []
+    for e in f:
+        k = dedup.match_key(e["titulo"], e.get("console"))
+        x = next((x for x in deck if dedup.same_game(x["chave"].replace("+tr", ""), k.replace("+tr", ""))), None)
+        if x is None:
+            if agora - e["em"] < 14 * 86400:  # download pode demorar; depois de 2 semanas desiste
+                resto.append(e)
+            continue
+        for d in e["destinos"]:
+            msg, _ = pedir_instalacao(paths, d, x["titulo"])
+            msgs.append(msg)
+    gravar(paths.data / "encaminhar.json", resto)
+    return msgs
 
 
 def main(argv: list[str]) -> int:

@@ -1,3 +1,4 @@
+import json
 """Busca multiplataforma pelo Telegram (pedido do dono, 28/11/2026): "god" procura em todas as plataformas,
 "god psp" só no PSP; a lista tem botões com identidade estável; detalhe -> escolher dispositivo -> baixar.
 Substitui o fluxo antigo "nome -> qual plataforma?" mantendo as garantias dele (versão ambígua nunca baixa
@@ -111,9 +112,9 @@ def test_detalhe_mostra_dispositivos_e_baixa_uma_vez_so(x, monkeypatch):
     detalhe = tocar(x, lista, "ℹ️ 1.")
     assert "Steam Deck" in detalhe["text"] and "RG505" in detalhe["text"] and "2 GB" in detalhe["text"]
     assert "desempenho inconsistente no RG505" in detalhe["text"]  # PS2 no RG505: política, não chute
-    feito = tocar(x, detalhe, "⬇️ Baixar no Steam Deck")
+    feito = tocar(x, detalhe, "⬇️ Baixar nos marcados")  # padrão: só o Deck marcado
     assert feito["text"].startswith("Adicionado (ps2)")
-    de_novo = tocar(x, detalhe, "⬇️ Baixar no Steam Deck")  # toque duplo / botão repetido
+    de_novo = tocar(x, detalhe, "⬇️ Baixar nos marcados")  # toque duplo / botão repetido
     assert "já foi pedido" in de_novo["text"]
     assert x.qbt.added == [(MAG, "ps2")]
 
@@ -329,3 +330,21 @@ def test_ordem_plataforma_conhecida_antes_e_sem_numero_de_catalogo():
     ordem = [r["rid"] for r in busca.ordenar(rs)]
     assert ordem[0] == rs[1]["rid"] and ordem[-1] == rs[0]["rid"]  # avulso conhecido > pacote > sem plataforma
     assert rs[0]["titulo"] == "Pokemon Fire Red (U)"
+
+
+def test_destinos_marcados_rg505_vai_depois_pelo_deck_e_so_catalogo(x, monkeypatch):
+    """2.0 Mobile §13: marca Deck + RG505; baixa só no Deck e encaminha ao RG505 quando chegar à biblioteca."""
+    from dc import universal
+    fontes(monkeypatch, prowlarr=prowl({"titulo": "Jogo Teste [PSP]", "magnet": MAG, "tamanho": 2**30}))
+    msg(x, "jogo teste")
+    detalhe = tocar(x, terminar(x), "ℹ️ 1.")
+    assert [b["text"] for b in botoes(detalhe)][:2] == ["☑ Steam Deck", "☐ RG505"]
+    detalhe2 = tocar(x, detalhe, "☐ RG505")
+    assert "☑ RG505" in [b["text"] for b in botoes(detalhe2)]
+    feito = tocar(x, detalhe2, "⬇️ Baixar nos marcados")
+    assert feito["text"].startswith("Adicionado") and "o PC copia para o RG505" in feito["text"]
+    assert [e["destinos"] for e in json.loads((x.paths.data / "encaminhar.json").read_text())] == [["rg505"]]
+    assert x.qbt.added == [(MAG, "psp")]  # um download só, no Deck
+    cat = tocar(x, detalhe2, "📚 Só no catálogo (não baixa)")
+    assert "entrou no catálogo" in cat["text"]
+    assert any(i["titulo"] == "Jogo Teste [PSP]" and i["aparelhos"] == {} for i in universal.biblioteca(x.paths))

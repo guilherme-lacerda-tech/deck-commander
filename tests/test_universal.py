@@ -163,3 +163,20 @@ def test_frase_instalar():
 def test_switch_nao_vai_para_o_rg505(paths):
     U.gravar_batimento(paths, {"id": "deck", "visto": AGORA, "jogos": [{"titulo": "Zelda", "console": "switch", "caminho": "/z.nsp"}]})
     assert "não roda Switch" in U.pedir_instalacao(paths, "rg505", "zelda")[0]
+
+
+def test_encaminhamento_espera_o_download_chegar(paths):
+    U.encaminhar_depois(paths, "Daxter (USA)", "psp", ["rg505"])
+    assert U.processar_encaminhamentos(paths) == []  # ainda não está no Deck: espera
+    U.gravar_batimento(paths, {"id": "deck", "visto": AGORA, "jogos": [
+        {"titulo": "Daxter (USA)", "console": "psp", "caminho": "/r/daxter.iso"}]})
+    msgs = U.processar_encaminhamentos(paths)
+    assert msgs and msgs[0].startswith("Na fila do RG505: Daxter")
+    assert U.processar_encaminhamentos(paths) == []  # não pede duas vezes
+
+
+def test_so_catalogo_nao_tem_aparelho(paths):
+    assert U.so_catalogo(paths, "Red Dead Redemption 2", "pc") == "Red Dead Redemption 2 entrou no catálogo, sem baixar nada."
+    assert U.so_catalogo(paths, "Red Dead Redemption 2", "pc").endswith("já está no catálogo.")
+    x = U.achar(bib(paths), "red dead")[0]
+    assert x["aparelhos"] == {}
