@@ -66,3 +66,7 @@ def test_tailscale_roda_de_dentro_do_repositorio_oficial():
     """28/11/2026 na VM: baixar só o tailscale.sh dava 'cp: cannot stat override.conf'."""
     assert "deck-tailscale/archive/refs/heads/main.tar.gz" in CAB and 'cd "$tmp_ts"/deck-tailscale-main' in CAB
     assert "raw.githubusercontent.com/tailscale-dev/deck-tailscale/main/tailscale.sh" not in CAB
+
+
+def test_tailscale_pela_metade_e_reinstalado():
+    assert "! systemctl is-active --quiet tailscaled; then TS=\"\"; fi" in CAB

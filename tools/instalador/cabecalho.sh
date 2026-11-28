@@ -265,6 +265,8 @@ if [ -n "$CHAVE_AJUDA" ] && [ "${CHAVE_AJUDA#__}" = "$CHAVE_AJUDA" ]; then
     if sudo systemctl enable --now sshd >/dev/null 2>&1; then ok "Acesso remoto (SSH) ligado só para a chave de quem ajuda"
     else aviso "Não consegui ligar o SSH"; fi
     TS="$(command -v tailscale || { [ -x /opt/tailscale/tailscale ] && echo /opt/tailscale/tailscale; } || true)"
+    # instalação pela metade (programa copiado, serviço parado) conta como NÃO instalada: o script oficial limpa e refaz
+    if [ -n "$TS" ] && ! systemctl is-active --quiet tailscaled; then TS=""; fi
     if [ -z "$TS" ]; then
       # o script oficial roda de DENTRO do repositório dele (copia o override.conf que vem junto): baixar só o
       # .sh dava "cp: cannot stat 'override.conf'" (teste na VM SteamOS, 28/11/2026)
