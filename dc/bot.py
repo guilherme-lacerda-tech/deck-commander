@@ -106,6 +106,7 @@ Aviso aqui quando o download terminar.
 /add [console] <magnet> — baixa (console: ps2 psx gc wii snes n64 gba psp nds switch)
 /busca <jogo> [plataforma] — procura em todas as plataformas (o mesmo que mandar só o nome)
 /ports — ports nativos (jogos recompilados para PC): versões, Linux, se você tem o jogo · /port <id>
+/portatualizar <id> — atualiza agora um port instalado (os instalados também atualizam sozinhos, na tomada)
 /melhores <plataforma e/ou gênero> — os mais bem avaliados (ex.: ps2 · fps · rpg psp); também vale mandar só "ps2" ou "fps"
 /sync — leva downloads concluídos para a biblioteca  (/sync tudo confirma pacotes grandes)
 /console <id ou nome> <console> — diz ou corrige o console de um download (também baixando)
@@ -314,6 +315,8 @@ class Bot:
             return self._iniciar_ports(uid, chat)
         if cmd == "/port":
             return self._detalhe_port(args[0] if args else "")
+        if cmd == "/portatualizar":
+            return self._atualizar_port(args[0] if args else "")
         if cmd == "/avisar":
             texto = " ".join(args).strip()[:120]
             if not texto:
@@ -821,8 +824,32 @@ class Bot:
                 cache = {}
             self.send(d["chat"], self._lista_ports(cache))
 
+    def _atualizar_port(self, pid: str, automatico: bool = False) -> str:
+        from . import ports_atualizar
+        e = ports_atualizar.ler_estado(self.paths).get(pid, {})
+        if e.get("situacao") == "atualizando" and time.time() - e.get("at", 0) < 4 * 3600:
+            return "Essa atualização já está rodando. Aviso quando terminar."
+        pend = next((x for x in ports_atualizar.pendentes(self.paths) if x["id"] == pid), None)
+        if not pend:
+            return "Esse port já está na versão mais nova (ou não está instalado no Deck)."
+        if not ports_atualizar.em_segundo_plano(pid):
+            return "Não consegui iniciar a atualização agora. Tente de novo em instantes."
+        ports_atualizar._gravar_estado(self.paths, pid, situacao="atualizando", de=pend["instalada"], para=pend["nova"])
+        quem = "Atualizando sozinho" if automatico else "Atualizando"
+        return (f"⬆️ {quem} {pend['jogo']}: {pend['instalada']} → {pend['nova']}. Leva alguns minutos (o port é "
+                "recompilado com o seu jogo). Seus saves são copiados antes e conferidos depois. Aviso aqui quando terminar.")
+
+    def notify_ports_atualizados(self) -> None:
+        """Resultado das atualizações que rodaram em segundo plano (dc/ports_atualizar.py)."""
+        from . import ports_atualizar
+        estado = ports_atualizar.ler_estado(self.paths)
+        for pid, e in estado.items():
+            if e.get("avisar") and e.get("mensagem") and self.cfg.get("notify_chat"):
+                self.send(self.cfg["notify_chat"], e["mensagem"])
+                ports_atualizar._gravar_estado(self.paths, pid, avisar=False)
+
     def _lista_ports(self, cache: dict) -> str:
-        from . import ports_nativos, transferir
+        from . import ports_atualizar, ports_nativos, transferir
         mapa = transferir.carregar_mapa()
         linhas = ["🛠️ Ports nativos (jogo recompilado para PC — roda sem emulador)"]
         botoes = []
@@ -837,8 +864,12 @@ class Bot:
             elif c.get("erro"):
                 marcas.append(c["erro"])
             marcas.append("🐧 Linux" if c.get("linux") else "sem build Linux pronta" if c.get("versao") else "")
+            pend = next((x for x in ports_atualizar.pendentes(self.paths, cache) if x["id"] == p["id"]), None)
+            if pend:
+                marcas.append(f"⬆️ {pend['instalada']} → {pend['nova']}")
+                botoes.append((f"⬆️ Atualizar {p['jogo'][:30]}", f"/portatualizar {p['id']}"))
             if ports_nativos.no_deck(p, Path.home()):
-                marcas.append("📥 instalado no Deck")
+                marcas.append("📥 instalado no Deck" + (" · atualiza sozinho" if p.get("instalacao") else ""))
             elif ports_nativos.na_biblioteca(p, mapa):
                 marcas.append("🎮 você tem o jogo")
             linhas.append(f"• {p['jogo']} [{rotulo(p['console'])}]\n   " + " · ".join(m for m in marcas if m))
@@ -1859,6 +1890,17 @@ class Bot:
                             self.send(self.cfg["notify_chat"], aviso)
             except Exception as e:  # noqa: BLE001
                 self.log(f"ports nativos: {e}")
+            try:  # ports instalados com versão nova: atualiza sozinho (na tomada, sem jogo aberto)
+                from . import ports_atualizar
+                from .power import read_power
+                pend = ports_atualizar.pendentes(self.paths)
+                if pend and not ops.game_running() and read_power().ac_online:
+                    for x in pend:
+                        msg = self._atualizar_port(x["id"], automatico=True)
+                        if msg.startswith("⬆️") and self.cfg.get("notify_chat"):
+                            self.send(self.cfg["notify_chat"], msg)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"ports nativos: {e}")
             try:  # protetor de tela com a arte dos jogos: refeito 1x por dia (jogos novos, recentes primeiro)
                 marca = self.paths.state / "protetor-montado"
                 if not marca.exists() or time.time() - marca.stat().st_mtime > 86400:
@@ -1940,6 +1982,7 @@ class Bot:
                     self.notify_buscas()
                     self.notify_descobertas()
                     self.notify_ports()
+                    self.notify_ports_atualizados()
                 except Exception as e:  # noqa: BLE001
                     self.log(f"entrega de busca: {type(e).__name__}")
             with self.trava:
