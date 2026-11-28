@@ -28,3 +28,11 @@ def _sem_github_nos_ports(monkeypatch):
     def sem_rede(*a, **k):
         raise OSError("sem rede nos testes")
     monkeypatch.setattr(ports_nativos.urllib.request, "urlopen", sem_rede)
+
+
+@pytest.fixture(autouse=True)
+def _espaco_de_teste_independente_do_disco(monkeypatch):
+    """A conta de espaço (dc/armazenamento) não pode depender do disco de quem roda os testes: no isolamento do
+    Deck sobravam 7,8 GB e um teste de pacote grande falhava (28/11/2026). Testes de espaço sobrescrevem isto."""
+    from dc import armazenamento
+    monkeypatch.setattr(armazenamento, "livre_em", lambda p: (10**15, 2 * 10**15))
