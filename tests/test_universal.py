@@ -1,0 +1,143 @@
+"""Commander Universal (2.0 §6/§7/§23/§24): aparelhos, biblioteca única, estados, o que jogar e surpresa."""
+import json
+import random
+from datetime import datetime, timezone
+
+import pytest
+
+from dc import universal as U
+from dc.paths import get_paths
+
+AGORA = 1_800_000_000.0
+
+
+@pytest.fixture
+def paths(tmp_path):
+    p = get_paths(tmp_path / "dc").ensure()
+    U.gravar_batimento(p, {"id": "deck", "nome": "Steam Deck", "visto": AGORA - 60, "armazenamento":
+                           [{"onde": "Interno", "livre_gb": 100, "total_gb": 512}], "bateria": 80, "jogos": [
+        {"titulo": "God of War - Chains of Olympus", "console": "psp", "caminho": "/r/gow.iso", "game_id": "psp-gow"},
+        {"titulo": "Devil May Cry 3", "console": "ps2", "caminho": "/r/dmc3.iso", "game_id": "ps2-dmc3"},
+        {"titulo": "Okami", "console": "ps2", "caminho": "/r/okami.iso", "game_id": "ps2-okami"}]})
+    U.gravar_batimento(p, {"id": "rg505", "nome": "Anbernic RG505", "visto": AGORA - 3 * 3600, "jogos": [
+        {"titulo": "God of War - Chains of Olympus", "console": "psp", "caminho": "SD/PSP/gow.iso"},
+        {"titulo": "Pokemon Fire Red", "console": "gba", "caminho": "SD/GBA/fr.gba"}]})
+    return p
+
+
+_BIB = U.biblioteca
+
+
+def bib(p, **kw):
+    return _BIB(p, ultimas=kw.get("ultimas", {}), agora=AGORA)
+
+
+def test_mesmo_jogo_em_dois_aparelhos_e_uma_linha(paths):
+    gow = [x for x in bib(paths) if "Olympus" in x["titulo"]]
+    assert len(gow) == 1 and set(gow[0]["aparelhos"]) == {"deck", "rg505"}
+    assert len(bib(paths)) == 4
+
+
+def test_offline_mostra_ultima_comunicacao(paths):
+    ds = {d["id"]: d for d in U.dispositivos(paths, AGORA)}
+    assert ds["deck"]["online"] and not ds["rg505"]["online"]
+    txt = U.texto_dispositivos(paths, AGORA)
+    assert "Steam Deck — ligado" in txt and "Anbernic RG505 — desligado (visto há 3 h)" in txt
+
+
+def test_id_de_aparelho_estranho_e_recusado(paths):
+    with pytest.raises(ValueError):
+        U.gravar_batimento(paths, {"id": "../../etc", "jogos": []})
+
+
+def test_marcar_estado_e_filtros(paths):
+    assert U.marcar(paths, "okami", "zerei")[0] == "Okami: Concluído."
+    assert U.marcar(paths, "devil may cry 3", "quero jogar")[0] == "Devil May Cry 3: Quero jogar."
+    itens = bib(paths)
+    assert [x["titulo"] for x in U.filtrar(itens, "zerados")] == ["Okami"]
+    assert [x["titulo"] for x in U.filtrar(itens, "rg505 gba")] == ["Pokemon Fire Red"]
+    assert [x["titulo"] for x in U.filtrar(itens, "duplicados")] == ["God of War - Chains of Olympus"]
+    msg, cands = U.marcar(paths, "god", "xyz")
+    assert "Estados:" in msg and not cands
+
+
+def test_ambiguo_pede_escolha(paths):
+    U.gravar_batimento(paths, {"id": "pc", "visto": AGORA, "jogos": [{"titulo": "God of War", "console": "pc"}]})
+    msg, cands = U.marcar(paths, "god", "zerado")
+    assert msg == "Qual deles?" and len(cands) == 2
+    assert U.marcar(paths, "god of war", "zerado")[0] == "God of War: Concluído."  # nome exato não pergunta
+
+
+def test_jogado_recentemente_vira_em_andamento_mas_nunca_abandonado_sozinho(paths):
+    recente = datetime.fromtimestamp(AGORA - 2 * 86400, timezone.utc)
+    velho = datetime.fromtimestamp(AGORA - 400 * 86400, timezone.utc)
+    itens = {x["titulo"]: x for x in bib(paths, ultimas={"ps2-dmc3": recente, "ps2-okami": velho})}
+    assert itens["Devil May Cry 3"]["estado"] == "jogando"
+    assert itens["Okami"]["estado"] is None  # um ano parado NÃO vira abandonado
+
+
+def test_o_que_jogar_prioriza_andamento_e_ignora_zerados(paths, monkeypatch):
+    U.marcar(paths, "okami", "zerado")
+    U.marcar(paths, "pokemon", "quero")
+    recente = datetime.fromtimestamp(AGORA - 86400, timezone.utc)
+    monkeypatch.setattr(U, "biblioteca", lambda p, **k: bib(p, ultimas={"ps2-dmc3": recente}))
+    sug = [x["titulo"] for x in U.o_que_jogar(paths, rng=random.Random(1))]
+    assert sug[0] == "Devil May Cry 3" and sug[1] == "Pokemon Fire Red" and "Okami" not in sug
+
+
+def test_surpresa_respeita_filtro_e_nao_sorteia_zerado(paths, monkeypatch):
+    monkeypatch.setattr(U, "biblioteca", lambda p, **k: bib(p))
+    U.marcar(paths, "okami", "zerado")
+    for s in range(20):
+        x = U.surpresa(paths, "ps2", rng=random.Random(s))
+        assert x["titulo"] == "Devil May Cry 3"
+    assert U.surpresa(paths, "n64") is None
+
+
+def test_batimento_do_deck_ignora_escondidos(paths, tmp_path):
+    (paths.data / "launch-map.json").write_text(json.dumps({
+        "a": {"title": "A", "console": "psp", "rom": "/x/a.iso"},
+        "b": {"title": "B", "console": "psp", "rom": "/x/b.iso", "removed": True}}))
+    b = U.batimento_deck(paths, raizes=[("Interno", tmp_path)], agora=AGORA)
+    assert [j["titulo"] for j in b["jogos"]] == ["A"] and b["armazenamento"][0]["onde"] == "Interno"
+
+
+@pytest.mark.parametrize("frase,cmd", [
+    ("Quais aparelhos estão ligados?", "/dispositivos"),
+    ("quanto espaço tenho no RG505?", "/dispositivos"),
+    ("o que eu deveria jogar agora?", "/oquejogar"),
+    ("Escolhe um jogo de PSP em português para eu jogar agora", "/surpresa psp portugues"),
+    ("me surpreende", "/surpresa"),
+    ("zerei o Okami", "/marcar okami = zerei"),
+    ("god of war", None),
+    ("ps2", None),
+])
+def test_linguagem_natural(frase, cmd):
+    assert U.intencao(frase) == cmd
+
+
+def _bot(paths):
+    from dc import bot
+    x = bot.Bot(paths, "T")
+    x.cfg["allowed"] = [1]
+    x.calls = []
+    x.call = lambda method, **kw: x.calls.append((method, kw)) or []
+    return x
+
+
+def test_bot_comandos_universais(paths, monkeypatch):
+    monkeypatch.setattr(U, "batimento_deck", lambda p: {"id": "deck", "nome": "Steam Deck", "jogos": []})
+    x = _bot(paths)
+    assert "Anbernic RG505" in x.handle(1, 9, "/dispositivos")
+    assert "Pokemon Fire Red" in x.handle(1, 9, "/meusjogos rg505")
+    assert x.handle(1, 9, "/marcar pokemon fire red = zerado") == "Pokemon Fire Red: Concluído."
+    assert "Pokemon Fire Red" in x.handle(1, 9, "/zerados")
+    assert x.handle(1, 9, "/surpresa n64").startswith("Nenhum jogo")
+
+
+def test_bot_frase_comum_vira_comando(paths, monkeypatch):
+    x = _bot(paths)
+    ran = []
+    monkeypatch.setattr(x, "handle", lambda uid, chat, cmd: ran.append(cmd) or "ok")
+    x.handle_message({"from": {"id": 1}, "chat": {"id": 9}, "text": "quais aparelhos estão ligados?"})
+    assert ran == ["/dispositivos"]

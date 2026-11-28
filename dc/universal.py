@@ -1,0 +1,297 @@
+"""Commander Universal (2.0 §6, §7, §23, §24): dispositivos, biblioteca única e estados de cada jogo.
+
+- Cada aparelho manda um "batimento" (JSON) para data/dispositivos/<id>.json: o Deck gera o próprio; o RG505 é
+  lido pelo agente no PC (tools/pc/rg505_agente.py), que é quem fala com ele por ADB, e enviado ao Deck por SSH.
+  Sem batimento há 15 min = offline; o último estado conhecido continua visível com a hora da última comunicação.
+- A biblioteca junta os jogos de todos os aparelhos pela chave de dedup.match_key (título normalizado + console),
+  então o mesmo jogo em dois aparelhos é UMA linha com os dois aparelhos. Edições diferentes (ex.: tradução)
+  continuam separadas porque a chave as distingue.
+- Estado de cada jogo (quero jogar, em andamento, ...) é só o que o dono marcar: nada vira "abandonado" sozinho.
+  "Em andamento" automático só quando o jogo foi aberto nos últimos 30 dias e não tem estado marcado.
+"""
+from __future__ import annotations
+
+import json
+import random
+import re
+import shutil
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import dedup
+from .arquivo_json import gravar, ler
+
+ESTADOS = {"quero": "Quero jogar", "jogando": "Em andamento", "pausado": "Pausado", "abandonado": "Abandonado",
+           "zerado": "Concluído", "favorito": "Favorito", "arquivado": "Arquivado"}
+SINONIMOS = {"zerei": "zerado", "concluido": "zerado", "terminado": "zerado", "terminei": "zerado",
+             "andamento": "jogando", "jogo": "jogando", "quero jogar": "quero", "desejo": "quero",
+             "abandonei": "abandonado", "larguei": "abandonado", "pausei": "pausado", "fav": "favorito",
+             "arquivar": "arquivado"}
+FORA_DO_RADAR = {"zerado", "abandonado", "arquivado"}
+ONLINE_S = 15 * 60
+NOMES_DISPOSITIVO = {"deck": "Steam Deck", "rg505": "Anbernic RG505", "pc": "PC"}
+CONSOLES = {"ps2": "PS2", "psx": "PS1", "psp": "PSP", "ps3": "PS3", "switch": "Switch", "switch2": "Switch 2",
+            "gba": "GBA", "gb": "Game Boy", "gbc": "Game Boy Color", "nes": "NES", "snes": "SNES", "n64": "N64",
+            "nds": "DS", "3ds": "3DS", "gc": "GameCube", "wii": "Wii", "wiiu": "Wii U", "genesis": "Mega Drive",
+            "mastersystem": "Master System", "dreamcast": "Dreamcast", "x360": "Xbox 360", "xbox": "Xbox", "pc": "PC"}
+_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+
+
+def _pasta(paths) -> Path:
+    return paths.data / "dispositivos"
+
+
+def _sem_acento(s: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", (s or "").lower()) if unicodedata.category(c) != "Mn")
+
+
+# ---------------- dispositivos -----------------------------------------------------------------------------------
+
+def gravar_batimento(paths, b: dict, agora: float | None = None) -> dict:
+    """Valida e grava o batimento de um aparelho. Recusa id estranho (vira nome de arquivo)."""
+    did = str(b.get("id", ""))
+    if not _ID.match(did):
+        raise ValueError(f"id de dispositivo inválido: {did!r}")
+    b = dict(b, id=did, visto=float(b.get("visto") or agora or time.time()))
+    b["jogos"] = [j for j in b.get("jogos", []) if isinstance(j, dict) and j.get("titulo")][:20000]
+    _pasta(paths).mkdir(parents=True, exist_ok=True)
+    gravar(_pasta(paths) / f"{did}.json", b)
+    return b
+
+
+def batimento_deck(paths, raizes: list[Path] | None = None, agora: float | None = None) -> dict:
+    """O próprio Deck: jogos do mapa (sem os escondidos), espaço e bateria."""
+    lm = ler(paths.data / "launch-map.json", {})
+    jogos = [{"titulo": e.get("title", g), "console": e.get("console"), "caminho": e.get("rom", ""), "game_id": g}
+             for g, e in lm.items() if not e.get("removed")]
+    arm = []
+    for nome, r in (raizes if raizes is not None else _raizes_deck()):
+        try:
+            u = shutil.disk_usage(r)
+            arm.append({"onde": nome, "livre_gb": round(u.free / 1e9), "total_gb": round(u.total / 1e9)})
+        except OSError:
+            continue
+    bat = None
+    for cap in Path("/sys/class/power_supply").glob("BAT*/capacity"):
+        try:
+            bat = int(cap.read_text().strip())
+        except (OSError, ValueError):
+            pass
+    try:
+        versao = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+    except OSError:
+        versao = "?"
+    return {"id": "deck", "nome": "Steam Deck", "so": "SteamOS", "tipo": "portátil",
+            "plataformas": sorted({j["console"] for j in jogos if j.get("console")}),
+            "armazenamento": arm, "bateria": bat,
+            "versao_agente": versao, "jogos": jogos, "visto": agora or time.time()}
+
+
+def _raizes_deck() -> list[tuple[str, Path]]:
+    out = [("Interno", Path.home())]
+    out += [(f"SD ({p.name})", p) for p in sorted(Path("/run/media/deck").glob("*")) if p.is_dir()]
+    return out
+
+
+def dispositivos(paths, agora: float | None = None) -> list[dict]:
+    agora = agora or time.time()
+    out = []
+    for f in sorted(_pasta(paths).glob("*.json")):
+        b = ler(f, {})
+        if not isinstance(b, dict) or not b.get("id"):
+            continue
+        b["online"] = agora - float(b.get("visto", 0)) < ONLINE_S
+        out.append(b)
+    return out
+
+
+def _quando(ts: float, agora: float) -> str:
+    s = int(agora - ts)
+    if s < 120:
+        return "agora"
+    if s < 3600:
+        return f"há {s // 60} min"
+    if s < 86400:
+        return f"há {s // 3600} h"
+    return datetime.fromtimestamp(ts).strftime("em %d/%m %H:%M")
+
+
+def texto_dispositivos(paths, agora: float | None = None) -> str:
+    agora = agora or time.time()
+    ds = dispositivos(paths, agora)
+    if not ds:
+        return "Nenhum aparelho registrado ainda."
+    linhas = ["Seus aparelhos:"]
+    for d in ds:
+        est = "ligado" if d["online"] else f"desligado (visto {_quando(d['visto'], agora)})"
+        arm = ", ".join(f"{a['onde']} {a['livre_gb']} GB livres" for a in d.get("armazenamento", []))
+        bat = f", bateria {d['bateria']}%" if d.get("bateria") is not None else ""
+        linhas.append(f"\n{d.get('nome', d['id'])} — {est}")
+        linhas.append(f"  {len(d.get('jogos', []))} jogos{bat}" + (f"\n  {arm}" if arm else ""))
+    return "\n".join(linhas)
+
+
+# ---------------- biblioteca única -------------------------------------------------------------------------------
+
+def _estados_path(paths) -> Path:
+    return paths.data / "estados-jogos.json"
+
+
+def estados(paths) -> dict:
+    return ler(_estados_path(paths), {})
+
+
+def biblioteca(paths, ultimas: dict | None = None, agora: float | None = None) -> list[dict]:
+    """Uma linha por jogo (chave canônica), com os aparelhos onde está, estado e última vez jogado."""
+    agora = agora or time.time()
+    if ultimas is None:
+        from .espaco import ultimas_jogadas
+        ultimas = ultimas_jogadas(paths.logs / "launch.log")
+    est = estados(paths)
+    linhas: dict[str, dict] = {}
+    for d in dispositivos(paths, agora):
+        for j in d.get("jogos", []):
+            k = dedup.match_key(j["titulo"], j.get("console"), j.get("caminho", ""))
+            ln = linhas.setdefault(k, {"chave": k, "titulo": j["titulo"], "console": j.get("console"),
+                                       "aparelhos": {}, "ultima": None})
+            ln["aparelhos"][d["id"]] = j.get("caminho", "")
+            u = ultimas.get(j.get("game_id")) if j.get("game_id") else None
+            if u is not None:
+                ts = u.timestamp() if isinstance(u, datetime) else float(u)
+                ln["ultima"] = max(ln["ultima"] or 0, ts)
+    for k, ln in linhas.items():
+        e = est.get(k, {})
+        ln["estado"] = e.get("estado") or ("jogando" if ln["ultima"] and agora - ln["ultima"] < 30 * 86400 else None)
+        ln["estado_marcado"] = bool(e.get("estado"))
+        ln["favorito"] = bool(e.get("favorito"))
+    return sorted(linhas.values(), key=lambda x: _sem_acento(x["titulo"]))
+
+
+def achar(itens: list[dict], consulta: str) -> list[dict]:
+    q = [w for w in re.findall(r"[a-z0-9]+", _sem_acento(consulta))]
+    return [x for x in itens if q and all(w in _sem_acento(x["titulo"] + " " + (x["console"] or "")) for w in q)]
+
+
+def marcar(paths, consulta: str, estado: str) -> tuple[str, list[dict]]:
+    """Marca o estado de um jogo. Devolve (mensagem, candidatos se a consulta for ambígua)."""
+    estado = SINONIMOS.get(_sem_acento(estado).strip(), _sem_acento(estado).strip())
+    if estado not in ESTADOS and estado != "limpar":
+        return "Estados: " + ", ".join(ESTADOS) + " (ou limpar).", []
+    cands = achar(biblioteca(paths), consulta)
+    if not cands:
+        return f"Não achei \"{consulta}\" na biblioteca.", []
+    exatos = [c for c in cands if _sem_acento(c["titulo"]) == _sem_acento(consulta)]
+    if len(cands) > 1 and len(exatos) != 1:
+        return "Qual deles?", cands[:8]
+    alvo = exatos[0] if exatos else cands[0]
+    est = estados(paths)
+    e = est.get(alvo["chave"], {})
+    if estado == "limpar":
+        est.pop(alvo["chave"], None)
+    elif estado == "favorito":
+        e["favorito"] = not e.get("favorito")
+        est[alvo["chave"]] = dict(e, titulo=alvo["titulo"], em=time.time())
+    else:
+        est[alvo["chave"]] = dict(e, estado=estado, titulo=alvo["titulo"], em=time.time())
+    gravar(_estados_path(paths), est)
+    if estado == "favorito":
+        return f"{alvo['titulo']}: {'nos favoritos' if est[alvo['chave']]['favorito'] else 'fora dos favoritos'}.", []
+    return f"{alvo['titulo']}: {ESTADOS.get(estado, 'sem estado')}.", []
+
+
+def filtrar(itens: list[dict], texto: str) -> list[dict]:
+    """Filtros em palavras: aparelho (deck, rg505), console (psp, ps2...), estado (zerados, jogando, quero,
+    favoritos...), "pt"/"traduzidos". O que sobrar é busca no título."""
+    resto = []
+    for w in re.findall(r"[a-z0-9-]+", _sem_acento(texto)):
+        if w in ("deck", "rg505", "pc"):
+            itens = [x for x in itens if w in x["aparelhos"]]
+        elif w in CONSOLES:
+            itens = [x for x in itens if x["console"] == w]
+        elif w in ("zerados", "zerado", "concluidos"):
+            itens = [x for x in itens if x["estado"] == "zerado"]
+        elif w in ("jogando", "andamento", "continuar"):
+            itens = [x for x in itens if x["estado"] == "jogando"]
+        elif w in ("pendentes", "quero", "backlog"):
+            itens = [x for x in itens if x["estado"] in (None, "quero", "pausado")]
+        elif w in ("favoritos", "favorito"):
+            itens = [x for x in itens if x["favorito"]]
+        elif w in ("abandonados", "arquivados", "pausados"):
+            itens = [x for x in itens if x["estado"] == w[:-1]]
+        elif w in ("pt", "traduzidos", "portugues"):
+            itens = [x for x in itens if x["chave"].endswith("+tr") or re.search(r"pt-?br|\bbr\b|portugu", _sem_acento(x["titulo"]))]
+        elif w in ("duplicados",):
+            itens = [x for x in itens if len(x["aparelhos"]) > 1]
+        else:
+            resto.append(w)
+    if resto:
+        itens = [x for x in itens if all(w in _sem_acento(x["titulo"]) for w in resto)]
+    return itens
+
+
+def linha(x: dict) -> str:
+    ap = "+".join(NOMES_DISPOSITIVO.get(a, a).replace("Steam ", "").replace("Anbernic ", "") for a in sorted(x["aparelhos"]))
+    est = f" · {ESTADOS[x['estado']]}" if x.get("estado") else ""
+    fav = " ★" if x.get("favorito") else ""
+    return f"{x['titulo']} ({CONSOLES.get(x['console'], x['console'] or '?')}) — {ap}{est}{fav}"
+
+
+def o_que_jogar(paths, n: int = 5, rng: random.Random | None = None) -> list[dict]:
+    """Em andamento primeiro (mais recente antes), depois 'quero jogar', depois instalados nunca abertos.
+    Nunca sugere zerados, abandonados ou arquivados."""
+    itens = [x for x in biblioteca(paths) if x["estado"] not in FORA_DO_RADAR]
+    jog = sorted([x for x in itens if x["estado"] in ("jogando", "pausado")], key=lambda x: -(x["ultima"] or 0))
+    quer = [x for x in itens if x["estado"] == "quero" or (x["favorito"] and not x["estado"])]
+    novos = [x for x in itens if not x["estado"] and not x["ultima"] and x not in quer]
+    (rng or random).shuffle(novos)
+    out = []
+    for x in jog + quer + novos:
+        if x not in out:
+            out.append(x)
+    return out[:n]
+
+
+def surpresa(paths, filtro: str = "", rng: random.Random | None = None) -> dict | None:
+    """Sorteia um jogo elegível (fora zerados/abandonados/arquivados) com os filtros dados. Não baixa nada."""
+    itens = [x for x in filtrar(biblioteca(paths), filtro) if x["estado"] not in FORA_DO_RADAR]
+    return (rng or random).choice(itens) if itens else None
+
+
+def intencao(texto: str) -> str | None:
+    """Frase comum -> comando (2.0 §6: "não obrigue a decorar comandos"). Só o que é inequívoco; o resto segue para a
+    busca de jogos como antes."""
+    t = _sem_acento(texto).strip(" ?!.")
+    if re.search(r"\b(aparelhos?|dispositivos?)\b.*\b(ligad|online|conectad)|^(quais|meus) (aparelhos|dispositivos)|quanto espaco", t):
+        return "/dispositivos"
+    if re.search(r"^o que (eu )?(devo |deveria |vou |posso )?jogar|^(me )?(sugere|recomenda) (um |algum )?jogo pra (agora|hoje)", t):
+        return "/oquejogar"
+    m = re.search(r"(me surpreend\w*|escolhe (um|algum) jogo|sorteia (um|algum) jogo)(.*)", t)
+    if m:
+        resto = re.sub(r"\b(pra|para|eu|jogar|agora|de|em|um|jogo|no|na)\b", " ", m.group(4))
+        return ("/surpresa " + " ".join(resto.split())).strip()
+    m = re.match(r"^(zerei|terminei|abandonei|larguei|pausei) (o |a )?(.+)$", t)
+    if m:
+        return f"/marcar {m.group(3)} = {m.group(1)}"
+    if re.match(r"^(meus jogos|minha biblioteca)$", t):
+        return "/meusjogos"
+    return None
+
+
+def main(argv: list[str]) -> int:
+    from .paths import get_paths
+    paths = get_paths().ensure()
+    if argv[:1] == ["batimento"]:
+        gravar_batimento(paths, batimento_deck(paths))
+        return 0
+    if argv[:1] == ["receber"] and len(argv) > 1:  # agente do PC manda o JSON (arquivo) por SSH
+        gravar_batimento(paths, json.loads(Path(argv[1]).read_text(encoding="utf-8")))
+        return 0
+    print(texto_dispositivos(paths))
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    raise SystemExit(main(sys.argv[1:]))

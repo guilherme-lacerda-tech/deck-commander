@@ -130,6 +130,11 @@ Aviso aqui quando o download terminar.
 /traduzir <jogo> — tradução pt-BR com IA (Switch e Pokémon GBA) · /traduzir lista | status | config
 /traduzir biblioteca — traduz todos os jogos que ainda não estão em português (pergunta antes)
 /converter <jogo> [organizar|descompactar] — Switch: update/DLC e NSZ
+/dispositivos — seus aparelhos: ligado/desligado, espaço, bateria, quantos jogos (ou pergunte "quais aparelhos estão ligados?")
+/meusjogos [filtro] — todos os jogos de todos os aparelhos (filtros: psp, rg505, deck, zerados, pendentes, favoritos, pt, duplicados, nome)
+/zerados · /pendentes · /jogando · /favoritos · /traduzidos — atalhos da lista acima
+/marcar <jogo> = zerado|jogando|pausado|quero|abandonado|favorito|arquivado — ou só escreva "zerei Okami"
+/oquejogar — sugestão do que jogar agora · /surpresa [filtro] — sorteia um jogo seu (ex.: /surpresa psp pt)
 /status · /queue · /disk · /diagnostico
 /retro [2x|3x|4x] — botões de trás: L4 salva, R4 carrega, L5 abre histórico no PS2/volta no tempo nos compatíveis, R5 turbo · /retro desfazer
 /nuvem [agora] — saves no Google Drive (ligar pelo PC: tools/pc/nuvem-google.ps1)
@@ -307,6 +312,9 @@ class Bot:
             return self._iniciar_busca(uid, titulo, chat) if titulo else "Uso: /busca <nome do jogo> [plataforma]"
         if cmd in ("/bp", "/bf", "/bi", "/bd"):
             return self._comando_busca(uid, chat, cmd, args)
+        r = self._universal(cmd, args)
+        if r is not None:
+            return r
         if cmd in ("/melhores", "/top"):
             from . import descobrir
             pedido_desc = descobrir.interpretar(" ".join(args)) if args else None
@@ -630,6 +638,53 @@ class Bot:
             return "Safe-mode ATIVADO.\n" + "\n".join(ops.safe_mode_on(P, f"/sos por {uid}", S))
         return "Comando desconhecido. /help"
 
+    # -- Commander Universal (2.0): aparelhos, biblioteca única, estados, o que jogar, surpresa ------------------------
+    def _universal(self, cmd: str, args: list[str]) -> str | None:
+        from . import universal as U
+        P = self.paths
+        if cmd in ("/dispositivos", "/aparelhos"):
+            try:  # o Deck sempre manda o próprio batimento na hora (os outros chegam pelos agentes)
+                U.gravar_batimento(P, U.batimento_deck(P))
+            except Exception as e:  # noqa: BLE001 - mostra o que já sabe
+                self.log(f"batimento do deck falhou: {e}")
+            return U.texto_dispositivos(P)
+        filtros = {"/meusjogos": "", "/instalados": "", "/zerados": "zerados", "/pendentes": "pendentes",
+                   "/jogando": "jogando", "/favoritos": "favoritos", "/traduzidos": "pt", "/arquivados": "arquivados"}
+        if cmd in filtros:
+            itens = U.filtrar(U.biblioteca(P), (filtros[cmd] + " " + " ".join(args)).strip())
+            if not itens:
+                return "Nada com esse filtro. Ex.: /meusjogos psp · /instalados rg505 · /zerados · /pendentes"
+            topo = f"{len(itens)} jogo(s)" + (f" — {' '.join(args)}" if args else "") + ":"
+            linhas = [U.linha(x) for x in itens[:40]]
+            extra = f"\n… e mais {len(itens) - 40}. Filtre: /meusjogos <console|aparelho|nome>" if len(itens) > 40 else ""
+            return topo + "\n" + "\n".join(linhas) + extra
+        if cmd == "/marcar":
+            txt = " ".join(args)
+            if "=" not in txt:
+                return ("Uso: /marcar <jogo> = <estado>\nEstados: " + ", ".join(U.ESTADOS) +
+                        " (ou limpar). Também vale escrever: zerei Okami")
+            jogo, estado = (x.strip() for x in txt.rsplit("=", 1))
+            msg, cands = U.marcar(P, jogo, estado)
+            if cands:
+                return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
+                    "\nMande de novo com o nome completo."
+            return msg
+        if cmd in ("/oquejogar", "/sugestao"):
+            sug = U.o_que_jogar(P)
+            if not sug:
+                return "Não achei nada para sugerir: marque jogos com /marcar <jogo> = quero"
+            motivo = {"jogando": "você está jogando", "pausado": "pausado", "quero": "na sua lista de quero jogar"}
+            return "Para agora:\n" + "\n".join(
+                f"{i}. {U.linha(x)}" + (f" ({motivo[x['estado']]})" if x.get("estado") in motivo else " (ainda não aberto)")
+                for i, x in enumerate(sug, 1))
+        if cmd == "/surpresa":
+            x = U.surpresa(P, " ".join(args))
+            if not x:
+                return "Nenhum jogo com esse filtro (zerados, abandonados e arquivados ficam de fora)."
+            self.next_buttons = [("Sortear outro", ("/surpresa " + " ".join(args)).strip())]
+            return "Que tal: " + U.linha(x)
+        return None
+
     # -- mensagens sem "/" (console em texto, .torrent, magnet solto) ----------
     def handle_message(self, m: dict) -> str | None:
         uid, chat = m["from"]["id"], m["chat"]["id"]
@@ -651,6 +706,10 @@ class Bot:
                 self.cfg.pop("sim_nao"); self.save_cfg()
                 return self.handle(uid, chat, q["sim"] if yes_no in ("sim", "s") else q["nao"])
             return "Não tem nenhuma pergunta aberta agora. Se for de uma mensagem antiga, mande o comando de novo (/help)."
+        from . import universal
+        intencao = universal.intencao(text) if text and not m.get("document") else None
+        if intencao:  # frase comum ("quais aparelhos estão ligados?") vira o comando equivalente
+            return self.handle(uid, chat, intencao)
         pend = self.cfg.setdefault("pending_console", {})
         pedido = self.cfg.setdefault("catalogo", {}).get(str(uid))
         doc = m.get("document")
