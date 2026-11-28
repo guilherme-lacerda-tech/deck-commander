@@ -5,7 +5,7 @@ abrir nada). Vai por SSH para o Deck (python3 -m dc.universal receber), onde apa
 biblioteca única do bot. Se o RG505 não responder, não manda nada: o Deck mostra "desligado (visto há X)".
 
 Uso: pythonw rg505_agente.py [--uma-vez]   (a tarefa agendada "DeckCommander RG505 agente" roda a cada 10 min)
-Endereços (fora do Git): %LOCALAPPDATA%\DeckCommanderg505_agente.json = {"adb": "<ip:porta>", "deck": "deck@<ip>"}
+Endereços (fora do Git): %LOCALAPPDATA%/DeckCommander/rg505_agente.json = {"adb": "<ip:porta>", "deck": "deck@<ip>"}
 ou as variáveis DC_RG505_ADB e DC_DECK.
 """
 from __future__ import annotations
@@ -90,7 +90,7 @@ def espaco(df: str) -> list[dict]:
                 total, livre = int(p[1]) * 1024, int(p[3]) * 1024
             except ValueError:
                 continue
-            out.append({"onde": "Interno" if "emulated" in p[5] else "SD", "livre_gb": round(livre / 1e9),
+            out.append({"onde": "Interno" if "emulated" in p[5] else f"SD {p[5].rsplit('/', 1)[-1]}", "livre_gb": round(livre / 1e9),
                         "total_gb": round(total / 1e9)})
     return out
 

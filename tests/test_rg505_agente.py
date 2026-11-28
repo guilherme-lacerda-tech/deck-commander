@@ -37,4 +37,4 @@ def test_espaco_do_df():
           "/dev/block/vold/public:179,1 500000000 100000000 400000000 20% /storage/7629-D7E8\n"
           "tmpfs 1000 0 1000 0% /mnt\n")
     assert ag.espaco(df) == [{"onde": "Interno", "livre_gb": 61, "total_gb": 102},
-                             {"onde": "SD", "livre_gb": 410, "total_gb": 512}]
+                             {"onde": "SD 7629-D7E8", "livre_gb": 410, "total_gb": 512}]
