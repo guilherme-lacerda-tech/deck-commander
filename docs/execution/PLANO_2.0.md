@@ -42,6 +42,17 @@ sistema em 28/11, saves conferidos (falha anterior: passo de shaders sem tela; c
 | Fila com prioridade: /fila, /prioriza, /pausar, /retomar, /cancelar (melhoria 8) | HARDWARE_VALIDATED (/fila real no Deck) | dc/fila.py |
 | Bot único: aposentar o bot antigo do RG505 (Codex/rg505-commander) | PENDING | status e instalação já no bot principal; faltam busca de tradução/comunidade e acordar o PC |
 
+## 2.0 Mobile (pedido em docs/specs/DECK-COMMANDER-2.0-MOBILE-PEDIDO.md)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Commander API v1 (dc/api.py): só Tailscale/127.0.0.1, token por aparelho, pareamento /parear, /revogar, idempotência, catálogo ≠ arquivos | HARDWARE_VALIDATED | PC → Deck por Tailscale: sem token 401; pareado lista a biblioteca; código não reusa; revogado volta a 401 |
+| App Android nativo 0.1.0 (mobile/): pareamento, início, biblioteca com cache offline, página do jogo, estado do aparelho | HARDWARE_VALIDATED (RG505, Android 12) | falta no POCO (precisa USB/ADB uma vez — mobile/README.md) |
+| Destinos múltiplos no Telegram (☑ Deck / ☐ RG505 / Celular), Só no catálogo, RG505 recebe pelo Deck | INTEGRATION_TESTED | falta tocar os botões no Telegram real |
+| Instalação sob demanda NO celular, abrir emulador, liberar espaço | PENDING | depende do POCO conectado |
+| Commander Stream (Sunshine/Moonlight, anfitriões, Wake-on-LAN) | PENDING | inventariar Sunshine no PC |
+| Continuidade de saves entre aparelhos | PENDING | |
+
 ## Fases 2–6 (restante)
 
 Ordem e conteúdo exatamente como §40 do pedido. Primeiro da Fase 2: inventário do servidor Debian (Commander Core) —
@@ -58,3 +69,4 @@ Melhorias aprovadas (§3) e onde caem: 2 (instalar no RG505 pelo bot) e 9 (saves
 - Servidor Debian: dizer se ele existe/está ligado e como acessar (IP Tailscale ou usuário SSH).
 - Irmão: Deck dele precisa rodar o instalador 1.0 e mandar o IP 100.x.
 - PC: criar a tarefa agendada do agente do RG505 (bloqueada para mim por ser mudança permanente no Windows).
+- POCO X7 Pro: Tailscale instalado + depuração USB ligada e cabo no PC uma vez (passo a passo em mobile/README.md).
