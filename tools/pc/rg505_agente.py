@@ -5,7 +5,8 @@ abrir nada). Vai por SSH para o Deck (python3 -m dc.universal receber), onde apa
 biblioteca única do bot. Se o RG505 não responder, não manda nada: o Deck mostra "desligado (visto há X)".
 
 Uso: pythonw rg505_agente.py [--uma-vez]   (a tarefa agendada "DeckCommander RG505 agente" roda a cada 10 min)
-Config por variável de ambiente (opcional): DC_RG505_ADB (endereço ADB), DC_DECK (usuário@ip do Deck).
+Endereços (fora do Git): %LOCALAPPDATA%\DeckCommanderg505_agente.json = {"adb": "<ip:porta>", "deck": "deck@<ip>"}
+ou as variáveis DC_RG505_ADB e DC_DECK.
 """
 from __future__ import annotations
 
@@ -18,11 +19,16 @@ import tempfile
 import time
 from pathlib import Path
 
-ADB = os.environ.get("DC_RG505_ADB", "100.119.68.85:38769")
-DECK = os.environ.get("DC_DECK", "deck@100.116.132.122")
+BASE = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local/share") / "DeckCommander"
+try:
+    _CFG = json.loads((BASE / "rg505_agente.json").read_text(encoding="utf-8"))
+except (OSError, ValueError):
+    _CFG = {}
+ADB = os.environ.get("DC_RG505_ADB") or _CFG.get("adb", "")
+DECK = os.environ.get("DC_DECK") or _CFG.get("deck", "")
 CHAVE = str(Path.home() / ".ssh/deck_commander_ed25519")
 SEM_JANELA = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW: nada pisca na tela do PC
-LOG = Path.home() / "AppData/Local/DeckCommander/rg505_agente.log" if os.name == "nt" else Path("/tmp/rg505_agente.log")
+LOG = BASE / "rg505_agente.log"
 
 PASTAS = {"PSP": "psp", "PSX": "psx", "PS2": "ps2", "GBA": "gba", "GB": "gb", "GBC": "gbc", "NES": "nes",
           "SNES": "snes", "N64": "n64", "NDS": "nds", "3DS": "3ds", "CUBE": "gc", "GC": "gc", "MS": "mastersystem",
@@ -130,6 +136,9 @@ def log(msg: str) -> None:
 
 
 def main(argv: list[str]) -> int:
+    if not ADB or not DECK:
+        log("faltam os endereços em rg505_agente.json (adb e deck)")
+        return 2
     if not ligado():
         log("RG505 não respondeu (desligado ou fora da rede)")
         return 0
