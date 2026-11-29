@@ -51,3 +51,11 @@ def test_escolhe_o_cartao_com_mais_espaco():
 def test_aspas_seguras_no_shell():
     fecha = "'" + chr(92) + "''"  # ' \ ' ' : fecha a aspa, aspa escapada, reabre
     assert ag._q("God of War (BR) 'x'.iso") == "'God of War (BR) " + fecha + "x" + fecha + ".iso'"
+
+
+def test_problemas_do_rg505():
+    arm = [{"onde": "SD 7629-D7E8", "livre_gb": 2, "total_gb": 512}, {"onde": "SD E407-EB92", "livre_gb": 1, "total_gb": 2}]
+    ps = ag.problemas(arm, "W daijishou_logging_service: java.lang.SecurityException: Permission Denial: reading")
+    assert ps == ["pouco espaço no SD 7629-D7E8: 2 GB livres",
+                  "Daijishō sem permissão para uma pasta: a sincronização falha e recomeça sem parar (gasta bateria)"]
+    assert ag.problemas([], "") == []

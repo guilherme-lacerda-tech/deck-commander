@@ -138,7 +138,8 @@ Aviso aqui quando o download terminar.
 /parear <aparelho> — código para ligar o app do celular · /revogar <aparelho> — corta o acesso dele
 /instalar <jogo> = rg505 — manda um jogo do Deck para o RG505 (ou: "instala Okami no RG505"); o PC copia quando o RG505 estiver ligado
 /oquejogar — sugestão do que jogar agora · /surpresa [filtro] — sorteia um jogo seu (ex.: /surpresa psp pt)
-/status · /queue · /disk · /diagnostico
+/saude — todos os aparelhos: o que está bem e o que precisa de atenção (avisos chegam sozinhos, sem repetir)
+/status · /queue · /disk · /diagnostico [rg505]
 /retro [2x|3x|4x] — botões de trás: L4 salva, R4 carrega, L5 abre histórico no PS2/volta no tempo nos compatíveis, R5 turbo · /retro desfazer
 /nuvem [agora] — saves no Google Drive (ligar pelo PC: tools/pc/nuvem-google.ps1)
 /texturas <jogo> <link> — texturas HD (PS2, GameCube, Wii)
@@ -623,6 +624,14 @@ class Bot:
             return "\n".join(f"{i['size'] / 1e9:5.1f} GB  {Path(i['path']).name[:40]}  (última vez: {i['last_played']})"
                              + ("  ← candidato" if i["suggest_remove"] else "") for i in items) + \
                 "\n(sugestão apenas — nada é apagado automaticamente)"
+        if cmd == "/saude" or (cmd == "/diagnostico" and args[:1] and args[0].lower() in ("rg505", "todos", "tudo")):
+            from . import universal
+            try:
+                universal.gravar_batimento(P, universal.batimento_deck(P))
+            except Exception:  # noqa: BLE001
+                pass
+            deck = [f"{x.problem}: {x.detail}" for x in health.diagnose(P, S, repair=False) if not x.ok]
+            return universal.texto_saude(P, deck_problemas=deck)
         if cmd == "/diagnostico":
             fs = health.diagnose(P, S, repair=True)
             return "\n".join(f"{'✅' if x.ok else ('🔧' if x.mode == 'auto' else '❓' if x.mode == 'ask' else '⚠️')} "
@@ -1077,6 +1086,8 @@ class Bot:
         from . import universal
         if self.cfg.get("notify_chat"):
             for m in universal.processar_encaminhamentos(self.paths):
+                self.send(self.cfg["notify_chat"], m)
+            for m in universal.alertas(self.paths):
                 self.send(self.cfg["notify_chat"], m)
             from . import diario
             if diario.hora_de_mandar(self.paths):

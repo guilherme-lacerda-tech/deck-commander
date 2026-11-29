@@ -180,3 +180,22 @@ def test_so_catalogo_nao_tem_aparelho(paths):
     assert U.so_catalogo(paths, "Red Dead Redemption 2", "pc").endswith("já está no catálogo.")
     x = U.achar(bib(paths), "red dead")[0]
     assert x["aparelhos"] == {}
+
+
+def test_alertas_avisam_uma_vez_e_avisam_quando_resolve(paths):
+    U.gravar_batimento(paths, {"id": "rg505", "nome": "Anbernic RG505", "visto": AGORA, "jogos": [],
+                               "problemas": ["Daijishō sem permissão para uma pasta"]})
+    assert U.alertas(paths, AGORA) == ["⚠️ Anbernic RG505: Daijishō sem permissão para uma pasta"]
+    assert U.alertas(paths, AGORA + 60) == []
+    U.gravar_batimento(paths, {"id": "rg505", "nome": "Anbernic RG505", "visto": AGORA + 120, "jogos": []})
+    assert U.alertas(paths, AGORA + 180) == ["✅ Resolvido — Anbernic RG505: Daijishō sem permissão para uma pasta"]
+
+
+def test_desligado_so_vira_alerta_depois_de_um_dia(paths):
+    assert not [m for m in U.alertas(paths, AGORA) if "sem notícia" in m]  # RG505 visto há 3 h
+    assert [m for m in U.alertas(paths, AGORA + 2 * 86400) if "Anbernic RG505: sem notícia" in m]
+
+
+def test_saude_lista_por_aparelho(paths):
+    t = U.texto_saude(paths, AGORA, deck_problemas=["backup: velho"])
+    assert "⚠️ Steam Deck" in t and "• backup: velho" in t and "⚠️ Anbernic RG505" in t

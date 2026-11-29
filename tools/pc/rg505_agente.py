@@ -95,6 +95,17 @@ def espaco(df: str) -> list[dict]:
     return out
 
 
+def problemas(armazenamento: list[dict], logcat: str) -> list[str]:
+    """O que o Doctor do Deck deve avisar sobre o RG505 (2.0 §13/§34). Só o que dá para ver de fora."""
+    out = []
+    for a in armazenamento:
+        if a["onde"].startswith("SD") and a["total_gb"] >= 32 and a["livre_gb"] < 5:
+            out.append(f"pouco espaço no {a['onde']}: {a['livre_gb']} GB livres")
+    if "Permission Denial" in logcat and "daijishou" in logcat.lower():
+        out.append("Daijishō sem permissão para uma pasta: a sincronização falha e recomeça sem parar (gasta bateria)")
+    return out
+
+
 def batimento() -> dict:
     bat = re.search(r"level: (\d+)", adb("shell", "dumpsys battery"))
     jogos = []
@@ -108,9 +119,14 @@ def batimento() -> dict:
         if j["caminho"] not in vistos:
             vistos.add(j["caminho"]); unicos.append(j)
     versao = adb("shell", "getprop ro.build.version.release").strip()
+    arm = espaco(adb("shell", "df -k"))
+    try:
+        logcat = adb("shell", "logcat -d -t 3000 2>/dev/null | grep -i daijishou | grep -E 'Permission Denial|occurred error' | tail -5")
+    except RuntimeError:
+        logcat = ""
     return {"id": "rg505", "nome": "Anbernic RG505", "so": f"Android {versao}", "tipo": "portátil",
             "plataformas": sorted({j["console"] for j in unicos}), "emuladores": [],
-            "armazenamento": espaco(adb("shell", "df -k")), "bateria": int(bat.group(1)) if bat else None,
+            "armazenamento": arm, "problemas": problemas(arm, logcat), "bateria": int(bat.group(1)) if bat else None,
             "versao_agente": "1", "jogos": unicos, "visto": time.time()}
 
 

@@ -398,6 +398,51 @@ def processar_encaminhamentos(paths, agora: float | None = None) -> list[str]:
     return msgs
 
 
+# ---------------- saúde dos aparelhos e alertas (2.0 §13 Doctor, §34 painel de saúde) ---------------------------
+
+def problemas_de(d: dict, agora: float) -> list[str]:
+    out = list(d.get("problemas") or [])
+    if not d.get("online"):
+        out.append(f"sem notícia desde {datetime.fromtimestamp(d.get('visto', 0)):%d/%m %H:%M}")
+    for a in d.get("armazenamento") or []:
+        if a.get("total_gb", 0) >= 32 and a.get("livre_gb", 999) < 5 and not any(a["onde"] in p for p in out):
+            out.append(f"pouco espaço em {a['onde']}: {a['livre_gb']} GB livres")
+    if d.get("bateria") is not None and d["bateria"] < 15 and d.get("online"):
+        out.append(f"bateria em {d['bateria']}%")
+    return out
+
+
+def texto_saude(paths, agora: float | None = None, deck_problemas: list[str] | None = None) -> str:
+    agora = agora or time.time()
+    linhas = ["Saúde dos aparelhos:"]
+    for d in dispositivos(paths, agora):
+        ps = problemas_de(d, agora) + (deck_problemas or [] if d["id"] == "deck" else [])
+        linhas.append(f"\n{'✅' if not ps else '⚠️'} {d.get('nome', d['id'])}" + ("" if ps else ": tudo certo"))
+        linhas += [f"  • {x}" for x in ps]
+    pend = pendentes(paths, "rg505")
+    if pend:
+        linhas.append(f"\nFila do RG505: {len(pend)} jogo(s) esperando ele ligar")
+    return "\n".join(linhas)
+
+
+def alertas(paths, agora: float | None = None) -> list[str]:
+    """Avisa uma vez quando um problema aparece e uma vez quando some (sem repetir a cada ciclo).
+    "Sem notícia" só vira alerta depois de 1 dia (aparelho desligado de noite não é problema)."""
+    agora = agora or time.time()
+    vistos = ler(paths.state / "alertas.json", {})
+    atuais = {}
+    for d in dispositivos(paths, agora):
+        for pr in problemas_de(d, agora):
+            if pr.startswith("sem notícia") and agora - d.get("visto", 0) < 86400:
+                continue
+            chave = f"{d['id']}|{re.sub(r'[0-9]+', '#', pr)}"
+            atuais[chave] = f"{d.get('nome', d['id'])}: {pr}"
+    msgs = [f"⚠️ {txt}" for k, txt in atuais.items() if k not in vistos]
+    msgs += [f"✅ Resolvido — {vistos[k]}" for k in vistos if k not in atuais]
+    gravar(paths.state / "alertas.json", atuais)
+    return msgs
+
+
 def main(argv: list[str]) -> int:
     from .paths import get_paths
     paths = get_paths().ensure()
