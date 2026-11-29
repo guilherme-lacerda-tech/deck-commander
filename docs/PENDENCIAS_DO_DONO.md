@@ -40,3 +40,7 @@ Estado de cada requisito: `docs/execution/MASTER_REQUIREMENTS.md` e `docs/execut
 - Telas internas do painel ainda no estilo antigo (a tela inicial já é a nova); revisão final de design.
 - RetroArch no RG505 e atualização dos emuladores do RG505 com cópia.
 - App do celular sem teste no POCO; HomeLab (não há servidor).
+- FIM DA FILA (pedido 29/11/2026, depois do Commander Play): Zelda Ocarina of Time de Switch 2, dump do dono
+  `The Legend of Zelda Ocarina of Time [0400486024DEC000][v131072].nup` em `C:\Users\guilh\Downloads\The Legend of Zelda Ocarina of Time Switch 2 NUP Base Game`: transferir para o Deck,
+  pôr nos lugares certos (como o Donkey Kong Bananza) e acompanhar o que é melhor, emulador ou port nativo.
+  Na mesma pasta há um "...Emulator.rar" baixado: não executo arquivo baixado sem saber a origem.
