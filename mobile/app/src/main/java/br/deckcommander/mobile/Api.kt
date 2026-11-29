@@ -18,7 +18,7 @@ class Api(private val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("commander", Context.MODE_PRIVATE)
 
     var servidor: String
-        get() = prefs.getString("servidor", "http://steamdeck:8766") ?: "http://steamdeck:8766"
+        get() = prefs.getString("servidor", PADRAO) ?: PADRAO
         set(v) = prefs.edit().putString("servidor", v.trim().trimEnd('/')).apply()
 
     val token: String? get() = prefs.getString("token", null)
@@ -27,7 +27,23 @@ class Api(private val ctx: Context) {
 
     class Erro(val codigo: Int, msg: String) : Exception(msg)
 
+    companion object {
+        // IP do Deck no Tailscale: funciona mesmo com o "Use Tailscale DNS" desligado (AdGuard no celular)
+        const val PADRAO = "http://100.116.132.122:8766"
+
+        /** Só o Deck pela rede Tailscale (100.64.0.0/10, *.ts.net, steamdeck) ou o próprio aparelho. */
+        fun enderecoPermitido(url: String): Boolean {
+            val host = runCatching { URL(url).host }.getOrNull()?.lowercase() ?: return false
+            if (host == "steamdeck" || host == "127.0.0.1" || host.endsWith(".ts.net")) return true
+            val p = host.split(".").mapNotNull { it.toIntOrNull() }
+            return p.size == 4 && p[0] == 100 && p[1] in 64..127 && p.all { it in 0..255 }
+        }
+    }
+
     private fun chamar(metodo: String, rota: String, corpo: JSONObject? = null): JSONObject {
+        if (!enderecoPermitido(servidor)) {
+            throw Erro(0, "Use o endereço do Deck no Tailscale (ex.: http://100.116.132.122:8766)")
+        }
         val c = URL(servidor + rota).openConnection() as HttpURLConnection
         c.requestMethod = metodo
         c.connectTimeout = 6000

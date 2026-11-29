@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HTTP sem TLS só para o Deck pela rede Tailscale (o túnel WireGuard do Tailscale já cifra tudo ponta a ponta).
-     Qualquer outro endereço continua exigindo HTTPS. -->
+<!-- HTTP sem TLS é permitido porque o Android não aceita faixa de IP aqui (o IP do Deck no Tailscale é 100.x.x.x e
+     muda de rede para rede). Quem garante que só o Deck pela rede Tailscale é usado é o próprio app:
+     Api.enderecoPermitido recusa qualquer endereço fora de 100.64.0.0/10, *.ts.net, "steamdeck" e 127.0.0.1.
+     Dentro do Tailscale o túnel WireGuard já cifra tudo ponta a ponta. (Falha real 29/11/2026: com o DNS do Tailscale
+     desligado no POCO, o nome "steamdeck" não resolve e o IP era bloqueado.) -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">steamdeck</domain>
-        <domain includeSubdomains="true">ts.net</domain>
-        <domain includeSubdomains="false">127.0.0.1</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

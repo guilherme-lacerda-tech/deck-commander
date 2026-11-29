@@ -47,6 +47,7 @@ class Locais(private val ctx: Context, private val api: Api) {
         if (tam > sobra) return "Sem espaço: precisa de ${tam / 1_000_000_000.0} GB e sobram ${"%.1f".format(sobra / 1e9)} GB " +
             "(guardo $reservaGb GB livres para o resto do celular)."
         val nome = j.titulo.replace(Regex("[^\\w .()\\-\\[\\]]"), "_") + extensao(j)
+        if (!Api.enderecoPermitido(api.servidor)) return "Endereço do Deck fora do Tailscale: não baixo."
         val req = DownloadManager.Request(Uri.parse(api.servidor + "/v1/arquivo?chave=" + URLEncoder.encode(j.chave, "UTF-8")))
             .addRequestHeader("Authorization", "Bearer " + api.token)
             .setTitle(j.titulo).setDescription("Deck Commander")
