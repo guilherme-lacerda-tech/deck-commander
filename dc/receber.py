@@ -487,6 +487,8 @@ def receber(gid: str, home=None, destino_teste: Path | None = None, simular: boo
     if biblioteca and not destino_teste and not simular:
         rel["biblioteca"] = _biblioteca()
         try:  # pacote que o emulador não lê (ex.: .nup do Switch 2): converte em segundo plano e põe na biblioteca
+            if os.environ.get("PYTEST_CURRENT_TEST"):
+                raise OSError("teste: nada de processo real em segundo plano")  # falha real 29/11 nos testes do Deck
             subprocess.Popen(["systemd-run", "--user", "--collect", "--quiet", sys.executable, "-m", "dc.converter"],
                              cwd=str(Path(__file__).resolve().parents[1]), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
