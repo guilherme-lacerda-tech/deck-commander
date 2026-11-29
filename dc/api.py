@@ -244,6 +244,8 @@ def _play(paths, metodo, sub, q, corpo):
         if not q.get("titulo"):
             return 400, {"erro": "falta o título"}
         return 200, play.jogo(paths, q.get("ref", ""), q["titulo"], q.get("console") or None, com_rede=q.get("rapido") != "1")
+    if metodo == "GET" and sub == "trailer":
+        return 200, play.trailer(paths, q.get("titulo", ""))
     if metodo == "GET" and sub == "buscar":
         return 200, play.buscar(paths, q.get("q", ""))
     if metodo == "GET" and sub == "agora":

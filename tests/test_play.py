@@ -140,7 +140,7 @@ def test_frontend_so_chama_rotas_que_existem():
     js = (Path(api.PLAY_DIR) / "play.js").read_text("utf-8")
     import re
     rotas = set(re.findall(r'"/v1/play/([a-z]+)', js))
-    assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil", "agora", "descobrir", "relacionados"}  # noqa: E501
+    assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil", "agora", "descobrir", "relacionados", "trailer"}  # noqa: E501
     acoes = set(re.findall(r'acao: "([a-z_]+)"', js))
     assert acoes <= {"jogar", "marcar", "baixar_fonte", "baixar_em", "maratona"}
 
@@ -422,3 +422,18 @@ def test_versoes_por_plataforma_com_onde_roda(paths, monkeypatch):
         {"console": "ps2", "plataforma": "PS2", "nota": 84}, {"console": "pc", "plataforma": "PC", "nota": 92}]))
     r = play.relacionados(paths, "Devil May Cry 3", "versoes")
     assert [v["console"] for v in r["linhas"]] == ["pc", "ps2"] and r["linhas"][1]["roda"].startswith("Deck")
+
+
+
+def test_trailer_oficial_so_com_nome_certo_e_nunca_com_jogo_aberto(paths, monkeypatch):
+    monkeypatch.setattr("dc.ops.game_running", lambda: False)
+    def abrir(url):
+        if "storesearch" in url:
+            return json.dumps({"items": [{"id": 6550, "name": "Devil May Cry 3 Special Edition"},
+                                         {"id": 1, "name": "Devil May Cry 3"}]}).encode()
+        return json.dumps({"1": {"data": {"movies": [{"name": "Trailer", "mp4": {"480": "https://cdn/t.mp4"}}]}}}).encode()
+    r = play.trailer(paths, "Devil May Cry 3", abrir=abrir)
+    assert r["url"] == "https://cdn/t.mp4" and "Steam" in r["fonte"]
+    assert play.trailer(paths, "Jogo Que Nao Existe", abrir=lambda u: json.dumps({"items": [{"id": 9, "name": "Outro"}]}).encode())["url"] is None
+    monkeypatch.setattr("dc.ops.game_running", lambda: True)
+    assert play.trailer(paths, "Devil May Cry 3", abrir=abrir)["ok"] is False

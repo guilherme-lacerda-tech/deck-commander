@@ -995,6 +995,44 @@ def relacionados(paths, titulo: str, tipo: str, abrir=None) -> dict:
     return {"ok": True, "titulo": "Parecidos", "itens": _com_rotulo(_de_descoberta(paths, js, None, lambda j: j.get("motivo", "")))}
 
 
+# ------------------------------------------------------------------------------------------------- trailer (§21)
+def trailer(paths, titulo: str, abrir=None, agora: float | None = None) -> dict:
+    """Trailer OFICIAL da loja da Steam (muitos jogos de console também saíram no PC). Só com nome quase igual; sem
+    trailer oficial, nada. Nunca toca sozinho; com jogo aberto, não entrega (não pesa no jogo). Cache de 30 dias."""
+    import difflib
+
+    from .ops import game_running
+    if game_running():
+        return {"ok": False, "erro": "Feche o jogo para ver o trailer."}
+    agora = agora or time.time()
+    arq = V._cache(paths, "trailer|" + _norm(titulo))
+    try:
+        c = json.loads(arq.read_text("utf-8"))
+        if agora - c["em"] < V.CACHE_S:
+            return c["r"]
+    except (OSError, ValueError, KeyError):
+        pass
+    r = {"ok": True, "url": None}
+    try:
+        busca = json.loads(V._get("https://store.steampowered.com/api/storesearch/?" + urllib.parse.urlencode(
+            {"term": V.nome_bonito(titulo), "cc": "br", "l": "portuguese"}), abrir))
+        alvo = _norm(titulo)
+        melhor = max(busca.get("items", []), key=lambda i: difflib.SequenceMatcher(None, _norm(i["name"]), alvo).ratio(),
+                     default=None)
+        if melhor and difflib.SequenceMatcher(None, _norm(melhor["name"]), alvo).ratio() >= 0.8:
+            det = json.loads(V._get(f"https://store.steampowered.com/api/appdetails?appids={melhor['id']}&l=portuguese", abrir))
+            filmes = (det.get(str(melhor["id"]), {}).get("data") or {}).get("movies") or []
+            if filmes:
+                f = filmes[0]
+                url = (f.get("mp4") or {}).get("480") or (f.get("webm") or {}).get("480") or f.get("hls_h264")
+                if url:
+                    r = {"ok": True, "url": url, "nome": f.get("name"), "fonte": f"loja da Steam ({melhor['name']})"}
+    except (OSError, ValueError, KeyError):
+        return {"ok": False, "erro": "A loja da Steam não respondeu agora."}
+    arq.write_text(json.dumps({"em": agora, "r": r}, ensure_ascii=False), "utf-8")
+    return r
+
+
 # ------------------------------------------------------------------------------------------------- atalho na Steam
 FIREFOX_PREFS = {  # perfil só do Commander Play: sem boas-vindas, sem telemetria, sem restaurar abas, controle ligado
     "browser.aboutwelcome.enabled": False, "browser.shell.checkDefaultBrowser": False,

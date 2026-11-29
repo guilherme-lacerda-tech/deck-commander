@@ -395,6 +395,7 @@ function renderPagina(j) {
       j.sobre ? el("div", { class: "fonte" }, "Sinopse: " + j.sobre.fonte) : null,
       el("div", { class: "botoes", style: "margin-top:1.2em" }, doCelular, acoes,
         el("button", { class: "btn f" + (j.favorito ? " marcado" : ""), onclick: () => fazer({ acao: "marcar", favorito: !j.favorito }, recarregar) }, j.favorito ? "Favorito ✓" : "Favoritar")),
+      el("div", { class: "secao", id: "trailer" }),
       secDestinos,
       el("div", { class: "secao" }, el("h3", null, "Minha lista"),
         el("div", { class: "botoes" }, ["quero", "proximo", "jogando", "zerado", "rejogar", "abandonado", "sem_interesse"].map(est))),
@@ -405,6 +406,15 @@ function renderPagina(j) {
       linhas.length ? el("dl", { class: "ficha" }, linhas.map(([k, v]) => [el("dt", null, k), el("dd", null, [].concat(v).join(", "))])) : null,
       f.fonte ? el("div", { class: "fonte" }, "Ficha técnica: " + f.fonte) : null)),
     el("div", { class: "relacionados", id: "rel" }));
+  // §21 trailer oficial: só um botão; o vídeo só carrega e toca se você pedir
+  api("/v1/play/trailer?" + new URLSearchParams({ titulo: j.titulo })).then((t) => {
+    const box = $("#trailer");
+    if (p.hidden || !box || !t.url) return;
+    box.append(el("button", { class: "btn f", onclick: () => {
+      box.replaceChildren(el("video", { src: t.url, controls: true, autoplay: true, playsinline: true,
+        style: "width:min(100%,640px);border-radius:10px;background:#000" }), el("div", { class: "fonte" }, "Trailer: " + t.fonte));
+    } }, "Ver trailer"));
+  });
   api("/v1/play/relacionados?" + new URLSearchParams({ titulo: j.titulo, tipo: "versoes" })).then((r) => {
     if (p.hidden || !r.linhas || r.linhas.length < 2) return;
     $("#rel").prepend(el("div", { class: "secao", style: "margin:0 var(--margem)" }, el("h3", null, r.titulo),
