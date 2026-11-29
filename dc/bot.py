@@ -2515,6 +2515,16 @@ class Bot:
                         self.send(self.cfg["notify_chat"], aviso)
             except Exception as e:  # noqa: BLE001
                 self.log(f"radar de ports: {e}")
+            try:  # formato que o emulador lê (ex.: Switch 2 .nup -> dump do Lichii), a cada 10 min, sem jogo aberto
+                marca_c = self.paths.state / "converter-rodou"
+                if not marca_c.exists() or time.time() - marca_c.stat().st_mtime > 600:
+                    marca_c.write_text("ok")
+                    from . import converter
+                    for aviso in converter.rodar(self.paths):
+                        if self.cfg.get("notify_chat"):
+                            self.send(self.cfg["notify_chat"], aviso)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"conversão: {e}")
             try:  # Commander Play: gêneros do Wikidata da biblioteca, 6 jogos a cada 30 min (sem jogo aberto)
                 marca_p = self.paths.state / "play-dna-rodou"
                 if not marca_p.exists() or time.time() - marca_p.stat().st_mtime > 1800:

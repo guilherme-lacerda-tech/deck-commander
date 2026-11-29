@@ -486,6 +486,11 @@ def receber(gid: str, home=None, destino_teste: Path | None = None, simular: boo
 
     if biblioteca and not destino_teste and not simular:
         rel["biblioteca"] = _biblioteca()
+        try:  # pacote que o emulador não lê (ex.: .nup do Switch 2): converte em segundo plano e põe na biblioteca
+            subprocess.Popen(["systemd-run", "--user", "--collect", "--quiet", sys.executable, "-m", "dc.converter"],
+                             cwd=str(Path(__file__).resolve().parents[1]), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
     elif destino_teste:
         rel["biblioteca"] = "teste: o jogo NÃO entrou na biblioteca do Steam"
     return rel
