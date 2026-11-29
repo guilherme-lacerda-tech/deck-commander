@@ -38,6 +38,23 @@ def _norm(t: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", t).strip()
 
 
+_LIXO = re.compile(r"\b(EUR|USA|JPN|JAP|PAL|NTSC|NDS|GBA|PSP|ROM|MULTI\d*|DDumpers|Trashman|Psyfer|XenoPhobia|M\d)\b", re.I)
+
+
+def nome_bonito(titulo: str) -> str:
+    """Nome de arquivo -> nome do jogo: "5535_-_Inazuma_Eleven_EUR_NDS-DDumpers" -> "Inazuma Eleven";
+    "Legend of Zelda, The - A Link to the Past (USA)" -> "The Legend of Zelda - A Link to the Past"."""
+    t = (titulo or "").replace("_", " ")
+    t = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", t)
+    t = re.sub(r"^\s*\d{3,5}\s*-\s*", "", t)
+    t = _LIXO.sub(" ", t)
+    t = re.sub(r"\s*-\s*$|\s-(?=\s*$)", "", re.sub(r"\s{2,}", " ", t)).strip(" -")
+    m = re.match(r"^(.+?), (The|A|An|O|A)\b(.*)$", t)
+    if m:
+        t = f"{m.group(2)} {m.group(1)}{m.group(3)}"
+    return re.sub(r"\s{2,}", " ", t).strip(" -") or titulo
+
+
 def _do_deck(paths) -> set[str]:
     from . import universal as U
     return {_norm(x["titulo"]) for x in U.biblioteca(paths) if "deck" in x["aparelhos"]}
@@ -53,7 +70,7 @@ def aparelhos(paths) -> list[dict]:
     out = []
     for x in trazer_rg505.so_no_rg505(paths):
         info = {"pendente": "Vindo do RG505…", "copiando": "Vindo do RG505…"}.get(x["pedido"] or "", "No RG505")
-        out.append({"ref": _ref("rg505", x["titulo"]), "titulo": x["titulo"], "console": x["console"], "info": info,
+        out.append({"ref": _ref("rg505", x["titulo"]), "titulo": nome_bonito(x["titulo"]), "console": x["console"], "info": info,
                     "pode": x["abre"]})
     deck = _do_deck(paths)
     for j in receber.ler_jogos_pc().get("jogos") or []:
@@ -107,8 +124,7 @@ def _eh_jogo(resumo: dict) -> bool:
 
 def sobre(titulo: str, abrir=None) -> dict | None:
     """{"texto", "fonte", "url"} da Wikipédia (pt, senão en). Só aceita página descrita como jogo."""
-    from .artwork import search_term
-    termo = search_term(titulo)
+    termo = nome_bonito(titulo)
     for lang, extra in (("pt", " jogo eletrônico"), ("en", " video game")):
         try:
             busca = json.loads(_get(f"https://{lang}.wikipedia.org/w/rest.php/v1/search/page?"
@@ -135,7 +151,7 @@ def capa(paths, titulo: str, fetch=None) -> str | None:
             return None
         fetch = artwork.make_fetch(key)
     try:
-        termo = artwork.search_term(titulo)
+        termo = artwork.search_term(nome_bonito(titulo))
         achados = artwork._api(fetch, "search/autocomplete/" + urllib.parse.quote(termo))
         if not achados:
             return None
@@ -163,9 +179,11 @@ def detalhes(paths, ref: str, titulo: str, console: str | None = None, abrir=Non
             raise ValueError
     except (OSError, ValueError, KeyError):
         info = {"sobre": sobre(titulo, abrir), "capa": capa(paths, titulo, fetch)}
-        arq.write_text(json.dumps({"em": agora, "info": info}, ensure_ascii=False), "utf-8")
+        em = agora if (info["sobre"] or info["capa"]) else agora - CACHE_S + 86400  # nada achado: tenta de novo amanhã
+        arq.write_text(json.dumps({"em": em, "info": info}, ensure_ascii=False), "utf-8")
     from . import universal as U
-    onde = [x for x in U.achar(U.biblioteca(paths), _norm(titulo)) if _norm(x["titulo"]) == _norm(titulo)]
+    alvo = _norm(nome_bonito(titulo))
+    onde = [x for x in U.biblioteca(paths) if _norm(nome_bonito(x["titulo"])) == alvo]
     aparelhos_ = sorted({a for x in onde for a in x["aparelhos"]})
     tipo = ref.split(":", 1)[0]
     acao = {"rg505": "Trazer do RG505", "pc": "Trazer do PC"}.get(tipo, "Onde baixar")

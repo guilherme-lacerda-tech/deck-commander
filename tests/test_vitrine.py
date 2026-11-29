@@ -80,3 +80,11 @@ def test_painel_e_api_expoem_a_vitrine(paths):
     assert cod == 200 and len(corpo["itens"]) == 2
     cod, corpo = api._rotear_autenticado(paths, "POST", "/v1/vitrine/baixar", {}, {"ref": "busca:x"}, "poco")
     assert cod == 409
+
+
+def test_nome_de_arquivo_vira_nome_de_jogo():
+    assert V.nome_bonito("5535_-_Inazuma_Eleven_EUR_NDS-DDumpers") == "Inazuma Eleven"
+    assert V.nome_bonito("0037 - Super Mario 64 DS (U)(Trashman)") == "Super Mario 64 DS"
+    assert V.nome_bonito("Legend of Zelda, The - A Link to the Past (USA)") == "The Legend of Zelda - A Link to the Past"
+    assert V.nome_bonito("Simpsons Game, The (USA)") == "The Simpsons Game"
+    assert V.nome_bonito("Pokemon Glazed") == "Pokemon Glazed"
