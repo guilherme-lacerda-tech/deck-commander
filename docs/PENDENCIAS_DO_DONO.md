@@ -50,6 +50,10 @@ Estado de cada requisito: `docs/execution/MASTER_REQUIREMENTS.md` e `docs/execut
   (test_remove_plan_then_apply_moves_to_quarantine) que falha junto com test_catalogo_downloads só no Deck, também com
   o código antigo, desde que a cópia do Zelda começou. Repetir `python tools/implantar.py` quando a cópia terminar
   (D:\DeckCommander	ransferencia-zelda.log); o bot converte o Zelda em até 10 min depois.
+- Chaves/firmware/BIOS do dono espalhados em 29/11 (copiados do Deck, conferidos por hash): PC → Ryujinx
+  `D:\Emuladores\Ryujinx\publish\portable` (prod.keys, title.keys, firmware) e PCSX2 `D:\Emuladores\PCSX2\bios`;
+  POCO → `/sdcard/DeckCommander/BIOS` e `/sdcard/DeckCommander/Switch` (para apontar quando os emuladores forem
+  instalados). Deck e Lichii do PC já tinham; RG505 já roda o que usa. Falta automatizar para aparelhos novos.
 - Controles no padrão do Deck (A do Deck = A do jogo): Switch, Switch 2, RetroArch Nintendo (NES/SNES/GB/GBA, trocado
   em 29/11), DS, PS1, PS2, GameCube e Wii conferidos. Falta UMA vez, no modo desktop: 3DS (Azahar), Wii U (Cemu) e PS3
   (RPCS3) — abrir o emulador → Controles → escolher o controle.
