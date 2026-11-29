@@ -200,6 +200,26 @@ def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
         host = pc_remoto.esperar_pronto(cfg, limite=float(corpo.get("espera_s", 90) or 90))
         return (200, {"pronto": True, "endereco": host, "mensagem": "PC pronto para o Moonlight."}) if host else \
             (504, {"erro": "O PC não ficou pronto a tempo (Sunshine não respondeu)."})
+    if metodo == "GET" and rota == "/v1/vitrine":  # "Netflix de jogos": prateleiras (dc/vitrine.py)
+        from . import vitrine as V
+        pr = q.get("prateleira", "aparelhos")
+        try:
+            itens = (V.aparelhos(paths) if pr == "aparelhos" else V.desejos(paths) if pr == "desejos"
+                     else V.melhores(paths, q.get("console") or None, q.get("genero") or None))
+        except OSError as e:
+            return 503, {"erro": f"Wikidata fora do ar agora ({e})"}
+        return 200, {"prateleira": pr, "itens": itens, "consoles": V.CONSOLES_TOP}
+    if metodo == "GET" and rota == "/v1/vitrine/detalhes":
+        from . import vitrine as V
+        if not q.get("ref") or not q.get("titulo"):
+            return 400, {"erro": "faltam ref e titulo"}
+        return 200, V.detalhes(paths, q["ref"], q["titulo"], q.get("console") or None)
+    if metodo == "POST" and rota == "/v1/vitrine/baixar":  # para o DECK; RG505/PC por cópia, o resto pela busca do bot
+        from . import vitrine as V
+        try:
+            return 200, {"mensagem": V.baixar(paths, str(corpo.get("ref", "")))}
+        except ValueError as e:
+            return 409, {"erro": str(e)}
     if metodo == "POST" and rota == "/v1/marcar":
         x = next((x for x in U.biblioteca(paths) if x["chave"] == corpo.get("chave")), None)
         if not x:

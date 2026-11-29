@@ -491,6 +491,7 @@ const ICONES = {
     familia: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19.5a5.5 5.5 0 0 1 11 0M16 11a2.5 2.5 0 1 0 0-5M17 14a4.5 4.5 0 0 1 3.5 4.5",
     saude: "M3.5 12h4l2-4.5 3.5 9 2-4.5h5.5",
     resumo: "M4.5 6h15v14h-15zM4.5 10h15M8.5 4v4M15.5 4v4M8 13.5h3M8 16.5h6",
+    explorar: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM15.5 8.5l-2 5-5 2 2-5z",
     desejos: "M12 4.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.4l-4.6 2.4.9-5.2L4.5 10l5.2-.7z",
     viagem: "M4.5 8h15v11h-15zM9 8V5.5h6V8M4.5 12.5h15",
     sistema: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6",
@@ -545,13 +546,13 @@ function TelaInicio({ ir }) {
     const NOMES = { retro: "Retrô", cheats: "Cheats", saves: "Saves", detonado: "Detonado", qualidade: "Qualidade",
         musica: "Música", buscar: "Buscar jogos", downloads: "Downloads", atalhos: "Biblioteca", transferir: "Transferir",
         desinstalar: "Desinstalar", pc: "Jogos do PC", traducao: "Tradução", conquistas: "Conquistas", telegram: "Telegram",
-        familia: "Família", saude: "Aparelhos", resumo: "Resumo", desejos: "Desejos", rg505: "Do RG505", viagem: "Viagem" };
+        familia: "Família", saude: "Aparelhos", resumo: "Resumo", desejos: "Desejos", rg505: "Do RG505", explorar: "Explorar", viagem: "Viagem" };
     const ICONE = { retro: "retro", cheats: "cheats", saves: "saves", detonado: "detonado", qualidade: "qualidade",
         musica: "musica", buscar: "buscar", downloads: "download", atalhos: "biblioteca", transferir: "transferir",
         desinstalar: "desinstalar", pc: "pc", traducao: "traducao", conquistas: "conquistas", telegram: "telegram",
-        familia: "familia", saude: "saude", resumo: "resumo", desejos: "desejos", rg505: "aparelhos", viagem: "viagem" };
+        familia: "familia", saude: "saude", resumo: "resumo", desejos: "desejos", rg505: "aparelhos", explorar: "explorar", viagem: "viagem" };
     const GRUPOS = [["Jogar", ["retro", "cheats", "saves", "detonado", "qualidade", "musica"]],
-        ["Biblioteca", ["buscar", "downloads", "atalhos", "rg505", "transferir", "desinstalar", "pc"]],
+        ["Biblioteca", ["explorar", "buscar", "downloads", "atalhos", "rg505", "transferir", "desinstalar", "pc"]],
         ["Ecossistema", ["saude", "resumo", "desejos", "viagem", "traducao", "conquistas", "telegram", "familia"]]];
     const perguntas = d && d.ok && d.perguntas ? d.perguntas : 0;
     const doJogo = UTEIS[modo];
@@ -666,6 +667,78 @@ function TelaDesejos() {
             Msg(msg)),
         d && d.ok && d.itens.length ? Sec("Na lista", d.itens.map((t, i) => Item(t, "Tocar para tirar da lista",
             () => confirmar("Tirar da lista?", t, "Tirar", () => fazer("desejos_mudar", { texto: t, tirar: true })), "d" + i))) : null);
+}
+
+// ---- Explorar: a vitrine ("minha Netflix de jogos"). Nada entra na biblioteca até apertar Baixar ----------
+const PRATELEIRAS = [{ data: "aparelhos", label: "Nos seus aparelhos" }, { data: "melhores", label: "Mais bem avaliados" },
+    { data: "desejos", label: "Lista de desejos" }];
+
+function FichaJogo({ x, voltar }) {
+    const [d, setD] = SP_REACT.useState(null);
+    const [fontes, setFontes] = SP_REACT.useState(null);
+    const [msg, setMsg] = SP_REACT.useState(null);
+    const [busy, setBusy] = SP_REACT.useState(false);
+    SP_REACT.useEffect(() => { painel("vitrine_detalhes", { ref: x.ref, titulo: x.titulo, console: x.console }).then(setD); }, []);
+    const agir = async () => {
+        setBusy(true); setMsg(null);
+        const r = await painel("vitrine_baixar", { ref: x.ref });
+        setBusy(false);
+        if (!r.ok) { setMsg({ erro: r.erro }); return; }
+        if (r.resultados) setFontes(r); else setMsg({ texto: r.texto });
+    };
+    const baixar = (f) => confirmar("Baixar no Deck?", f.titulo + (f.tamanho ? " (" + f.tamanho + ")" : "") + "\n\nFonte: " + f.fonte +
+        "\nAntes de começar confiro se cabe no disco.", "Baixar",
+        async () => { const r = await painel("buscar_baixar", { i: f.i }); setMsg(r.ok ? { texto: r.texto } : { erro: r.erro }); });
+    const sub = [d && d.console, d && d.onde && d.onde.length ? "Em: " + d.onde.join(", ") : null].filter(Boolean).join(" · ");
+    return h("div", null,
+        Sec("Jogo",
+            Bt("Voltar para a lista", voltar),
+            d && d.capa ? Row(h("img", { src: d.capa, style: { width: "150px", display: "block", margin: "4px auto 8px",
+                borderRadius: "4px", boxShadow: "0 6px 18px rgba(0,0,0,.45)" } }), "capa") : null,
+            Txt(h("div", null, h("div", { style: { fontSize: "16px", fontWeight: 600, lineHeight: 1.25 } }, x.titulo),
+                sub ? h("div", { style: { fontSize: "12px", color: COR.apoio, marginTop: "2px" } }, sub) : null), null, "tit"),
+            !d ? Txt("Carregando capa e resumo…", { color: COR.apoio, fontSize: "12px" }) : null,
+            d && d.tem ? Txt("Você já tem este jogo no Deck.", { color: COR.ok, fontSize: "13px" }) :
+                (x.pode === false ? Txt("O Deck ainda não abre este console.", { color: COR.aviso, fontSize: "13px" }) :
+                    d ? Bt(busy ? "Procurando… (até 30 s)" : d.acao, agir, { disabled: busy }) : null),
+            Msg(msg)),
+        d && d.sobre ? Sec("Sobre", Txt(d.sobre.texto, { fontSize: "13px", lineHeight: 1.45 }),
+            Txt("Fonte: " + d.sobre.fonte, { color: COR.apoio, fontSize: "11px" })) : null,
+        d && d.ok && !d.sobre ? Sec("Sobre", Txt("Não achei um resumo deste jogo.", { color: COR.apoio, fontSize: "12px" })) : null,
+        fontes ? Sec(fontes.resultados.length ? "Onde baixar" : "Nenhuma fonte encontrou este jogo",
+            fontes.fontes ? Txt(fontes.fontes, { color: COR.apoio, fontSize: "12px" }, "fontes") : null,
+            fontes.resultados.slice(0, 15).map((f) => Item(f.titulo, [f.console, f.tamanho, f.fonte, f.ptbr ? "PT-BR" : ""].filter(Boolean).join(" · "),
+                f.tem ? () => setMsg({ texto: "Esse já está na sua biblioteca." }) : () => baixar(f), "f" + f.i,
+                f.tem ? "Você tem" : (f.pacote ? "Pacote" : null)))) : null);
+}
+
+function TelaExplorar() {
+    const [pr, setPr] = SP_REACT.useState("aparelhos");
+    const [cons, setCons] = SP_REACT.useState("ps2");
+    const [genero, setGenero] = SP_REACT.useState("");
+    const [filtro, setFiltro] = SP_REACT.useState("");
+    const [d, setD] = SP_REACT.useState(null);
+    const [aberto, setAberto] = SP_REACT.useState(null);
+    const carregar = async (p, c, g) => { setD(null); setD(await painel("vitrine", { prateleira: p, console: c, genero: g })); };
+    SP_REACT.useEffect(() => { carregar(pr, cons, genero); }, [pr, cons]);
+    if (aberto) return h(FichaJogo, { x: aberto, voltar: () => setAberto(null) });
+    const q = filtro.trim().toLowerCase();
+    const itens = d && d.ok ? d.itens.filter((x) => !q || x.titulo.toLowerCase().includes(q)) : [];
+    return h("div", null,
+        Sec("Explorar jogos",
+            Txt("Navegue e abra um jogo para ver do que se trata. Só entra na biblioteca quando você apertar Baixar.",
+                { color: COR.apoio, fontSize: "12px" }),
+            Lista("Prateleira", PRATELEIRAS, pr, setPr),
+            pr === "melhores" && d && d.consoles ? Lista("Console", d.consoles, cons, setCons) : null,
+            pr === "melhores" ? Campo("Gênero (opcional: rpg, luta, terror, corrida…)", genero, setGenero) : null,
+            pr === "melhores" && genero.trim() ? Bt("Filtrar por gênero", () => carregar(pr, cons, genero)) : null,
+            d && d.ok && d.itens.length > 8 ? Campo("Procurar nesta prateleira", filtro, setFiltro) : null,
+            !d ? Txt(pr === "melhores" ? "Buscando os mais bem avaliados…" : "Carregando…", { color: COR.apoio }) :
+                (!d.ok ? Txt(d.erro, { color: COR.erro }) : null)),
+        d && d.ok ? Sec(itens.length ? itens.length + " jogo(s)" : "Nada aqui",
+            itens.slice(0, 60).map((x, i) => Item(x.titulo, [x.console_nome, x.info].filter(Boolean).join(" · "),
+                () => setAberto(x), "v" + i, x.tem ? "Você tem" : null)),
+            itens.length > 60 ? Txt("+" + (itens.length - 60) + ": use a busca da prateleira", { color: COR.apoio, fontSize: "12px" }) : null) : null);
 }
 
 function TelaRG505() {
@@ -1307,12 +1380,12 @@ function TelaDetonado() {
             Txt("Fonte: " + (d.fonte_nome || "StrategyWiki") + " (" + d.jogo + "), licença " + (d.licenca || "CC BY-SA") + " — traduzido pela IA do Deck Commander.", { opacity: 0.6 }, "fonte")) : null);
 }
 
-const TELAS = { cheats: TelaCheats, saude: TelaSaude, resumo: TelaResumo, desejos: TelaDesejos, rg505: TelaRG505, viagem: TelaViagem, buscar: TelaBuscar, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
+const TELAS = { cheats: TelaCheats, saude: TelaSaude, resumo: TelaResumo, desejos: TelaDesejos, rg505: TelaRG505, explorar: TelaExplorar, viagem: TelaViagem, buscar: TelaBuscar, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
     transferir: TelaTransferir, qualidade: TelaQualidade, desinstalar: TelaDesinstalar, atalhos: AtalhosPanel, retro: TelaRetro, saves: TelaSaves,
     conquistas: TelaConquistas };
 
 const TITULOS = { buscar: "Buscar jogos", cheats: "Cheats", saude: "Aparelhos", resumo: "Resumo da semana",
-    desejos: "Lista de desejos", rg505: "Só no RG505", viagem: "Modo viagem", detonado: "Detonado", telegram: "Telegram", downloads: "Downloads",
+    desejos: "Lista de desejos", rg505: "Só no RG505", explorar: "Explorar jogos", viagem: "Modo viagem", detonado: "Detonado", telegram: "Telegram", downloads: "Downloads",
     traducao: "Tradução", pc: "Jogos do PC", musica: "Música", familia: "Família", transferir: "Transferir",
     qualidade: "Qualidade e controles", desinstalar: "Desinstalar", atalhos: "Biblioteca e desempenho", retro: "Retrô",
     saves: "Saves", conquistas: "Conquistas" };

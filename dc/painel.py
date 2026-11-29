@@ -1234,6 +1234,39 @@ def resumo(p: Ponte, a: dict) -> dict:
     return {"ok": True, "texto": diario.resumo(p.paths, p.qbt, dias=int(a.get("dias", 7) or 7))}
 
 
+def vitrine(p: Ponte, a: dict) -> dict:
+    """Prateleiras da vitrine: aparelhos, desejos e os mais bem avaliados (console/gênero escolhidos)."""
+    from . import vitrine as V
+    from .bot import rotulo
+    pr = a.get("prateleira") or "aparelhos"
+    if pr == "aparelhos":
+        itens = V.aparelhos(p.paths)
+    elif pr == "desejos":
+        itens = V.desejos(p.paths)
+    else:
+        try:
+            itens = V.melhores(p.paths, a.get("console") or None, a.get("genero") or None)
+        except OSError as e:
+            return {"ok": False, "erro": f"Não consegui falar com o Wikidata agora ({e}). Tente de novo."}
+    for x in itens:
+        x["console_nome"] = rotulo(x["console"]) if x.get("console") else ""
+    return {"ok": True, "itens": itens, "consoles": [{"data": c, "label": rotulo(c)} for c in V.CONSOLES_TOP]}
+
+
+def vitrine_detalhes(p: Ponte, a: dict) -> dict:
+    from . import vitrine as V
+    return V.detalhes(p.paths, str(a.get("ref", "")), str(a.get("titulo", "")), a.get("console") or None)
+
+
+def vitrine_baixar(p: Ponte, a: dict) -> dict:
+    """RG505/PC: pede a cópia. Os outros: roda a busca do bot e devolve as fontes (o Baixar usa buscar_baixar)."""
+    from . import vitrine as V
+    ref = str(a.get("ref", ""))
+    if ref.startswith(("rg505:", "pc:")):
+        return {"ok": True, "texto": _sem_comandos(V.baixar(p.paths, ref))}
+    return buscar(p, {"texto": V.termo_busca(ref)})
+
+
 def rg505_jogos(p: Ponte, a: dict) -> dict:
     """Jogos que só estão no RG505 (podem vir para o Deck; o PC copia)."""
     from . import trazer_rg505 as T, universal as U
@@ -1301,7 +1334,7 @@ ACOES = {f.__name__: f for f in (
     musica_midia, musica_playlist, musica_salvar, musica_conectar, pc_tv, espaco_sugestoes, familia, familia_salvar,
     familia_atualizar, familia_puxar, melhorias, melhorias_definir, contexto, retro, retro_definir, retro_jogos, perfil_definir, continuar_definir, voltar_tempo, saves_copias, saves_voltar, detonado, detonado_capitulo,
     emulador_definir, biblioteca_importar, atualizar, ports, ports_definir, conquistas, conquistas_salvar,
-    conquistas_sair, buscar, buscar_baixar, saude, resumo, desejos, desejos_mudar, rg505_jogos, rg505_trazer, viagem, cheats_jogos, cheats)}
+    conquistas_sair, buscar, buscar_baixar, saude, resumo, desejos, desejos_mudar, rg505_jogos, rg505_trazer, vitrine, vitrine_detalhes, vitrine_baixar, viagem, cheats_jogos, cheats)}
 ACOES["downloads_pausar"] = lambda p, a: _pausar(p, a, True)
 ACOES["downloads_retomar"] = lambda p, a: _pausar(p, a, False)
 
