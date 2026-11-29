@@ -691,8 +691,7 @@ function FichaJogo({ x, voltar }) {
         async () => { const r = await painel("buscar_baixar", { i: f.i }); setMsg(r.ok ? { texto: r.texto } : { erro: r.erro }); });
     const sub = [d && d.console, d && d.onde && d.onde.length ? "Em: " + d.onde.join(", ") : null].filter(Boolean).join(" · ");
     return h("div", null,
-        Sec("Jogo",
-            Bt("Voltar para a lista", voltar),
+        Sec("",
             d && d.capa ? Row(h("img", { src: d.capa, style: { width: "150px", display: "block", margin: "4px auto 8px",
                 borderRadius: "4px", boxShadow: "0 6px 18px rgba(0,0,0,.45)" } }), "capa") : null,
             Txt(h("div", null, h("div", { style: { fontSize: "16px", fontWeight: 600, lineHeight: 1.25 } }, x.titulo),
@@ -701,7 +700,8 @@ function FichaJogo({ x, voltar }) {
             d && d.tem ? Txt("Você já tem este jogo no Deck.", { color: COR.ok, fontSize: "13px" }) :
                 (x.pode === false ? Txt("O Deck ainda não abre este console.", { color: COR.aviso, fontSize: "13px" }) :
                     d ? Bt(busy ? "Procurando… (até 30 s)" : d.acao, agir, { disabled: busy }) : null),
-            Msg(msg)),
+            Msg(msg),
+            Bt("Voltar para a lista", voltar)),
         d && d.sobre ? Sec("Sobre", Txt(d.sobre.texto, { fontSize: "13px", lineHeight: 1.45 }),
             Txt("Fonte: " + d.sobre.fonte, { color: COR.apoio, fontSize: "11px" })) : null,
         d && d.ok && !d.sobre ? Sec("Sobre", Txt("Não achei um resumo deste jogo.", { color: COR.apoio, fontSize: "12px" })) : null,
@@ -725,7 +725,7 @@ function TelaExplorar() {
     const q = filtro.trim().toLowerCase();
     const itens = d && d.ok ? d.itens.filter((x) => !q || x.titulo.toLowerCase().includes(q)) : [];
     return h("div", null,
-        Sec("Explorar jogos",
+        Sec("",
             Txt("Navegue e abra um jogo para ver do que se trata. Só entra na biblioteca quando você apertar Baixar.",
                 { color: COR.apoio, fontSize: "12px" }),
             Lista("Prateleira", PRATELEIRAS, pr, setPr),
