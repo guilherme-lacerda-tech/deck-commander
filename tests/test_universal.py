@@ -199,3 +199,19 @@ def test_desligado_so_vira_alerta_depois_de_um_dia(paths):
 def test_saude_lista_por_aparelho(paths):
     t = U.texto_saude(paths, AGORA, deck_problemas=["backup: velho"])
     assert "⚠️ Steam Deck" in t and "• backup: velho" in t and "⚠️ Anbernic RG505" in t
+
+
+def test_colecoes_por_estado(paths):
+    lm = {"a": {"title": "Okami", "console": "ps2", "rom": "/r/okami.iso"},
+          "b": {"title": "Devil May Cry 3", "console": "ps2", "rom": "/r/dmc3.iso"},
+          "c": {"title": "Sem atalho", "console": "ps2", "rom": "/r/x.iso"}}
+    done = {"a": {"appid": 111}, "b": {"appid": 222}}
+    assert U.colecoes_por_estado(paths.data, lm, done) == {}  # nada marcado: nenhuma coleção
+    U.gravar_batimento(paths, {"id": "deck", "visto": AGORA, "jogos": [
+        {"titulo": "Okami", "console": "ps2", "caminho": "/r/okami.iso"},
+        {"titulo": "Devil May Cry 3", "console": "ps2", "caminho": "/r/dmc3.iso"}]})
+    U.marcar(paths, "okami", "zerado")
+    U.marcar(paths, "okami", "favorito")
+    U.marcar(paths, "devil may cry 3", "pausado")
+    c = U.colecoes_por_estado(paths.data, lm, done)
+    assert c == {"Jogando agora": [222], "Quero jogar": [], "Zerados": [111], "Favoritos": [111]}

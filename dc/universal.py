@@ -449,6 +449,30 @@ def alertas(paths, agora: float | None = None) -> list[str]:
     return msgs
 
 
+# ---------------- coleções inteligentes no Steam (2.0 §26) --------------------------------------------------------
+COLECOES = {"jogando": "Jogando agora", "quero": "Quero jogar", "zerado": "Zerados", "favorito": "Favoritos"}
+
+
+def colecoes_por_estado(data_dir: Path, launch_map: dict, done: dict) -> dict[str, list[int]]:
+    """{nome da coleção: [appids]} a partir dos estados MARCADOS pelo dono (nada automático aqui).
+    Vazio se o dono nunca marcou nada (não cria coleções vazias à toa)."""
+    est = ler(data_dir / "estados-jogos.json", {})
+    if not est:
+        return {}
+    out = {nome: [] for nome in COLECOES.values()}
+    for gid, e in launch_map.items():
+        appid = int((done.get(gid) or {}).get("appid") or 0)
+        if not appid or e.get("removed"):
+            continue
+        m = est.get(dedup.match_key(e.get("title", gid), e.get("console"), e.get("rom", ""))) or {}
+        estado = "jogando" if m.get("estado") == "pausado" else m.get("estado")
+        if estado in COLECOES:
+            out[COLECOES[estado]].append(appid)
+        if m.get("favorito"):
+            out["Favoritos"].append(appid)
+    return out
+
+
 def main(argv: list[str]) -> int:
     from .paths import get_paths
     paths = get_paths().ensure()

@@ -125,6 +125,13 @@ def write_collections(data_dir: Path, shortcuts: list[dict], launch_map: dict) -
     spec = {k: v for k, v in groups(shortcuts, launch_map, done).items()
             if v or k in {CONSOLES[c]["label"] for c in ORDER} | {"Emuladores", PT_TITLE}}
     spec["__exato__"] = [PT_TITLE]  # o plugin também TIRA dessa coleção o que deixou de estar em português
+    try:  # coleções pelos estados marcados (2.0 §26): exatas, para o jogo sair quando o estado muda
+        from .universal import colecoes_por_estado
+        inteligentes = colecoes_por_estado(data_dir, launch_map, done)
+        spec.update(inteligentes)
+        spec["__exato__"] += list(inteligentes)
+    except Exception:  # noqa: BLE001 — conforto; nunca impede as abas de console
+        pass
     tmp = data_dir / "collections.json.tmp"
     tmp.write_text(json.dumps(spec, ensure_ascii=False, indent=1), "utf-8")
     os.replace(tmp, data_dir / "collections.json")
