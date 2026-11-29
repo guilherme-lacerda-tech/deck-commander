@@ -28,7 +28,7 @@ const el = (tag, attrs, ...filhos) => {
     else if (k === "dados") Object.assign(e.dataset, v);
     else e.setAttribute(k, v === true ? "" : v);
   }
-  for (const f of filhos.flat()) if (f !== null && f !== undefined && f !== false) e.append(f.nodeType ? f : String(f));
+  for (const f of filhos.flat(Infinity)) if (f !== null && f !== undefined && f !== false) e.append(f.nodeType ? f : String(f));
   return e;
 };
 const imgUrl = (x, tipo) => "/v1/play/imagem?" + new URLSearchParams({ titulo: x.titulo, tipo: tipo || "capa", gid: x.gid || "" });

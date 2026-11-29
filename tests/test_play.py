@@ -110,13 +110,17 @@ def test_wikidata_vira_ficha_com_nomes(paths):
             snak = lambda q: {"mainsnak": {"datavalue": {"type": "wikibase-entityid", "value": {"id": q}}}}  # noqa: E731
             return json.dumps({"entities": {"Q1": {"claims": {
                 "P577": [{"mainsnak": {"datavalue": {"value": {"time": "+2005-02-17T00:00:00Z"}}}}],
-                "P178": [snak("Q10")], "P136": [snak("Q20")], "P400": [snak("Q30")]}}}}).encode()
-        return json.dumps({"entities": {"Q10": {"labels": {"en": {"value": "Capcom"}}},
+                "P178": [snak("Q10")], "P136": [snak("Q20")], "P400": [snak("Q30"), snak("Q31")],
+                "P179": [snak("Q40")]}}}}).encode()
+        return json.dumps({"entities": {"Q40": {"labels": {}},
+                                        "Q10": {"labels": {"en": {"value": "Capcom"}}},
                                         "Q20": {"labels": {"pt": {"value": "hack and slash"}}},
-                                        "Q30": {"labels": {"pt-br": {"value": "PlayStation 2"}}}}}).encode()
+                                        "Q30": {"labels": {"pt-br": {"value": "PlayStation 2"}}},
+                                        "Q31": {"labels": {"mul": {"value": "Nintendo Switch 2"}}}}}).encode()
     f = play._wikidata("Q1", abrir)
     assert f["ano"] == "2005" and f["desenvolvedora"] == ["Capcom"] and f["generos"] == ["hack and slash"]
-    assert f["plataformas"] == ["PlayStation 2"] and f["fonte"] == "Wikidata"
+    assert f["plataformas"] == ["PlayStation 2", "Nintendo Switch 2"] and f["fonte"] == "Wikidata"
+    assert f["franquia"] == []  # sem nome em idioma nenhum: não mostra "Q40" (falha real 29/11/2026)
 
 
 def test_api_serve_a_pagina_e_aceita_o_proprio_deck(paths):

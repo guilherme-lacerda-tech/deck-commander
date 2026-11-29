@@ -89,11 +89,11 @@ button { font: inherit; color: inherit; }
 .btn:focus, .aba:focus, .campo:focus, .chip:focus, .item:focus { box-shadow: 0 0 0 3px var(--foco); }
 
 /* página do jogo */
-.pagina { position: fixed; inset: 0; z-index: 30; overflow-y: auto; background: var(--fundo); }
-.pagina .fundo { position: fixed; inset: 0; background-size: cover; background-position: center; opacity: .22;
+.pagina { position: fixed; inset: 0; z-index: 30; overflow-y: auto; overflow-x: hidden; background: var(--fundo); }
+.pagina .fundo { position: fixed; inset: 0; background-size: cover; background-position: center; opacity: .15;
   filter: blur(2px); }
 .pagina::before { content: ""; position: fixed; inset: 0; background: linear-gradient(90deg, var(--fundo) 25%, rgba(10,13,18,.7)); }
-.pagina .corpo { position: relative; z-index: 1; display: grid; grid-template-columns: var(--capa-l-g, clamp(180px, 17vw, 320px)) 1fr;
+.pagina .corpo { min-width: 0; position: relative; z-index: 1; display: grid; grid-template-columns: var(--capa-l-g, clamp(180px, 17vw, 320px)) 1fr;
   gap: 2.2em; padding: 64px var(--margem) 48px; align-items: start; }
 .pagina .poster { width: 100%; aspect-ratio: 2/3; border-radius: var(--raio); background: var(--fundo-2); object-fit: cover;
   box-shadow: 0 16px 40px rgba(0,0,0,.55); }

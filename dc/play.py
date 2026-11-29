@@ -227,10 +227,12 @@ def _wikidata(qid: str, abrir=None) -> dict:
     nomes = {}
     if todos:
         url = ("https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(
-            {"action": "wbgetentities", "ids": "|".join(todos), "props": "labels", "languages": "pt-br|pt|en", "format": "json"}))
+            {"action": "wbgetentities", "ids": "|".join(todos), "props": "labels", "languages": "pt-br|pt|mul|en", "format": "json"}))
         for k, v in json.loads(V._get(url, abrir)).get("entities", {}).items():
             lb = v.get("labels", {})
-            nomes[k] = (lb.get("pt-br") or lb.get("pt") or lb.get("en") or {}).get("value", k)
+            nomes[k] = (lb.get("pt-br") or lb.get("pt") or lb.get("mul") or lb.get("en") or {}).get("value", k)
+    # sem nome em idioma nenhum: melhor não mostrar o código cru
+    campos = {c: [i for i in v if i in nomes and nomes[i] != i] for c, v in campos.items()}
     out = {k: [nomes.get(i, i) for i in v] for k, v in campos.items()}
     out["ano"] = min(anos) if anos else None
     out["fonte"] = "Wikidata"
