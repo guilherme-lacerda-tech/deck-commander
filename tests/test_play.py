@@ -229,3 +229,13 @@ def test_franquia_e_parecidos(paths, monkeypatch):
     monkeypatch.setattr("dc.descobrir.parecidos", lambda paths, nome, abrir=None: ("Q9", [
         {"nome": "Bayonetta", "motivo": "2 gênero(s) em comum"}]))
     assert play.relacionados(paths, "Devil May Cry 3", "parecidos")["itens"][0]["info"] == "2 gênero(s) em comum"
+
+
+
+def test_baixar_no_celular_so_arquivo_unico_de_console_android(tmp_path):
+    iso = tmp_path / "gos.iso"
+    iso.write_bytes(b"x")
+    assert play._vai_pro_celular({"aparelhos": {"deck": str(iso)}, "console": "psp"})
+    assert not play._vai_pro_celular({"aparelhos": {"deck": str(tmp_path)}, "console": "psp"})  # pasta
+    assert not play._vai_pro_celular({"aparelhos": {"deck": str(iso)}, "console": "x360"})  # não roda no Android
+    assert not play._vai_pro_celular({"aparelhos": {"rg505": "/sd/x.iso"}, "console": "psp"})  # não está no Deck

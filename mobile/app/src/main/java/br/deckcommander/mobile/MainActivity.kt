@@ -63,7 +63,7 @@ private fun batimento(ctx: Context): JSONObject {
     val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
     val st = StatFs(Environment.getDataDirectory().path)
     return JSONObject().put("nome", "${Build.MANUFACTURER} ${Build.MODEL}").put("so", "Android ${Build.VERSION.RELEASE}")
-        .put("tipo", "celular").put("versao_agente", "mobile-0.1.0")
+        .put("tipo", "celular").put("versao_agente", "mobile-0.3.0")
         .put("bateria", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
         .put("armazenamento", JSONArray().put(JSONObject().put("onde", "Interno")
             .put("livre_gb", st.availableBytes / 1_000_000_000).put("total_gb", st.totalBytes / 1_000_000_000)))
@@ -111,15 +111,16 @@ fun Principal(api: Api, sair: () -> Unit) {
     var aberto by remember { mutableStateOf<Jogo?>(null) }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { api.publicarBatimento(batimento(ctx)) } } }
     aberto?.let { j -> BackHandler { aberto = null }; PaginaJogo(api, j) { aberto = null }; return }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {  // sem isso as abas ficavam sob a barra de status (Android 16)
         TabRow(selectedTabIndex = aba, containerColor = Fundo, contentColor = Texto) {
-            listOf("Início", "Biblioteca", "Aparelhos").forEachIndexed { i, t ->
+            listOf("Play", "Início", "Biblioteca", "Aparelhos").forEachIndexed { i, t ->
                 Tab(selected = aba == i, onClick = { aba = i }, text = { Text(t) })
             }
         }
         when (aba) {
-            0 -> Inicio(api) { aberto = it }
-            1 -> Biblioteca(api) { aberto = it }
+            0 -> PlayWeb(api) { aba = 1 }
+            1 -> Inicio(api) { aberto = it }
+            2 -> Biblioteca(api) { aberto = it }
             else -> Aparelhos(api, sair)
         }
     }

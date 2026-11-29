@@ -126,6 +126,15 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 @media (max-width: 720px) {
   .dicas { display: none; }
+  .topo { flex-wrap: wrap; gap: .4em; padding: 10px 16px 6px; }
+  .marca { width: 100%; }
+  .abas { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .aba { white-space: nowrap; }
+  .tela { padding-top: 92px; }
+  .destaque { min-height: 52vh; margin-top: -92px; padding-top: 120px; }
+  .destaque h1 { font-size: 1.7em; }
+  :root { --capa-l: 118px; --margem: 16px; }
+  .pagina .corpo { gap: 1em; padding-top: 24px; }
   .pagina .corpo { grid-template-columns: 1fr; }
   .pagina .poster { max-width: 200px; }
   .destaque .conteudo { max-width: 100%; }

@@ -89,6 +89,8 @@ class Api(private val ctx: Context) {
         }
     }
 
+    fun jogo(chave: String): Jogo = Jogo.de(chamar("GET", "/v1/jogo/" + java.net.URLEncoder.encode(chave, "UTF-8").replace("+", "%20")))
+
     fun oQueJogar(): List<Jogo> = Jogo.lista(chamar("GET", "/v1/oquejogar?n=8").getJSONArray("jogos"))
 
     fun instalar(chave: String, destino: String): String =

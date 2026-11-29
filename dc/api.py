@@ -300,6 +300,17 @@ def arquivo_do_jogo(paths, chave: str):
     return f, f.name
 
 
+def arquivo_do_jogo_info(caminho: str) -> tuple[bool, str]:
+    """Mesmas regras de arquivo_do_jogo, a partir do caminho no Deck (para a página do Play saber se oferece)."""
+    from pathlib import Path as _P
+    f = _P(caminho)
+    if not f.is_file():
+        return False, "pasta ou vários arquivos"
+    if f.stat().st_size > TAMANHO_MAX:
+        return False, "grande demais"
+    return True, ""
+
+
 def intervalo(cabecalho: str | None, tamanho: int) -> tuple[int, int] | None:
     """Range "bytes=ini-[fim]" -> (ini, fim) inclusivo; None se não pediu ou é inválido."""
     import re as _re

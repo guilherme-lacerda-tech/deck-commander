@@ -5,7 +5,9 @@
 
 const LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
 let TOKEN = null;
-try { TOKEN = localStorage.getItem("dc-token"); } catch (e) { TOKEN = null; }
+const APP = typeof window.DCApp !== "undefined" ? window.DCApp : null;  // dentro do app do celular
+try { TOKEN = APP ? APP.token() : localStorage.getItem("dc-token"); } catch (e) { TOKEN = null; }
+if (APP) document.documentElement.classList.add("no-app");
 
 async function api(caminho, corpo) {
   const h = { "Content-Type": "application/json" };
@@ -264,7 +266,10 @@ function renderPagina(j) {
     if (r.ok && depois) depois(r);
   };
   const recarregar = () => { HOME = null; abrirPaginaSemVolta(j); };
-  const acoes = j.acoes.map((a) => el("button", { class: "btn f" + (a.principal ? " principal" : ""),
+  const doCelular = APP ? [
+    j.celular ? el("button", { class: "btn f principal", onclick: () => APP.baixarNoCelular(j.chave) }, "Baixar no celular") : null,
+    j.console === "pc" && j.gid ? el("button", { class: "btn f", onclick: () => APP.jogarStreaming() }, "Jogar no celular (streaming)") : null] : [];
+  const acoes = j.acoes.filter((a) => !(APP && a.id === "jogar")).map((a) => el("button", { class: "btn f" + (a.principal ? " principal" : ""),
     onclick: () => a.id === "jogar" ? jogar(j) : fazer({ acao: a.id }, a.id === "onde_baixar" ? mostrarFontes : null) }, a.rotulo));
   const est = (e) => el("button", { class: "btn f" + (j.estado === e ? " marcado" : ""),
     onclick: () => fazer({ acao: "marcar", estado: j.estado === e ? "limpar" : e }, recarregar) }, j.estados[e]);
@@ -295,7 +300,7 @@ function renderPagina(j) {
       j.estado ? el("div", { class: "estado-atual" }, j.estados[j.estado] + (j.favorito ? " · Favorito" : "")) : null,
       j.sobre ? el("p", { class: "sinopse" }, j.sobre.texto) : el("p", { class: "apoio" }, "Ainda não achei uma sinopse confiável deste jogo."),
       j.sobre ? el("div", { class: "fonte" }, "Sinopse: " + j.sobre.fonte) : null,
-      el("div", { class: "botoes", style: "margin-top:1.2em" }, acoes,
+      el("div", { class: "botoes", style: "margin-top:1.2em" }, doCelular, acoes,
         el("button", { class: "btn f" + (j.favorito ? " marcado" : ""), onclick: () => fazer({ acao: "marcar", favorito: !j.favorito }, recarregar) }, j.favorito ? "Favorito ✓" : "Favoritar")),
       el("div", { class: "secao" }, el("h3", null, "Minha lista"),
         el("div", { class: "botoes" }, ["quero", "proximo", "jogando", "zerado", "rejogar", "abandonado", "sem_interesse"].map(est))),
@@ -378,6 +383,12 @@ function mover(dir) {
     const r = sec.getBoundingClientRect();
     if (r.top < 70 || r.bottom > innerHeight) window.scrollBy({ top: r.top - innerHeight * 0.38, behavior: "smooth" });
   }
+}
+// botão voltar do Android (app do celular): fecha a página/aba; no Início devolve "sair" para o app
+function voltarApp() {
+  if (!$("#pagina").hidden) { fecharPagina(); return "ok"; }
+  if (abaAtual() !== "inicio") { irAba("inicio"); return "ok"; }
+  return "sair";
 }
 function voltar() {
   if (fecharPagina()) return;

@@ -291,8 +291,18 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
             "onde": d.get("onde"), "gid": gid, "acoes": acoes, "estado": est.get("estado"),
             "favorito": bool(est.get("favorito")), "avaliacao": est.get("avaliacao"),
             "gostei": est.get("gostei", []), "nao_gostei": est.get("nao_gostei", []),
+            "chave": x["chave"] if x else None, "celular": _vai_pro_celular(x),
             "estados": ESTADOS_PLAY, "avaliacoes": AVALIACOES, "motivos": MOTIVOS,
             "horas": None}
+
+
+def _vai_pro_celular(x: dict | None) -> bool:
+    """O app do celular baixa do Deck (dc/api.py /v1/arquivo): jogo no Deck, arquivo único, console de Android."""
+    from . import api
+    if not x or "deck" not in x["aparelhos"] or x["console"] not in api.CELULAR:
+        return False
+    f, _ = api.arquivo_do_jogo_info(x["aparelhos"]["deck"])
+    return f
 
 
 # ------------------------------------------------------------------------------------------------- ações
