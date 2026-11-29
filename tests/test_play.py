@@ -213,12 +213,12 @@ def test_descobrir_tira_o_que_voce_tem_e_o_que_ja_julgou(paths, monkeypatch):
              {"nome": "Rule of Rose", "nota": 60, "ano": 2006}]
     monkeypatch.setattr("dc.descobrir.melhores", lambda paths, c, g, limite=30, abrir=None: jogos)
     play.marcar(paths, "busca:Rule of Rose ps2", "Rule of Rose ps2", "ps2", estado="sem_interesse")
-    titulos = {x["titulo"] for x in play.descobrir(paths)["itens"]}
+    titulos = {x["titulo"] for x in play._descobrir(paths, max_consultas=99)["itens"]}
     assert titulos == {"Ico"}
     play.marcar(paths, "busca:Ico ps2", "Ico ps2", "ps2", estado="talvez")
-    assert play.descobrir(paths)["itens"] == []
+    assert play._descobrir(paths, max_consultas=99)["itens"] == []
     play.marcar(paths, "busca:Ico ps2", "Ico ps2", "ps2", estado="limpar")  # desfazer
-    assert [x["titulo"] for x in play.descobrir(paths)["itens"]] == ["Ico"]
+    assert [x["titulo"] for x in play._descobrir(paths, max_consultas=99)["itens"]] == ["Ico"]
 
 
 def test_franquia_e_parecidos(paths, monkeypatch):
@@ -271,3 +271,28 @@ def test_cue_nao_vai_pro_celular(tmp_path):
     cue.write_text('FILE "SOTN.bin" BINARY', "utf-8")
     (tmp_path / "SOTN.bin").write_bytes(b"x" * 10)
     assert not play._vai_pro_celular({"aparelhos": {"deck": str(cue)}, "console": "psx"})
+
+
+
+def test_descobrir_nao_espera_a_internet(paths, monkeypatch):
+    """Falha real 29/11/2026: a aba Descobrir levava 9 s (Wikidata na hora). Sem cache, responde já e aquece depois."""
+    chamou = []
+    monkeypatch.setattr("dc.descobrir.melhores", lambda *a, **k: chamou.append(1) or [])
+    monkeypatch.setattr(play, "_aquecer_em_segundo_plano", lambda paths: None)
+    assert play.descobrir(paths)["itens"] == [] and chamou == []
+
+
+def test_onde_roda_nao_promete_o_que_o_aparelho_nao_roda():
+    assert play.onde_roda("ps3")["rotulo"] == "Só Steam Deck"
+    assert play.onde_roda("x360")["rotulo"] == "Só Steam Deck"
+    r = play.onde_roda("ps2")
+    assert r["rotulo"] == "Deck · RG505* · Celular*" and r["nota"]
+    assert play.onde_roda("gba")["rotulo"] == "Deck · RG505 · Celular"
+    assert play.onde_roda("mastersystem")["niveis"]["rg505"] == "bom"  # apelido do RG505
+
+
+def test_destino_ps3_nunca_oferece_rg505_nem_celular(paths):
+    d = {x["id"]: x for x in play.destinos(paths, None, None, "busca:Demon's Souls ps3", "ps3")}
+    assert d["rg505"]["estado"] == "nao" and d["celular"]["estado"] == "nao" and d["deck"]["estado"] == "pode"
+    d = {x["id"]: x for x in play.destinos(paths, None, None, "busca:Okami ps2", "ps2")}
+    assert "depende do jogo" in d["rg505"]["como"]

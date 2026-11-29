@@ -160,3 +160,8 @@ button { font: inherit; color: inherit; }
 .destino.nao, .destino.depois { opacity: .5; }
 .destino.pode.on { background: var(--acento); color: #04121c; font-weight: 700; }
 .selo { text-transform: none; }
+
+/* onde roda */
+.roda { color: var(--apoio); font-size: max(11px, .72em); margin-top: .15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roda.so-deck { color: var(--aviso); }
+.roda-pagina { color: var(--apoio); font-size: .88em; margin: .35em 0 .2em; }

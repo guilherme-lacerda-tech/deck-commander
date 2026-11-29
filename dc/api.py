@@ -113,8 +113,8 @@ def _jogo_publico(x: dict, aparelhos: list[dict]) -> dict:
                         else "incompativel" if console in ("switch2", "x360", "ps3", "pc") else "compatibilidade_desconhecida")
         elif did in ("deck", "rg505"):
             nivel, _ = D.compatibilidade(did, console)
-            por[did] = {"bom": "disponivel_para_instalar", "varia": "disponivel_para_instalar",
-                        "nao": "compatibilidade_duvidosa"}.get(nivel, "compatibilidade_desconhecida")
+            por[did] = {"bom": "disponivel_para_instalar", "varia": "compatibilidade_duvidosa",
+                        "nao": "incompativel"}.get(nivel, "compatibilidade_desconhecida")
         else:
             por[did] = "compatibilidade_desconhecida"
     tamanho = None

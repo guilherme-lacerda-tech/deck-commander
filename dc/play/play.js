@@ -54,7 +54,8 @@ function cartao(x) {
   if (selo) capa.append(el("span", { class: "selo" }, selo));
   return el("button", { class: "cartao f", onclick: () => abrirPagina(x), dados: { titulo: x.titulo } },
     capa, el("div", { class: "nome" }, x.titulo),
-    el("div", { class: "sub" }, [x.console_nome, x.info].filter(Boolean).join(" · ")));
+    el("div", { class: "sub" }, [x.console_nome, x.info].filter(Boolean).join(" · ")),
+    x.roda ? el("div", { class: "roda" + (x.roda === "Só Steam Deck" ? " so-deck" : "") }, x.roda) : null);
 }
 
 function montarFileira(f, alvo) {
@@ -178,6 +179,7 @@ async function mostrarCarta() {
     el("div", { class: "motivo-grande" }, x.motivo || ""),
     el("h1", null, x.titulo),
     el("div", { class: "meta" }, [x.console_nome, x.info].filter(Boolean).map((m) => el("span", null, m))),
+    x.roda ? el("div", { class: "roda-pagina" }, "Roda em: " + x.roda) : null,
     sin,
     el("div", { class: "botoes" },
       el("button", { class: "btn principal f", onclick: escolher("quero") }, "Quero jogar"),
@@ -187,8 +189,15 @@ async function mostrarCarta() {
       FEITAS.length ? el("button", { class: "btn f", onclick: desfazer }, "Desfazer") : null),
     el("p", { class: "contador" }, `${POS_D + 1} de ${PILHA_D.length} · nada é baixado aqui`)));
   sw.querySelector(".btn.principal").focus();
-  const j = await api("/v1/play/jogo?" + new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" }));
+  const j = await fichaCache(x);
   if (PILHA_D[POS_D] === x) sin.textContent = j.sobre ? j.sobre.texto : "Sem sinopse confiável deste jogo.";
+  for (const y of PILHA_D.slice(POS_D + 1, POS_D + 3)) { fichaCache(y); new Image().src = imgUrl(y); }
+}
+
+const FICHAS = new Map();  // ficha já pedida (a próxima carta abre sem esperar)
+function fichaCache(x) {
+  if (!FICHAS.has(x.ref)) FICHAS.set(x.ref, api("/v1/play/jogo?" + new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" })));
+  return FICHAS.get(x.ref);
 }
 
 // ---------------------------------------------------------------------------------------------- o que jogar agora
@@ -326,6 +335,7 @@ function renderPagina(j) {
     el("div", null,
       el("h1", null, j.titulo),
       el("div", { class: "meta" }, meta.map((m) => el("span", null, m))),
+      j.roda ? el("div", { class: "roda-pagina" }, "Roda em: " + j.roda.rotulo + (j.roda.nota ? "  (" + j.roda.nota + ")" : "")) : null,
       j.estado ? el("div", { class: "estado-atual" }, j.estados[j.estado] + (j.favorito ? " · Favorito" : "")) : null,
       j.sobre ? el("p", { class: "sinopse" }, j.sobre.texto) : el("p", { class: "apoio" }, "Ainda não achei uma sinopse confiável deste jogo."),
       j.sobre ? el("div", { class: "fonte" }, "Sinopse: " + j.sobre.fonte) : null,

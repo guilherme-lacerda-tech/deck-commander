@@ -111,7 +111,7 @@ def test_detalhe_mostra_dispositivos_e_baixa_uma_vez_so(x, monkeypatch):
     lista = terminar(x)
     detalhe = tocar(x, lista, "ℹ️ 1.")
     assert "Steam Deck" in detalhe["text"] and "RG505" in detalhe["text"] and "2 GB" in detalhe["text"]
-    assert "desempenho inconsistente no RG505" in detalhe["text"]  # PS2 no RG505: política, não chute
+    assert "o desempenho depende do jogo" in detalhe["text"]  # PS2 no RG505: política, não chute
     feito = tocar(x, detalhe, "⬇️ Baixar nos marcados")  # padrão: só o Deck marcado
     assert feito["text"].startswith("Adicionado (ps2)")
     de_novo = tocar(x, detalhe, "⬇️ Baixar nos marcados")  # toque duplo / botão repetido

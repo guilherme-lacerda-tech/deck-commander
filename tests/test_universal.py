@@ -145,7 +145,7 @@ def test_bot_frase_comum_vira_comando(paths, monkeypatch):
 
 def test_instalar_no_rg505_fila_e_aviso(paths):
     msg, _ = U.pedir_instalacao(paths, "rg505", "okami", agora=AGORA)
-    assert msg.startswith("Na fila do RG505: Okami (atenção: desempenho inconsistente")  # PS2: vai, com aviso
+    assert msg.startswith("Na fila do RG505: Okami (atenção: roda no RG505, mas o desempenho depende do jogo")  # PS2: vai, com aviso
     assert U.pedir_instalacao(paths, "rg505", "okami")[0] == "Okami já está na fila do RG505."
     assert "já está no RG505" in U.pedir_instalacao(paths, "rg505", "god of war chains of olympus")[0]
     assert "entre os jogos do Deck" in U.pedir_instalacao(paths, "rg505", "pokemon fire red")[0]  # só no RG505

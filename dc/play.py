@@ -92,11 +92,31 @@ def _rotulo(c: str | None) -> str:
 def _com_rotulo(itens: list[dict]) -> list[dict]:
     for x in itens:
         x["console_nome"] = _rotulo(x.get("console"))
+        if x.get("console"):
+            x["roda"] = onde_roda(x["console"])["rotulo"]
     return itens
 
 
 def _norm(t: str) -> str:
     return V._norm(V.nome_bonito(t))
+
+
+NOMES_CURTOS = {"deck": "Deck", "rg505": "RG505", "celular": "Celular"}
+
+
+def onde_roda(console: str | None) -> dict:
+    """Em que aparelho o console roda (dc/dispositivos.py): para não prometer PS3 no RG505 (§10, pedido 29/11)."""
+    from . import dispositivos as D
+    niveis = {a: D.compatibilidade(a, console)[0] for a in ("deck", "rg505", "celular")}
+    sim = [a for a, n in niveis.items() if n in ("bom", "varia")]
+    if not sim:
+        rotulo = "Não roda nos seus aparelhos" if console != "pc" else "PC (streaming)"
+    elif sim == ["deck"]:
+        rotulo = "Só Steam Deck"
+    else:
+        rotulo = " · ".join(NOMES_CURTOS[a] + ("*" if niveis[a] == "varia" else "") for a in sim)
+    return {"niveis": niveis, "rotulo": rotulo,
+            "nota": "* desempenho depende do jogo" if any(niveis[a] == "varia" for a in sim) else ""}
 
 
 # ------------------------------------------------------------------------------------------------- home (§4/§5)
@@ -297,6 +317,7 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
             "gostei": est.get("gostei", []), "nao_gostei": est.get("nao_gostei", []),
             "chave": x["chave"] if x else None, "celular": _vai_pro_celular(x),
             "destinos": destinos(paths, x, gid, ref, console or (x and x["console"])),
+            "roda": onde_roda(console or (x and x["console"])),
             "estados": ESTADOS_PLAY, "avaliacoes": AVALIACOES, "motivos": MOTIVOS,
             "horas": None}
 
@@ -333,14 +354,14 @@ def destinos(paths, x: dict | None, gid: str | None, ref: str, console: str | No
         out.append({"id": "deck", "nome": "Steam Deck", "estado": "nao", "como": "Sem console conhecido para o Deck"})
     if "rg505" in em:
         out.append({"id": "rg505", "nome": "RG505", "estado": "tem", "como": "Já está no RG505"})
-    elif not c or c in U.IMPOSSIVEL_RG505 or c not in api.CELULAR:
+    elif onde_roda(c)["niveis"]["rg505"] not in ("bom", "varia"):
         out.append({"id": "rg505", "nome": "RG505", "estado": "nao", "como": f"O RG505 não roda {_rotulo(c) or 'esse jogo'}"})
     elif gid:
         out.append({"id": "rg505", "nome": "RG505", "estado": "pode", "como": "Cópia do Deck (o PC copia, com o RG505 ligado)"})
     else:
         out.append({"id": "rg505", "nome": "RG505", "estado": "pode", "como": "Baixa no Deck e depois copia para o RG505"})
-    if not c or c not in api.CELULAR:
-        out.append({"id": "celular", "nome": "Celular", "estado": "nao", "como": f"Celular não roda {_rotulo(c) or 'esse jogo'}"})
+    if onde_roda(c)["niveis"]["celular"] not in ("bom", "varia"):
+        out.append({"id": "celular", "nome": "Celular", "estado": "nao", "como": f"O celular não roda {_rotulo(c) or 'esse jogo'}"})
     elif _vai_pro_celular(x):
         out.append({"id": "celular", "nome": "Celular", "estado": "pode", "como": "Baixa do Deck pelo app (só Wi-Fi)"})
     elif gid:
@@ -353,6 +374,10 @@ def destinos(paths, x: dict | None, gid: str | None, ref: str, console: str | No
         out.append({"id": "pc", "nome": "PC", "estado": "pode", "como": "Transferência do Deck (jogo + dados do emulador)"})
     else:
         out.append({"id": "pc", "nome": "PC", "estado": "depois", "como": "Baixe no Deck primeiro; depois dá para transferir"})
+    niveis = onde_roda(c)["niveis"]
+    for dest in out:  # aviso honesto quando roda mas depende do jogo
+        if dest["estado"] in ("pode", "depois") and niveis.get(dest["id"]) == "varia":
+            dest["como"] += " · desempenho depende do jogo"
     return out
 
 
@@ -698,7 +723,36 @@ def _tem_cache(paths, console, genero) -> bool:
     return (paths.state / "descobrir-cache" / (hashlib.sha1(consulta.encode()).hexdigest()[:16] + ".json")).exists()
 
 
-def descobrir(paths, abrir=None, max_consultas: int = 4) -> dict:
+def descobrir(paths, abrir=None, max_consultas: int = 0) -> dict:
+    """Instantâneo: usa só o que já está no cache e pede o resto ao Wikidata em segundo plano (aquecer)."""
+    r = _descobrir(paths, abrir, max_consultas)
+    if abrir is None:
+        _aquecer_em_segundo_plano(paths)
+    return r
+
+
+_AQUECENDO = {"em": 0.0}
+
+
+def _aquecer_em_segundo_plano(paths) -> None:
+    import threading
+    if time.time() - _AQUECENDO["em"] < 600:
+        return
+    _AQUECENDO["em"] = time.time()
+    threading.Thread(target=aquecer, args=(paths,), daemon=True).start()
+
+
+def aquecer(paths, abrir=None) -> None:
+    """Deixa prontas as consultas lentas (Wikidata) da descoberta e das recomendações. Roda fora do pedido."""
+    try:
+        _descobrir(paths, abrir, max_consultas=99)
+        fileira(paths, "recomendados", abrir=abrir)
+        fileira(paths, "porque_jogou", abrir=abrir)
+    except Exception:  # noqa: BLE001, S110 — aquecer é conforto; o pedido já respondeu com o que havia
+        pass
+
+
+def _descobrir(paths, abrir=None, max_consultas: int = 0) -> dict:
     """Pilha de jogos que você não tem e ainda não julgou, dos mais bem avaliados do seu perfil e consoles.
     Usa o cache da descoberta (7 dias); no máximo max_consultas novas ao Wikidata por chamada."""
     from . import descobrir as D

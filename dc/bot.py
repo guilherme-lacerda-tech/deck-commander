@@ -2523,6 +2523,7 @@ class Bot:
                     from .ops import game_running
                     if not game_running():
                         play.enriquecer(self.paths, n=6)
+                        play.aquecer(self.paths)
             except Exception as e:  # noqa: BLE001
                 self.log(f"Play DNA: {e}")
             try:  # saves iguais entre Deck e RG505 (a cada 10 min; também roda ao fechar um jogo)
