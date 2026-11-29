@@ -72,6 +72,9 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
   (`ssh -L 18766:127.0.0.1:8766 deck@100.116.132.122` e abrir `http://localhost:18766/play/`).
 
 ### 4. Automatizar chaves/BIOS para aparelho novo
+- 29/11 (Claude): POCO já recebeu nas pastas padrão de cada emulador (Android/data/<pacote>/files):
+  DuckStation e ARMSX2 → bios/ (15 arquivos); Eden → keys/ (prod.keys, title.keys) e nand/system/Contents/registered
+  (238). PC: Ryujinx portable e PCSX2 bios. Se um emulador pedir a pasta na 1ª abertura, apontar para essas.
 - Hoje foi manual (ver PENDENCIAS). Criar uma rotina que, quando um aparelho novo aparece (batimento), lista o que
   falta (prod.keys, firmware, BIOS PS1/PS2) e copia dos arquivos DO DONO que já estão no Deck. Nunca baixar.
 
