@@ -45,6 +45,11 @@ Estado de cada requisito: `docs/execution/MASTER_REQUIREMENTS.md` e `docs/execut
   abre o jogo extraído (base/exefs/main); a ferramenta de conversão `nxconvert` vem dentro do Lichii, mas não responde
   pela linha de comando — usar pelo menu do Lichii (abrir o .nup / converter) e depois eu crio o atalho. Os
   "Eden NX2.zip" e "Eglantine V 0.5.1.rar" da pasta original vieram da internet sem origem conferida: não executei.
+- Conversão automática (dc/converter.py, commit no GitHub): Switch 2 .nup -> dump do Lichii pelo próprio Lichii
+  (`eden-cli --unpack-nup`). AINDA NÃO IMPLANTADA no Deck: a implantação para num teste
+  (test_remove_plan_then_apply_moves_to_quarantine) que falha junto com test_catalogo_downloads só no Deck, também com
+  o código antigo, desde que a cópia do Zelda começou. Repetir `python tools/implantar.py` quando a cópia terminar
+  (D:\DeckCommander	ransferencia-zelda.log); o bot converte o Zelda em até 10 min depois.
 - Controles no padrão do Deck (A do Deck = A do jogo): Switch, Switch 2, RetroArch Nintendo (NES/SNES/GB/GBA, trocado
   em 29/11), DS, PS1, PS2, GameCube e Wii conferidos. Falta UMA vez, no modo desktop: 3DS (Azahar), Wii U (Cemu) e PS3
   (RPCS3) — abrir o emulador → Controles → escolher o controle.
