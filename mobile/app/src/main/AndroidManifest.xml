@@ -2,6 +2,13 @@
 <!-- Permissões mínimas (pedido Mobile §30): só internet. Nada de contatos, mensagens, fotos ou arquivos de outros apps. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <queries>
+        <package android:name="com.limelight" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/octet-stream" />
+        </intent>
+    </queries>
     <application
         android:label="Deck Commander"
         android:icon="@drawable/ic_app"

@@ -145,3 +145,16 @@ def test_celular_ve_o_que_pode_instalar_sem_copiar_nada(paths):
     assert jogos["Okami"]["aparelhos"]["poco"] == "disponivel_para_instalar"
     assert jogos["Zelda"]["aparelhos"]["poco"] == "compatibilidade_desconhecida"  # Switch no celular: não promete
     assert jogos["Anguna"]["aparelhos"]["poco"] == "compatibilidade_desconhecida"  # não está no Deck: não tem de onde vir
+
+
+def test_streaming_anfitriao_e_preparar(paths, monkeypatch):
+    from dc import pc_remoto
+    monkeypatch.setattr(pc_remoto, "carregar_config", lambda p: {"mac": "aa:bb", "porteiro": []})
+    monkeypatch.setattr(pc_remoto, "online", lambda cfg, timeout=2.0: None)
+    st, d = api.rotear(paths, "GET", "/v1/streaming", None, "poco")
+    assert st == 200 and d["anfitrioes"][0]["pronto"] is False and d["anfitrioes"][0]["pode_acordar"]
+    monkeypatch.setattr(pc_remoto, "acordar", lambda cfg: (True, "ok"))
+    monkeypatch.setattr(pc_remoto, "esperar_pronto", lambda cfg, limite=None: "100.1.1.1")
+    assert api.rotear(paths, "POST", "/v1/streaming/preparar", {}, "poco")[1]["pronto"]
+    monkeypatch.setattr(pc_remoto, "esperar_pronto", lambda cfg, limite=None: None)
+    assert api.rotear(paths, "POST", "/v1/streaming/preparar", {}, "poco")[0] == 504

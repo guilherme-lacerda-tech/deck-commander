@@ -180,6 +180,26 @@ def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
             return 404, {"erro": "jogo não está no catálogo"}
         msg, cands = U.pedir_instalacao(paths, str(corpo.get("destino", "")), x["titulo"])
         return (200 if msg.startswith("Na fila") else 409), {"mensagem": msg}
+    if metodo == "GET" and rota == "/v1/streaming":  # anfitriões (2.0 Mobile §8): o serviço, não o ping
+        from . import pc_remoto
+        cfg = pc_remoto.carregar_config(paths)
+        host = pc_remoto.online(cfg, timeout=1.5) if cfg else None
+        pc = next((d for d in U.dispositivos(paths) if d["id"] == "pc"), {})
+        return 200, {"anfitrioes": [{"id": "pc", "nome": "PC", "pronto": bool(host), "endereco": host,
+                                     "pode_acordar": bool(cfg.get("mac") or cfg.get("porteiro")) if cfg else False,
+                                     "gpus": (pc.get("streaming") or {}).get("gpus", []),
+                                     "encoder": (pc.get("streaming") or {}).get("encoder")}]}
+    if metodo == "POST" and rota == "/v1/streaming/preparar":  # acorda o PC e espera o Sunshine (até ~90 s)
+        from . import pc_remoto
+        cfg = pc_remoto.carregar_config(paths)
+        if not cfg:
+            return 409, {"erro": "PC remoto ainda não configurado no Deck (/pc no bot)."}
+        ok, msg = pc_remoto.acordar(cfg)
+        if not ok:
+            return 503, {"erro": msg}
+        host = pc_remoto.esperar_pronto(cfg, limite=float(corpo.get("espera_s", 90) or 90))
+        return (200, {"pronto": True, "endereco": host, "mensagem": "PC pronto para o Moonlight."}) if host else \
+            (504, {"erro": "O PC não ficou pronto a tempo (Sunshine não respondeu)."})
     if metodo == "POST" and rota == "/v1/marcar":
         x = next((x for x in U.biblioteca(paths) if x["chave"] == corpo.get("chave")), None)
         if not x:

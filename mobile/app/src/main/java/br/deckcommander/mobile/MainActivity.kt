@@ -230,6 +230,21 @@ fun PaginaJogo(api: Api, j: Jogo, voltar: () -> Unit) {
             }
         }
         item { NesteCelular(api, j) { msg = it } }
+        if (j.console == "PC" || j.aparelhos["pc"] == "instalado") item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Column(Modifier.fillMaxWidth().background(Cartao, RoundedCornerShape(8.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Streaming do PC", color = Texto, fontWeight = FontWeight.Bold)
+                Text("O jogo roda no PC; nada é baixado no celular. Use Wi-Fi.", color = Apoio, fontSize = 12.sp)
+                Button(onClick = {
+                    fazer {
+                        val r = api.prepararStreaming()
+                        ctx.packageManager.getLaunchIntentForPackage("com.limelight")?.let { ctx.startActivity(it); r }
+                            ?: "$r Instale o Moonlight (Play Store) para jogar."
+                    }
+                }) { Text("Jogar por streaming") }
+            }
+        }
         item { Text("Marcar como", fontWeight = FontWeight.Bold, color = Texto) }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

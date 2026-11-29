@@ -31,7 +31,7 @@ class Api(private val ctx: Context) {
         val c = URL(servidor + rota).openConnection() as HttpURLConnection
         c.requestMethod = metodo
         c.connectTimeout = 6000
-        c.readTimeout = 20000
+        c.readTimeout = if (rota.startsWith("/v1/streaming")) 120000 else 20000
         token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
         if (corpo != null) {
             c.doOutput = true
@@ -77,6 +77,9 @@ class Api(private val ctx: Context) {
 
     fun instalar(chave: String, destino: String): String =
         chamar("POST", "/v1/instalar", JSONObject().put("chave", chave).put("destino", destino)).optString("mensagem")
+
+    /** Acorda o PC e espera o Sunshine (o Deck faz o trabalho). Devolve a mensagem ou lança Erro. */
+    fun prepararStreaming(): String = chamar("POST", "/v1/streaming/preparar", JSONObject().put("espera_s", 90)).optString("mensagem")
 
     fun marcar(chave: String, estado: String): String =
         chamar("POST", "/v1/marcar", JSONObject().put("chave", chave).put("estado", estado)).optString("mensagem")
