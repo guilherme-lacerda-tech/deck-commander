@@ -1,0 +1,71 @@
+# FILA PARA O CODEX — Deck Commander (atualizada 29/11/2026, 19h)
+
+Leia TUDO antes de começar. Faça UM item por vez, na ordem. Ao terminar cada item: rode os testes, faça commit e
+marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e passe para o próximo.
+
+## Regras que não podem ser quebradas
+
+1. Repositório: `C:\dev\dc-consolida`. Commit e push SEMPRE assim: `git push origin HEAD:main`
+   (o branch local se chama consolida/2026-11-28; `git push` sozinho cria branch errado no GitHub).
+2. Antes de cada commit: `python -m pytest -q -p no:cacheprovider` com **0 failed**. Leia a ÚLTIMA linha.
+   Todo bug corrigido ganha um teste de regressão NO MESMO commit.
+3. Implantar no Deck só com: `python tools/implantar.py deck@100.116.132.122` (ele recusa se houver jogo aberto,
+   mudança sem commit ou teste falhando — NÃO contorne). Termina com `REVISAO: 16/16 ok`.
+4. Nunca: baixar ROM/BIOS/chaves/firmware da internet; executar .exe/.rar/.zip baixado de origem desconhecida;
+   `pkill -f` dentro de ssh (mata a própria sessão — use `pgrep` e `kill <pid>`); `git push --force`; apagar arquivo do
+   dono (use a quarentena: `dc/quarantine.py`); pôr IP real no código (use 192.0.2.x nos testes); digitar senha/PIN.
+5. Tudo que o dono lê é em português simples. Arquivos .ps1 com acento precisam de BOM UTF-8.
+6. Edição de código: NÃO use heredoc do bash com `\n`, `\d`, aspas ou crase dentro (já quebrou várias vezes). Escreva
+   um script .py num arquivo e rode, ou use edição direta do arquivo. Depois de editar Python: `python -m ruff check <arquivo>`.
+7. Acesso: Deck `ssh -i ~/.ssh/deck_commander_ed25519 deck@100.116.132.122` · RG505 `adb -s 100.119.68.85:5555`
+   · POCO pelo cabo `adb -s 857999BQNJSG8HT8` (ou pelo Tailscale, se `adb tcpip 5555` ainda valer).
+   O roteador isola os aparelhos: entre PC, Deck, RG505 e POCO só funciona pelo Tailscale (lento, ~1,6 MB/s).
+8. Mapa do código: `dc/` (Deck), `dc/play.py` + `dc/play/` (Commander Play), `dc/api.py` (API), `tools/pc/` (PC),
+   `mobile/` (app Android). Estado e pendências do dono: `docs/PENDENCIAS_DO_DONO.md`.
+   Commander Play: `docs/execution/COMMANDER_PLAY.md` (matriz das 40 seções).
+
+## Fila (na ordem)
+
+### 1. Zelda OoT (Switch 2): terminar a chegada e a conversão — EM ANDAMENTO
+- A cópia PC→Deck roda escondida (processo powershell; registro em `D:\DeckCommander\transferencia-zelda.log`).
+  Pronto quando o registro mostrar a conferência sha256 e "instalado". NÃO rode outra cópia ao mesmo tempo.
+- Depois: `python tools/implantar.py deck@100.116.132.122`. Se parar no teste
+  `test_remove_plan_then_apply_moves_to_quarantine`: ele falha no Deck junto com `test_catalogo_downloads.py`
+  (também com o código antigo), começou com a cópia em andamento. Repita depois que a cópia terminar. Se continuar
+  falhando, investigue a ORDEM: `~/.local/share/deck-commander/venv/bin/python -m pytest -q tests/test_catalogo_downloads.py
+  tests/test_dedup_remove_quality.py` dentro de `/tmp/dc-new` no Deck; ache o estado que vaza (2 entradas na quarentena).
+- Com a implantação feita, o bot converte sozinho em até 10 min (`dc/converter.py`: .nup → pasta com base/exefs/main,
+  original vai para a quarentena). Para forçar: no Deck `cd ~/deck-commander && python3 -m dc.converter`.
+- Pronto quando: `~/Emulation/roms/switch2/The Legend of Zelda Ocarina of Time/base/exefs/main` existe e o jogo aparece
+  na biblioteca da Steam (launch-map tem console switch2).
+
+### 2. Celular (POCO): emuladores
+- O dono instala pela loja (você só abre a página): `adb shell am start -a android.intent.action.VIEW -d "market://details?id=<id>"`.
+  Confirme o nome do app na tela antes de pedir para instalar. Candidatos (confira o id na loja):
+  RetroArch `com.retroarch` · PPSSPP `org.ppsspp.ppsspp` · DuckStation `com.github.stenzek.duckstation` ·
+  Dolphin `org.dolphinemu.dolphinemu` · melonDS `me.magnum.melonds` · Azahar (3DS, página oficial no GitHub).
+  PS2 e Switch no Android: só com a fonte que o DONO indicar.
+- BIOS/chaves já estão no POCO: `/sdcard/DeckCommander/BIOS` e `/sdcard/DeckCommander/Switch` (apontar em cada emulador).
+- Pronto quando: um jogo baixado pelo app do Commander abre no emulador do celular.
+
+### 3. Commander Play — leva 4 (seções §18, §21, §22, §19 da matriz)
+- §18 Franquia: página própria (nova aba ou tela) com `descobrir.franquia()` (ordem de lançamento, Wikidata), marcando
+  o que o dono tem/zerou, e botão "Maratona" que põe todos em "Minha lista" com estado `quero` (SEM baixar nada).
+  Backend em `dc/play.py`, rota em `dc/api.py` (`_play`), tela em `dc/play/play.js`. Teste em `tests/test_play.py`.
+- §22 Sem spoilers: opção no Perfil (`perfil-gamer.json`, campo `sem_spoilers`); quando ligada, a sinopse mostra só
+  a 1ª frase com botão "mostrar tudo". Teste.
+- §21 Trailers: só fonte oficial. Para jogos de PC/Steam, a API pública de vídeos da loja Steam. Botão "ver trailer",
+  nunca automático, nunca com jogo aberto. Se não houver fonte oficial, não mostre nada.
+- Depois de cada parte: `node --check dc/play/play.js`, testes, commit, implantar, e conferir a tela pelo túnel
+  (`ssh -L 18766:127.0.0.1:8766 deck@100.116.132.122` e abrir `http://localhost:18766/play/`).
+
+### 4. Automatizar chaves/BIOS para aparelho novo
+- Hoje foi manual (ver PENDENCIAS). Criar uma rotina que, quando um aparelho novo aparece (batimento), lista o que
+  falta (prod.keys, firmware, BIOS PS1/PS2) e copia dos arquivos DO DONO que já estão no Deck. Nunca baixar.
+
+### 5. Pequenos
+- Controle 3DS/Wii U/PS3: precisa do dono uma vez no modo desktop (só lembre).
+- Ship of Harkinian (Zelda OoT nativo) instalado em `~/Applications/SoH` com a ROM do dono; o 1º uso monta os arquivos
+  (teste do dono). Majora's Mask: mesmo grupo (2 Ship 2 Harkinian), ROM no RG505 — só se o dono pedir.
+- Tradução: 3 jogos na fila (KH FM, KH2 FM, Sonic); `/traduzir status` no bot mostra o andamento. IA local do PC
+  (Ollama) faz o trabalho. 24 jogos sem tradutor automático: só com patch da comunidade (radar já roda).
