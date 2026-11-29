@@ -24,6 +24,18 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
    `mobile/` (app Android). Estado e pendências do dono: `docs/PENDENCIAS_DO_DONO.md`.
    Commander Play: `docs/execution/COMMANDER_PLAY.md` (matriz das 40 seções).
 
+## ONDE PARAMOS (29/11/2026, 20h50) — retomar daqui
+- Celular (app 0.4.0+): "Jogar" abre direto o emulador do console (Locais.abrir + <queries> no manifesto). Jogos vão
+  para Download/DeckCommander/<console>/ com extensão (API manda "extensao"). RetroArch com 6 núcleos instalados.
+  TESTE PENDENTE: Anguna.gba abriu o RetroArch (RetroActivityFuture), mas a captura saiu preta — perguntar ao dono o
+  que aparece. Se não carregar: conferir permissão de arquivos do RetroArch (ele lê caminho, não content://).
+- Bug conhecido do app: depois do download a tela fica em "Baixando…" até reabrir a página (atualizar o estado).
+- POCO: o tempo de tela foi mudado para 30 min no teste (valor antigo desconhecido) — perguntar ao dono.
+- Tailscale do POCO pode desligar sozinho: o app mostra "Sem conexão". Religar:
+  `adb shell am broadcast -a com.tailscale.ipn.CONNECT_VPN -n com.tailscale.ipn/.IPNReceiver`.
+- Próximo: RG505 (depuração USB): GameCube .7z -> .iso (tools/pc/rg505_cube_iso.py, não rodado) e saves de cartucho.
+- Meta do dono: "fechar a versão inicial para teste" — revisar PENDENCIAS_DO_DONO.md e testar com ele.
+
 ## Fila (na ordem)
 
 ### 1. Zelda OoT (Switch 2): FEITO 29/11 23h — convertido (base/exefs/main), atalho switch2-the-legend-of-zelda-ocarina-of-time
