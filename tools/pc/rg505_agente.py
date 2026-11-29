@@ -341,6 +341,56 @@ def processar_trazer() -> list[str]:
     return feitos
 
 
+MODELO_DNA = "qwen2.5:7b"
+PROMPT_DNA = """Você classifica videogames. Responda SÓ um JSON com notas inteiras de 0 a 3 (0 = nada, 3 = muito) para:
+combate, espadas, chefes, linearidade, exploracao, puzzles, historia, dificuldade, terror;
+"duracao_h" = horas para terminar a campanha principal (número inteiro, estimativa);
+"confianca" = "alta", "media" ou "baixa" (baixa se você não conhece bem o jogo).
+Jogo: {titulo} ({console}). Gêneros: {generos}. Sinopse: {sinopse}"""
+
+
+def estimar_dna(jogo: dict, perguntar=None) -> dict | None:
+    """Uma chamada à IA local do PC (Ollama, só 127.0.0.1). None se a IA não respondeu um JSON válido."""
+    import urllib.request
+    corpo = {"model": MODELO_DNA, "stream": False, "format": "json", "options": {"temperature": 0},
+             "prompt": PROMPT_DNA.format(titulo=jogo["titulo"], console=jogo.get("console") or "?",
+                                         generos=", ".join(jogo.get("generos") or []) or "?",
+                                         sinopse=jogo.get("sinopse") or "sem sinopse")}
+    try:
+        if perguntar:
+            txt = perguntar(corpo)
+        else:
+            req = urllib.request.Request("http://127.0.0.1:11434/api/generate", json.dumps(corpo).encode(),
+                                         {"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                txt = json.loads(r.read())["response"]
+        d = json.loads(txt)
+    except (OSError, ValueError, KeyError):
+        return None
+    return dict(d, chave=jogo["chave"]) if isinstance(d, dict) else None
+
+
+def dna_ia(n: int = 8) -> str:
+    """Pega no Deck os jogos sem DNA estimado, estima aqui (GPU do PC) e devolve. Nada pessoal vai para a IA."""
+    try:
+        pend = json.loads(_ssh(f"cd ~/deck-commander && python3 -m dc.play dna-pendentes {n}", timeout=120) or "[]")
+    except (RuntimeError, ValueError) as e:
+        return f"não li os pendentes ({e})"
+    feitos = [r for r in (estimar_dna(j) for j in pend) if r]
+    if not feitos:
+        return f"{len(pend)} pendente(s), nenhum estimado"
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+        json.dump(feitos, f, ensure_ascii=False)
+        local = f.name
+    try:
+        subprocess.run(["scp", "-i", CHAVE, "-o", "BatchMode=yes", local, f"{DECK}:/tmp/dc-dna.json"], check=True,
+                       capture_output=True, timeout=60, creationflags=SEM_JANELA)
+        _ssh(f"cd ~/deck-commander && python3 -m dc.play dna-receber /tmp/dc-dna.json {MODELO_DNA} && rm -f /tmp/dc-dna.json")
+    finally:
+        os.unlink(local)
+    return f"{len(feitos)} de {len(pend)} estimados"
+
+
 def _ps(cmd: str) -> str:
     r = subprocess.run(["powershell", "-NoProfile", "-Command", cmd], capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=60, creationflags=SEM_JANELA)
@@ -496,6 +546,9 @@ def log(msg: str) -> None:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["dna"]:  # só o DNA (teste manual)
+        log("DNA: " + dna_ia(int(argv[1]) if len(argv) > 1 else 8))
+        return 0
     if not ADB or not DECK:
         log("faltam os endereços em rg505_agente.json (adb e deck)")
         return 2
@@ -512,6 +565,10 @@ def main(argv: list[str]) -> int:
 
 
 def _rodada() -> int:
+    try:  # DNA dos jogos pela IA do PC (independe do RG505)
+        log("DNA: " + dna_ia())
+    except Exception as e:  # noqa: BLE001
+        log(f"DNA falhou: {e}")
     try:  # o PC também é aparelho do ecossistema (anfitrião de streaming), mesmo com o RG505 desligado
         enviar_como(batimento_pc(), "pc")
     except Exception as e:  # noqa: BLE001

@@ -59,11 +59,24 @@ def perfil(paths) -> dict:
     return p
 
 
+def perfil_completo(paths) -> dict:
+    p = perfil(paths)
+    w = pesos(paths)
+    d = dna(paths)
+    avaliados = sum(1 for e in U.estados(paths).values() if e.get("avaliacao"))
+    return {"ok": True, "perfil": p, "pesos": w, "tracos": TRACOS, "avaliados": avaliados,
+            "com_dna_ia": sum(1 for e in d.values() if e.get("ia")), "com_generos": sum(1 for e in d.values() if e.get("generos"))}
+
+
 def salvar_perfil(paths, mudancas: dict) -> dict:
     p = perfil(paths)
     for k in ("gosta", "evita", "generos"):
         if isinstance(mudancas.get(k), list):
             p[k] = [str(x)[:60] for x in mudancas[k]][:30]
+    if isinstance(mudancas.get("pesos_manuais"), dict):
+        p["pesos_manuais"] = {k: max(-3.0, min(3.0, float(v))) for k, v in mudancas["pesos_manuais"].items() if k in TRACOS}
+    if mudancas.get("pesos_manuais") is None and "pesos_manuais" in mudancas:
+        p.pop("pesos_manuais", None)  # voltar ao aprendido automaticamente
     if isinstance(mudancas.get("descoberta"), (int, float)):
         p["descoberta"] = max(0, min(100, int(mudancas["descoberta"])))
     gravar(paths.data / "perfil-gamer.json", p)
@@ -173,6 +186,9 @@ def home(paths, agora: float | None = None, rng: random.Random | None = None) ->
         if len(lista_g) >= 3:
             rng.shuffle(lista_g)
             add("g-" + g, titulo_f, lista_g, "Pelo gênero no Wikidata")
+    for fid, titulo_f, lista_d in _fileiras_dna(paths, no_deck):
+        rng.shuffle(lista_d)
+        add(fid, titulo_f, lista_d, "Estimativa da IA local (pode errar)")
     zerados = [i for i in vivos if i["estado"] == "zerado"]
     add("zerados", "Você zerou", zerados)
 
@@ -224,7 +240,20 @@ def fileira(paths, fid: str, abrir=None) -> dict:
                 vistos.add(_norm(x["titulo"]))
                 out.append(x)
         random.Random(time.strftime("%Y%j")).shuffle(out)
-        return {"id": fid, "itens": _com_rotulo(out[:30])}
+        w, dd = pesos(paths), dna(paths)
+        desc = perfil(paths).get("descoberta", 30) / 100
+        for x in out:
+            pts, txt = afinidade((dd.get(_norm(x["titulo"])) or {}).get("ia"), w)
+            x["_af"] = pts
+            if txt:
+                x["info"] = "Combina: " + txt
+        conhecidos = sorted([x for x in out if x["_af"]], key=lambda x: -x["_af"])
+        resto = [x for x in out if not x["_af"]]
+        n_desc = int(len(conhecidos) * desc) if conhecidos else len(resto)
+        mix = conhecidos[:max(0, 30 - n_desc)] + resto[:n_desc]  # §15: um pouco fora do habitual, de propósito
+        for x in mix:
+            x.pop("_af", None)
+        return {"id": fid, "itens": _com_rotulo(mix[:30] or resto[:30])}
     if fid == "porque_jogou":
         cont = next((f for f in h["fileiras"] if f["id"] == "continuar"), None)
         if not cont or not cont["itens"]:
@@ -660,6 +689,118 @@ def enriquecer(paths, n: int = 8, abrir=None, agora: float | None = None) -> int
     return feitos
 
 
+# ------------------------------------------------------------------------------------------------- DNA estimado (§13/§14/§15)
+# Camada 2 do DNA: notas 0–3 estimadas por uma IA LOCAL (o PC roda o qwen2.5:7b pelo Ollama: tools/pc/rg505_agente.py)
+# a partir do nome, console, gêneros do Wikidata e sinopse. Sempre marcada como estimativa, com modelo e confiança;
+# nunca mostrada como dado oficial. Nada do seu histórico sai do seu PC/Deck.
+TRACOS = {"combate": "combate intenso", "espadas": "espadas", "chefes": "chefes marcantes",
+          "linearidade": "campanha linear", "exploracao": "exploração", "puzzles": "puzzles", "historia": "história",
+          "dificuldade": "dificuldade", "terror": "terror"}
+MOTIVO_TRACO = {"combate": "combate", "espadas": "espadas", "chefes": "chefes", "linearidade": "linearidade",
+                "exploração": "exploracao", "puzzles": "puzzles", "história": "historia", "dificuldade": "dificuldade"}
+PESOS_INICIAIS = {"combate": 1.0, "espadas": 1.0, "chefes": 1.0, "linearidade": 1.0, "exploracao": -1.0, "puzzles": -1.0}
+
+
+def dna_pendentes(paths, n: int = 12) -> list[dict]:
+    """Jogos que ainda não têm a estimativa da IA: os do Deck primeiro, depois os das recomendações/Descobrir."""
+    d = dna(paths)
+    cands = [(e.get("title", g), e.get("console")) for g, e in _launch_map(paths).items() if not e.get("removed")]
+    try:
+        cands += [(x["titulo"], x.get("console")) for x in _descobrir(paths, None, 0)["itens"][:30]]
+        cands += [(x["titulo"], x.get("console")) for x in fileira(paths, "recomendados")["itens"][:20]]
+    except Exception:  # noqa: BLE001, S110 — sem descoberta guardada: só os do Deck
+        pass
+    out, vistos = [], set()
+    for t, c in cands:
+        k = _norm(t)
+        if k in vistos or (d.get(k) or {}).get("ia"):
+            continue
+        vistos.add(k)
+        e = d.get(k) or {}
+        sob = V.detalhes(paths, "", t, c, com_capa=False, rede=False).get("sobre") or {}
+        out.append({"chave": k, "titulo": V.nome_bonito(t), "console": _rotulo(c), "generos": e.get("generos", []),
+                    "sinopse": (sob.get("texto") or "")[:700]})
+        if len(out) >= n:
+            break
+    return out
+
+
+def dna_receber(paths, itens: list[dict], modelo: str) -> int:
+    """Guarda as estimativas (vindas do PC). Valores fora de 0–3 são cortados; campos estranhos são ignorados."""
+    d = dna(paths)
+    n = 0
+    for it in itens:
+        k = str(it.get("chave", ""))
+        if not k:
+            continue
+        notas = {t: max(0, min(3, int(it.get(t, 0) or 0))) for t in TRACOS}
+        dur = it.get("duracao_h")
+        ia = dict(notas, duracao_h=int(dur) if isinstance(dur, (int, float)) and 0 < dur < 500 else None,
+                  confianca=it.get("confianca") if it.get("confianca") in ("baixa", "media", "alta") else "baixa",
+                  modelo=modelo[:40], fonte="estimativa da IA local", em=time.time())
+        d.setdefault(k, {})["ia"] = ia
+        n += 1
+    gravar(paths.data / "play-dna.json", d)
+    return n
+
+
+def pesos(paths) -> dict:
+    """O que o sistema aprendeu com você (§14): preferências iniciais + avaliações + motivos. Visível e editável."""
+    p = perfil(paths)
+    w = dict(PESOS_INICIAIS) if not p.get("pesos_manuais") else {}
+    w.update(p.get("pesos_manuais") or {})
+    d = dna(paths)
+    for e in U.estados(paths).values():
+        t = _norm(e.get("titulo", ""))
+        ia = (d.get(t) or {}).get("ia")
+        fator = {"adorei": 1.0, "gostei": 0.5, "nao_gostei": -1.0}.get(e.get("avaliacao"), 0.0)
+        if e.get("estado") == "sem_interesse":
+            fator = min(fator, -0.3)  # sem interesse pesa pouco: não é avaliação de quem jogou
+        if ia and fator:
+            for tr in TRACOS:
+                w[tr] = w.get(tr, 0.0) + fator * (ia[tr] - 1.5) / 3
+        for m in e.get("gostei", []):
+            if m in MOTIVO_TRACO:
+                w[MOTIVO_TRACO[m]] = w.get(MOTIVO_TRACO[m], 0.0) + 0.5
+        for m in e.get("nao_gostei", []):
+            if m in MOTIVO_TRACO:
+                w[MOTIVO_TRACO[m]] = w.get(MOTIVO_TRACO[m], 0.0) - 0.5
+    return {k: round(max(-3.0, min(3.0, v)), 2) for k, v in w.items()}
+
+
+def afinidade(ia: dict | None, w: dict) -> tuple[float, str]:
+    """Quanto o jogo combina com você e por quê (só com a estimativa da IA; sem ela, 0 e nada inventado)."""
+    if not ia:
+        return 0.0, ""
+    contrib = {t: w.get(t, 0.0) * (ia.get(t, 0) - 1.5) for t in TRACOS}
+    pts = sum(contrib.values())
+    bons = [TRACOS[t] for t, v in sorted(contrib.items(), key=lambda kv: -kv[1]) if v > 0.4][:2]
+    ruins = [TRACOS[t] for t, v in sorted(contrib.items(), key=lambda kv: kv[1]) if v < -0.4][:1]
+    txt = ", ".join(bons)
+    if ruins:
+        txt += ("; " if txt else "") + "mas tem " + ruins[0]
+    return round(pts, 2), txt
+
+
+def _fileiras_dna(paths, no_deck: list[dict]) -> list[tuple[str, str, list[dict]]]:
+    d = dna(paths)
+
+    def ia_de(i):
+        return (d.get(_norm(i["titulo"])) or {}).get("ia")
+    regras = [
+        ("ia-linear", "Lineares e com poucos puzzles", lambda a: a["linearidade"] >= 2 and a["puzzles"] <= 1),
+        ("ia-espada", "Porradaria de espada", lambda a: a["espadas"] >= 2 and a["combate"] >= 2),
+        ("ia-chefes", "Chefes marcantes", lambda a: a["chefes"] >= 2),
+        ("ia-curtos", "Para zerar no fim de semana", lambda a: a.get("duracao_h") and a["duracao_h"] <= 12),
+    ]
+    out = []
+    for fid, titulo, ok in regras:
+        lst = [i for i in no_deck if ia_de(i) and ok(ia_de(i)) and i["estado"] != "zerado"]
+        if len(lst) >= 3:
+            out.append((fid, titulo, lst))
+    return out
+
+
 # ------------------------------------------------------------------------------------------------- o que jogar agora (§17)
 def agora_sugestoes(paths, tempo: str = "", intencao: str = "", n: int = 8) -> dict:
     """Só o que dá para começar JÁ: instalado no Deck ou streaming do PC (nada que precise baixar).
@@ -874,6 +1015,12 @@ def instalar_atalho(paths, linhas: list[str], home: Path | None = None) -> Path:
 def main(argv: list[str]) -> int:
     from .paths import get_paths
     paths = get_paths().ensure()
+    if argv[:1] == ["dna-pendentes"]:
+        print(json.dumps(dna_pendentes(paths, int(argv[1]) if len(argv) > 1 else 12), ensure_ascii=False))
+        return 0
+    if argv[:1] == ["dna-receber"] and len(argv) >= 3:
+        print(dna_receber(paths, json.loads(Path(argv[1]).read_text("utf-8")), argv[2]))
+        return 0
     if argv[:1] == ["instalar"]:
         linhas: list[str] = []
         instalar_atalho(paths, linhas)

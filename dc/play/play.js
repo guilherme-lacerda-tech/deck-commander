@@ -219,6 +219,40 @@ async function carregarAgora() {
   (mesmo || document.querySelector("#agora .chip"))?.focus();
 }
 
+// ---------------------------------------------------------------------------------------------- perfil (§14)
+async function carregarPerfil() {
+  const c = $("#perfil-corpo");
+  const d = await api("/v1/play/perfil");
+  if (d.erro) { c.replaceChildren(el("p", { class: "falha" }, d.erro)); return; }
+  const salvar = async (mud) => { await api("/v1/play/perfil", mud); HOME = null; carregarPerfil(); };
+  const w = d.pesos;
+  const manual = !!d.perfil.pesos_manuais;
+  const linha = (t, nome) => {
+    const v = w[t] || 0;
+    const pct = Math.round(((v + 3) / 6) * 100);
+    const ajustar = (delta) => salvar({ pesos_manuais: Object.assign({}, w, { [t]: Math.max(-3, Math.min(3, v + delta)) }) });
+    return el("div", { class: "traco" },
+      el("div", { class: "traco-nome" }, nome),
+      el("div", { class: "traco-barra" }, el("div", { class: "traco-meio" }), el("div", { class: "traco-ponto", style: `left:${pct}%` })),
+      el("div", { class: "traco-txt" }, v >= 1 ? "gosta" : v <= -1 ? "evita" : "tanto faz"),
+      el("button", { class: "chip f", onclick: () => ajustar(-0.5), "aria-label": "menos " + nome }, "−"),
+      el("button", { class: "chip f", onclick: () => ajustar(0.5), "aria-label": "mais " + nome }, "+"));
+  };
+  const desc = d.perfil.descoberta;
+  c.replaceChildren(
+    el("h2", null, "Seu perfil"),
+    el("p", { class: "apoio" }, `Aprendido de ${d.avaliados} avaliação(ões) suas e do que você marca. ` +
+      `${d.com_dna_ia} jogos já têm características estimadas pela IA local; ${d.com_generos} têm gêneros do Wikidata. ` +
+      "Nada disso sai da sua casa."),
+    el("h3", null, manual ? "Do seu jeito (ajustado à mão)" : "O que eu aprendi"),
+    el("div", { class: "tracos" }, Object.entries(d.tracos).map(([t, n]) => linha(t, n))),
+    manual ? el("div", { class: "botoes", style: "margin-top:.8em" }, el("button", { class: "btn f", onclick: () => salvar({ pesos_manuais: null }) }, "Voltar ao aprendido")) : null,
+    el("h3", null, "Quanto arriscar fora do seu gosto nas recomendações?"),
+    el("div", { class: "chips" }, [[10, "Pouco"], [30, "Médio"], [60, "Muito"]].map(([v, t]) =>
+      el("button", { class: "chip f" + (desc === v ? " on" : ""), onclick: () => salvar({ descoberta: v }) }, t))));
+  c.querySelector(".chip")?.focus();
+}
+
 // ---------------------------------------------------------------------------------------------- busca
 let tBusca;
 $("#q").addEventListener("input", () => {
@@ -393,11 +427,12 @@ function irAba(nome) {
   else if (nome === "lista") carregarLista();
   else if (nome === "descobrir") carregarDescobrir();
   else if (nome === "agora") carregarAgora();
+  else if (nome === "perfil") carregarPerfil();
   else if (nome === "buscar") $("#q").focus();
   else focarPrimeiro();
 }
 for (const b of document.querySelectorAll(".aba")) b.addEventListener("click", () => irAba(b.dataset.aba));
-const ABAS = ["inicio", "descobrir", "agora", "lista", "buscar"];
+const ABAS = ["inicio", "descobrir", "agora", "lista", "buscar", "perfil"];
 const abaAtual = () => ABAS.find((a) => !document.getElementById(a).hidden) || "inicio";
 
 // ---------------------------------------------------------------------------------------------- navegação espacial

@@ -140,7 +140,7 @@ def test_frontend_so_chama_rotas_que_existem():
     js = (Path(api.PLAY_DIR) / "play.js").read_text("utf-8")
     import re
     rotas = set(re.findall(r'"/v1/play/([a-z]+)', js))
-    assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil", "agora", "descobrir", "relacionados"}
+    assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil", "agora", "descobrir", "relacionados"}  # noqa: E501
     acoes = set(re.findall(r'acao: "([a-z_]+)"', js))
     assert acoes <= {"jogar", "marcar", "baixar_fonte", "baixar_em"}
 
@@ -318,3 +318,72 @@ def test_aquecer_fichas_pula_o_que_ja_esta_guardado(paths, monkeypatch):
     monkeypatch.setattr(play, "jogo", jogo)
     monkeypatch.setattr(play, "_descobrir", lambda *a, **k: {"itens": []})
     assert play.aquecer_fichas(paths, n=3) == 3 and len(chamadas) == 3
+
+
+# ---------------------------------------------------------------- leva 3: DNA estimado, pesos, afinidade, perfil
+
+IA_DMC = {"combate": 3, "espadas": 3, "chefes": 3, "linearidade": 3, "exploracao": 1, "puzzles": 1, "historia": 2,
+          "dificuldade": 3, "terror": 0, "duracao_h": 10, "confianca": "alta"}
+
+
+def test_dna_receber_corta_valores_e_marca_estimativa(paths):
+    n = play.dna_receber(paths, [dict(IA_DMC, chave=play._norm("Devil May Cry 3"), combate=9, terror=-4,
+                                      duracao_h=99999, confianca="certeza"), {"sem": "chave"}], "qwen2.5:7b")
+    ia = play.dna(paths)[play._norm("Devil May Cry 3")]["ia"]
+    assert n == 1 and ia["combate"] == 3 and ia["terror"] == 0 and ia["duracao_h"] is None
+    assert ia["confianca"] == "baixa" and ia["fonte"] == "estimativa da IA local" and ia["modelo"] == "qwen2.5:7b"
+
+
+def test_pendentes_pulam_quem_ja_tem_estimativa(paths, monkeypatch):
+    monkeypatch.setattr(play, "_descobrir", lambda *a, **k: {"itens": []})
+    monkeypatch.setattr(play, "fileira", lambda *a, **k: {"itens": []})
+    antes = {x["titulo"] for x in play.dna_pendentes(paths)}
+    assert "Devil May Cry 3" in antes
+    play.dna_receber(paths, [dict(IA_DMC, chave=play._norm("Devil May Cry 3"))], "m")
+    assert "Devil May Cry 3" not in {x["titulo"] for x in play.dna_pendentes(paths)}
+
+
+def test_pesos_aprendem_com_avaliacao_e_motivos(paths):
+    w0 = play.pesos(paths)
+    assert w0["puzzles"] < 0 and w0["espadas"] > 0  # ponto de partida do dono
+    ch = next(x["chave"] for x in U.biblioteca(paths) if x["titulo"] == "Okami")
+    play.marcar(paths, "lib:" + ch, "Okami", "ps2", avaliacao={"nota": "gostei", "gostei": ["história"], "nao_gostei": ["puzzles"]})
+    w1 = play.pesos(paths)
+    assert w1["historia"] > w0.get("historia", 0) and w1["puzzles"] < w0["puzzles"]
+
+
+def test_afinidade_explica_sem_inventar():
+    w = {"combate": 1, "espadas": 1, "puzzles": -1}
+    pts, txt = play.afinidade(IA_DMC, w)
+    assert pts > 0 and "combate intenso" in txt
+    assert play.afinidade(None, w) == (0.0, "")
+
+
+def test_fileiras_do_dna_aparecem_com_3_jogos(paths):
+    for t in ("Devil May Cry 3", "Okami", "God of War - Ghost of Sparta"):
+        play.dna_receber(paths, [dict(IA_DMC, chave=play._norm(t))], "m")
+    h = play.home(paths)
+    f = _fil(h, "ia-espada")
+    assert f and "IA local" in f["motivo"] and len(f["itens"]) == 3
+
+
+def test_perfil_manual_e_voltar_ao_aprendido(paths):
+    play.salvar_perfil(paths, {"pesos_manuais": {"puzzles": 2, "inventado": 9}})
+    assert play.pesos(paths)["puzzles"] == 2 and "inventado" not in play.pesos(paths)
+    play.salvar_perfil(paths, {"pesos_manuais": None})
+    assert play.pesos(paths)["puzzles"] < 0
+    c = play.perfil_completo(paths)
+    assert c["ok"] and set(c["tracos"]) >= {"combate", "puzzles"}
+
+
+def test_agente_do_pc_estima_dna_com_json_da_ia():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ag", Path(__file__).resolve().parents[1] / "tools/pc/rg505_agente.py")
+    ag = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ag)
+    pedidos = []
+    r = ag.estimar_dna({"chave": "k", "titulo": "Devil May Cry 3", "console": "PS2", "generos": ["hack and slash"]},
+                       perguntar=lambda corpo: pedidos.append(corpo) or json.dumps(IA_DMC))
+    assert r["chave"] == "k" and r["espadas"] == 3
+    assert pedidos[0]["format"] == "json" and "Devil May Cry 3" in pedidos[0]["prompt"]
+    assert ag.estimar_dna({"chave": "k", "titulo": "x"}, perguntar=lambda c: "não é json") is None

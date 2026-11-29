@@ -256,7 +256,7 @@ def _play(paths, metodo, sub, q, corpo):
         except OSError as e:
             return 503, {"erro": f"fonte fora do ar ({e})"}
     if metodo == "GET" and sub == "perfil":
-        return 200, play.perfil(paths)
+        return 200, play.perfil_completo(paths)
     if metodo == "POST" and sub == "perfil":
         return 200, play.salvar_perfil(paths, corpo)
     if metodo == "POST" and sub == "acao":
