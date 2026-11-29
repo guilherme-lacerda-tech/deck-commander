@@ -179,7 +179,7 @@ async function mostrarCarta() {
     el("div", { class: "motivo-grande" }, x.motivo || ""),
     el("h1", null, x.titulo),
     el("div", { class: "meta" }, [x.console_nome, x.info].filter(Boolean).map((m) => el("span", null, m))),
-    x.roda ? el("div", { class: "roda-pagina" }, "Roda em: " + x.roda) : null,
+    x.roda ? el("div", { class: "roda-pagina" }, "Roda em: " + x.roda + (x.roda.includes("*") ? "  (* depende do jogo)" : "")) : null,
     sin,
     el("div", { class: "botoes" },
       el("button", { class: "btn principal f", onclick: escolher("quero") }, "Quero jogar"),
