@@ -44,7 +44,8 @@ _LIXO = re.compile(r"\b(EUR|USA|JPN|JAP|PAL|NTSC|NDS|GBA|PSP|ROM|MULTI\d*|DDumpe
 def nome_bonito(titulo: str) -> str:
     """Nome de arquivo -> nome do jogo: "5535_-_Inazuma_Eleven_EUR_NDS-DDumpers" -> "Inazuma Eleven";
     "Legend of Zelda, The - A Link to the Past (USA)" -> "The Legend of Zelda - A Link to the Past"."""
-    t = (titulo or "").replace("_", " ")
+    t = re.sub(r"\.(sms|gb|gbc|gba|nes|sfc|smc|md|bin|zip|7z|iso|nds|3ds)$", "", (titulo or "").strip(), flags=re.I)
+    t = re.sub(r"[-_ ]v?\d+(\.\d+)+[a-z]?$", "", t, flags=re.I).replace("_", " ")  # "astro_hunter-0.2" -> "astro hunter"
     t = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", t)
     t = re.sub(r"^\s*\d{3,5}\s*-\s*", "", t)
     t = _LIXO.sub(" ", t)
@@ -129,7 +130,13 @@ def sobre(titulo: str, abrir=None) -> dict | None:
         try:
             busca = json.loads(_get(f"https://{lang}.wikipedia.org/w/rest.php/v1/search/page?"
                                     + urllib.parse.urlencode({"q": termo + extra, "limit": 3}), abrir))
-            for pg in busca.get("pages", []):
+            import difflib
+            pags = sorted(busca.get("pages", []), key=lambda pg: -difflib.SequenceMatcher(
+                None, _norm(pg.get("title") or pg["key"].replace("_", " ")), _norm(termo)).ratio())
+            for pg in pags:
+                nome = _norm(pg.get("title") or pg["key"].replace("_", " "))
+                if difflib.SequenceMatcher(None, nome, _norm(termo)).ratio() < 0.6 and _norm(termo) not in nome:
+                    continue  # página de outro jogo da série (ex.: o de 1992 no lugar de The New Nightmare)
                 r = json.loads(_get(f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/"
                                     + urllib.parse.quote(pg["key"], safe=""), abrir))
                 if _eh_jogo(r) and r.get("extract"):

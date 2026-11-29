@@ -88,3 +88,17 @@ def test_nome_de_arquivo_vira_nome_de_jogo():
     assert V.nome_bonito("Legend of Zelda, The - A Link to the Past (USA)") == "The Legend of Zelda - A Link to the Past"
     assert V.nome_bonito("Simpsons Game, The (USA)") == "The Simpsons Game"
     assert V.nome_bonito("Pokemon Glazed") == "Pokemon Glazed"
+    assert V.nome_bonito("astro_hunter-0.2.sms") == "astro hunter"
+
+
+def test_resumo_de_outro_jogo_da_serie_nao_vale():
+    """Falha real 29/11/2026: "Alone in the Dark - The New Nightmare" mostrava o resumo do jogo de 1992."""
+    def abrir(url):
+        if "search/page" in url:
+            return json.dumps({"pages": [{"key": "Alone_in_the_Dark", "title": "Alone in the Dark"},
+                                         {"key": "Alone_in_the_Dark:_The_New_Nightmare",
+                                          "title": "Alone in the Dark: The New Nightmare"}]}).encode()
+        if "New_Nightmare" in url:
+            return json.dumps({"description": "jogo eletrônico de 2001", "extract": "O de 2001."}).encode()
+        return json.dumps({"description": "jogo eletrônico de 1992", "extract": "O de 1992."}).encode()
+    assert V.sobre("Alone in the Dark - The New Nightmare (USA) (Disc 1)", abrir)["texto"] == "O de 2001."
