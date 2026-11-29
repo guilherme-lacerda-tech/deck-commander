@@ -40,7 +40,11 @@ Estado de cada requisito: `docs/execution/MASTER_REQUIREMENTS.md` e `docs/execut
 - Telas internas do painel ainda no estilo antigo (a tela inicial já é a nova); revisão final de design.
 - RetroArch no RG505 e atualização dos emuladores do RG505 com cópia.
 - App do celular sem teste no POCO; HomeLab (não há servidor).
-- FIM DA FILA (pedido 29/11/2026, depois do Commander Play): Zelda Ocarina of Time de Switch 2, dump do dono
-  `The Legend of Zelda Ocarina of Time [0400486024DEC000][v131072].nup` em `C:\Users\guilh\Downloads\The Legend of Zelda Ocarina of Time Switch 2 NUP Base Game`: transferir para o Deck,
-  pôr nos lugares certos (como o Donkey Kong Bananza) e acompanhar o que é melhor, emulador ou port nativo.
-  Na mesma pasta há um "...Emulator.rar" baixado: não executo arquivo baixado sem saber a origem.
+- Zelda Ocarina of Time (Switch 2, dump do dono, 25,6 GB): movido para `D:\DeckCommander\Jogos\switch2\The Legend of
+  Zelda Ocarina of Time\` (mesma organização do Bananza) e enviado ao Deck. PARA O TESTE: o Lichii (Switch 2) do Deck
+  abre o jogo extraído (base/exefs/main); a ferramenta de conversão `nxconvert` vem dentro do Lichii, mas não responde
+  pela linha de comando — usar pelo menu do Lichii (abrir o .nup / converter) e depois eu crio o atalho. Os
+  "Eden NX2.zip" e "Eglantine V 0.5.1.rar" da pasta original vieram da internet sem origem conferida: não executei.
+- Controles no padrão do Deck (A do Deck = A do jogo): Switch, Switch 2, RetroArch Nintendo (NES/SNES/GB/GBA, trocado
+  em 29/11), DS, PS1, PS2, GameCube e Wii conferidos. Falta UMA vez, no modo desktop: 3DS (Azahar), Wii U (Cemu) e PS3
+  (RPCS3) — abrir o emulador → Controles → escolher o controle.
