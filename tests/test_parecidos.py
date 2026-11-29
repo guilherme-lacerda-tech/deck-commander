@@ -66,3 +66,20 @@ def test_franquia_em_ordem_de_lancamento(tmp_path, monkeypatch):
         return R(json.dumps({"results": {"bindings": b}}).encode())
     qid, js = descobrir.franquia(p, "god of war", abrir=abrir)
     assert qid == "Q390137" and [j["nome"] for j in js] == ["God of War", "God of War III", "God of War: Blade"]
+
+
+def test_versoes_com_nota_por_plataforma(tmp_path, monkeypatch):
+    monkeypatch.setattr(descobrir, "_baixar", _BAIXAR_REAL)
+    p = get_paths(tmp_path).ensure()
+
+    def abrir(req, timeout):
+        u = req.full_url
+        if "wbsearchentities" in u:
+            return R(json.dumps({"search": [{"id": "Q1"}]}).encode())
+        if "VALUES" in u:
+            return R(json.dumps({"results": {"bindings": [{"j": {"value": "x/Q1"}}]}}).encode())
+        b = [{"pl": {"value": "x/Q10680"}}, {"pl": {"value": "x/Q182172"}}, {"pl": {"value": "x/Q999"}},
+             {"n": {"value": "96"}, "pq": {"value": "x/Q182172"}}, {"n": {"value": "90"}}]
+        return R(json.dumps({"results": {"bindings": b}}).encode())
+    qid, vs = descobrir.versoes(p, "resident evil 4", abrir=abrir)
+    assert vs == [{"console": "ps2", "nota": None, "nota_geral": 90}, {"console": "gc", "nota": 96, "nota_geral": None}]

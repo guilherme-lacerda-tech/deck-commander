@@ -149,6 +149,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/comparar <jogo> — versões do jogo por plataforma: nota de cada versão e onde roda bem (com a origem da informação)
 /portsnovos — projetos de port populares que ainda não estão no catálogo (radar diário, não verificados)
 /multiplayer [jogo] — jogos que você e seu irmão podem jogar em rede; com o nome, confere tudo antes de convidar
 /desempenho <jogo> — o que aprendi do jogo: qualidade, consumo, FPS das últimas partidas e se o emulador novo piorou
@@ -729,6 +730,34 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd == "/comparar":  # comparador de versões (2.0 §11)
+            from . import descobrir, dispositivos, universal
+            nome = " ".join(args)
+            if not nome:
+                return "Uso: /comparar <jogo> — ex.: /comparar god of war ghost of sparta"
+            try:
+                qid, vs = descobrir.versoes(P, nome)
+            except Exception as e:  # noqa: BLE001
+                return f"Não consegui consultar agora ({type(e).__name__})."
+            if not qid:
+                return f"Não achei \"{nome}\" no Wikidata. Tente o nome em inglês."
+            if not vs:
+                return "Achei o jogo, mas o Wikidata não diz em que plataformas ele saiu."
+            bib = universal.biblioteca(P)
+            linhas = [f"Versões de {nome}:"]
+            for v in vs:
+                nota = (f"nota {v['nota']} nesta versão" if v["nota"] else
+                        f"nota geral {v['nota_geral']} (sem nota desta versão)" if v["nota_geral"] else "sem nota")
+                ap = []
+                for d, nome_d in (("deck", "Deck"), ("rg505", "RG505")):
+                    c = {"mastersystem": "sms", "3ds": "n3ds"}.get(v["console"], v["console"])
+                    nivel, _ = dispositivos.compatibilidade(d, c)
+                    ap.append(f"{nome_d} {dispositivos.SIMBOLO.get(nivel, '?')}")
+                tem = [x for x in universal.achar(bib, nome) if x["console"] == v["console"]]
+                linhas.append(f"• {rotulo(v['console'])} — {nota} — {' · '.join(ap)}" + (" — você tem" if tem else ""))
+            linhas.append("Notas: Metacritic pelo Wikidata (documentado). ✅/⚠️/❌ dos aparelhos: política de cada "
+                          "aparelho (estimativa), não medição deste jogo; /desempenho <jogo> mostra o que já foi medido.")
+            return "\n".join(linhas)
         if cmd == "/portsnovos":
             from . import ports_radar
             return ports_radar.texto(P)

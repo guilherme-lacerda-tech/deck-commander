@@ -312,3 +312,49 @@ def franquia(paths, nome: str, abrir=None, agora: float | None = None) -> tuple[
     pasta.mkdir(parents=True, exist_ok=True)
     arq.write_text(json.dumps({"at": agora, "qid": serie, "jogos": jogos}, ensure_ascii=False), "utf-8")
     return serie, jogos
+
+
+# ---------------- comparador de versões (2.0 §11) --------------------------------------------------------------------
+# Plataformas em que o jogo saiu e nota do Metacritic POR PLATAFORMA (qualificador P400 da nota), do Wikidata.
+# Nada de benchmark inventado: o bot junta isto com o que é medido/política de cada aparelho e diz a origem.
+
+def versoes(paths, nome: str, abrir=None, agora: float | None = None) -> tuple[str | None, list[dict]]:
+    """(qid, [{"console", "plataforma", "nota"}]) só de plataformas que o Deck Commander conhece."""
+    agora = time.time() if agora is None else agora
+    pasta = paths.state / "descobrir-cache"
+    arq = pasta / ("cmp-" + hashlib.sha1(nome.casefold().encode()).hexdigest()[:16] + ".json")
+    try:
+        dados = json.loads(arq.read_text("utf-8"))
+        if agora - dados["at"] < CACHE_DIAS * 86400:
+            return dados["qid"], dados["versoes"]
+    except (OSError, ValueError, KeyError):
+        pass
+    qid = _achar_qid(SIGLAS.get(_norm(nome), nome), abrir)
+    if not qid:
+        return None, []
+    linhas = _baixar(f"""SELECT ?pl ?n ?pq WHERE {{
+      {{ wd:{qid} wdt:P400 ?pl . }} UNION {{ wd:{qid} p:P444 ?st . ?st ps:P444 ?txt ; pq:P447 wd:{METACRITIC} .
+        BIND(xsd:integer(STRBEFORE(STR(?txt), "/")) AS ?n) OPTIONAL {{ ?st pq:P400 ?pq . }} }} }}""", abrir)
+    por_qid = {v: k for k, v in PLATAFORMA_WD.items()}
+    plats, notas, geral = set(), {}, []
+    for b in linhas:
+        if b.get("pl"):
+            plats.add(b["pl"]["value"].rsplit("/", 1)[-1])
+        if b.get("n"):
+            try:
+                n = int(b["n"]["value"])
+            except ValueError:
+                continue
+            pq = b.get("pq", {}).get("value", "").rsplit("/", 1)[-1]
+            if pq:
+                notas[pq] = max(notas.get(pq, 0), n)
+            else:
+                geral.append(n)
+    out = []
+    for q in sorted(plats | set(notas)):
+        if q in por_qid:
+            out.append({"console": por_qid[q], "nota": notas.get(q),
+                        "nota_geral": max(geral) if geral and q not in notas else None})
+    pasta.mkdir(parents=True, exist_ok=True)
+    arq.write_text(json.dumps({"at": agora, "qid": qid, "versoes": out}, ensure_ascii=False), "utf-8")
+    return qid, out
