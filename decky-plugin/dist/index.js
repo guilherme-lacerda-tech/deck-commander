@@ -480,12 +480,13 @@ function TelaInicio({ ir }) {
         retro: ["Retrô", "Botões de trás, histórico e filtros"], saves: ["Saves", "Rever e restaurar cópias"],
         detonado: ["Detonado", "Passo a passo em português"], qualidade: ["Qualidade e controles", "Imagem, emulador e botões"],
         musica: ["Música", "Spotify e trilhas"], downloads: ["Downloads", "Fila e repetidos"],
+        buscar: ["Buscar jogos", "Procurar e baixar sem o celular"],
         atalhos: ["Biblioteca e desempenho", "Atalhos, ports e melhorias"], transferir: ["Transferir", "Entre o Deck e o PC"],
         desinstalar: ["Desinstalar", "Liberar espaço"], pc: ["PC", "Jogar os jogos do PC"],
         traducao: ["Tradução", "Jogos em português"], conquistas: ["Conquistas", "RetroAchievements"],
         telegram: ["Telegram", "Controle pelo celular"], familia: ["Família", "Jogar junto e compartilhar"] };
     const GRUPOS = [["Jogar", ["retro", "saves", "detonado", "qualidade", "musica"]],
-        ["Biblioteca", ["downloads", "atalhos", "transferir", "desinstalar", "pc"]],
+        ["Biblioteca", ["buscar", "downloads", "atalhos", "transferir", "desinstalar", "pc"]],
         ["Conta e extras", ["traducao", "conquistas", "telegram", "familia"]]];
     const item = (k) => Item(ITENS[k][0], ITENS[k][1], () => ir(k), "m" + k,
         k === "traducao" && perguntas ? perguntas + (perguntas > 1 ? " perguntas" : " pergunta") : null);
@@ -531,6 +532,33 @@ function TelaInicio({ ir }) {
                   : "Religa os downloads e as automações.", v ? "Ligar" : "Desligar",
                 () => fazer("safe_mode", { ligar: v })), "Pausa as automações sem apagar nada"),
             Msg(msg)));
+}
+
+// ---- Buscar e baixar pelo painel (2.0 §35, melhoria 10): mesma busca do bot; o download é feito pelo bot -------------
+function TelaBuscar() {
+    const [texto, setTexto] = SP_REACT.useState("");
+    const [res, setRes] = SP_REACT.useState(null);
+    const [busy, setBusy] = SP_REACT.useState(false);
+    const [msg, setMsg] = SP_REACT.useState(null);
+    const buscar = async () => {
+        setBusy(true); setMsg(null); setRes(null);
+        const r = await painel("buscar", { texto });
+        setBusy(false);
+        if (r.ok) setRes(r); else setMsg({ erro: r.erro });
+    };
+    const baixar = (x) => confirmar("Baixar no Deck?", x.titulo + (x.tamanho ? " (" + x.tamanho + ")" : "") +
+        (x.pacote ? "\n\nÉ um pacote com vários jogos." : "") + "\n\nAntes de começar confiro se cabe no disco.", "Baixar",
+        async () => { const r = await painel("buscar_baixar", { i: x.i }); setMsg(r.ok ? { texto: r.texto } : { erro: r.erro }); });
+    return h("div", null,
+        Sec("Buscar jogos",
+            Campo("Nome do jogo (ex.: god psp)", texto, setTexto),
+            Bt(busy ? "Buscando… (até 30 s)" : "Buscar", buscar, { disabled: busy || texto.trim().length < 2 }),
+            Msg(msg)),
+        res ? Sec(res.resultados.length ? res.resultados.length + " resultado(s)" : "Nada encontrado",
+            res.fontes ? Txt(res.fontes, { color: COR.apoio, fontSize: "12px" }, "fontes") : null,
+            res.resultados.map((x) => Item(x.titulo, [x.console, x.tamanho, x.fonte, x.ptbr ? "PT-BR" : ""].filter(Boolean).join(" · "),
+                x.tem ? () => setMsg({ texto: "Esse já está na sua biblioteca." }) : () => baixar(x), "r" + x.i,
+                x.tem ? "Você tem" : (x.pacote ? "Pacote" : null)))) : null);
 }
 
 // ---- 2. Telegram --------------------------------------------------------------------------------
@@ -1108,7 +1136,7 @@ function TelaDetonado() {
             Txt("Fonte: " + (d.fonte_nome || "StrategyWiki") + " (" + d.jogo + "), licença " + (d.licenca || "CC BY-SA") + " — traduzido pela IA do Deck Commander.", { opacity: 0.6 }, "fonte")) : null);
 }
 
-const TELAS = { detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
+const TELAS = { buscar: TelaBuscar, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
     transferir: TelaTransferir, qualidade: TelaQualidade, desinstalar: TelaDesinstalar, atalhos: AtalhosPanel, retro: TelaRetro, saves: TelaSaves,
     conquistas: TelaConquistas };
 

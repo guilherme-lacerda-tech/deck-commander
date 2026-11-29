@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import glob
 import json
+import time
 import os
 import re
 import shutil
@@ -1155,6 +1156,42 @@ def controle_definir(p: Ponte, a: dict) -> dict:
     return {"texto": f"Pronto: {nome}. Vale na próxima vez que abrir o jogo." if feito else f"Já estava como {nome}."}
 
 
+# ------------------------------------------------------------------- busca e download pelo painel (2.0 §35, melhoria 10)
+# A busca é a mesma do bot (dc.busca). O download vira um pedido que o BOT executa com as mesmas regras de sempre
+# (conta de espaço, repetido, modo seguro, pacote): o painel não tem regra própria de download.
+def buscar(p: Ponte, a: dict) -> dict:
+    from . import busca
+    texto = str(a.get("texto", "")).strip()
+    if len(texto) < 2:
+        return {"ok": False, "erro": "Digite pelo menos 2 letras."}
+    res = busca.pesquisar(p.paths, texto)
+    rs = busca.ordenar(busca.deduplicar(res.get("resultados", [])))[:40]
+    (p.paths.state / "painel-busca.json").write_text(json.dumps({"texto": texto, "resultados": rs}, ensure_ascii=False), "utf-8")
+    from .bot import rotulo
+    return {"ok": True, "texto": texto, "fontes": busca.resumo_fontes(res.get("fontes", {})),
+            "resultados": [{"i": i, "titulo": r["titulo"], "console": rotulo(r["console"]) if r.get("console") else "?",
+                            "tamanho": busca.tamanho_txt(r.get("tamanho")) if r["fonte"] != "biblioteca" else "",
+                            "fonte": busca.NOME_FONTE.get(r["fonte"], r["fonte"]), "ptbr": bool(r.get("ptbr")),
+                            "tem": r["fonte"] == "biblioteca", "pacote": busca.eh_pacote(r)} for i, r in enumerate(rs)]}
+
+
+def buscar_baixar(p: Ponte, a: dict) -> dict:
+    try:
+        rs = json.loads((p.paths.state / "painel-busca.json").read_text("utf-8"))["resultados"]
+        r = rs[int(a.get("i", -1))]
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return {"ok": False, "erro": "A busca expirou. Busque de novo."}
+    if r["fonte"] == "biblioteca":
+        return {"ok": False, "erro": "Esse já está na sua biblioteca."}
+    fila = p.paths.data / "pedidos-painel.json"
+    pedidos = json.loads(fila.read_text("utf-8")) if fila.exists() else []
+    if any(x["r"].get("rid") == r.get("rid") for x in pedidos):
+        return {"ok": True, "texto": "Já pedido; começa em alguns segundos."}
+    pedidos.append({"r": r, "em": time.time()})
+    fila.write_text(json.dumps(pedidos, ensure_ascii=False), "utf-8")
+    return {"ok": True, "texto": "Pedido enviado: o download começa em alguns segundos (aviso também no Telegram)."}
+
+
 ACOES = {f.__name__: f for f in (
     status, diagnostico, safe_mode, telegram, telegram_botfather, telegram_token, telegram_parear, downloads,
     bateria, duplicados, remover, traducao, traducao_automatica, traduzir, traducao_parar, traducao_retomar,
@@ -1164,7 +1201,7 @@ ACOES = {f.__name__: f for f in (
     musica_midia, musica_playlist, musica_salvar, musica_conectar, pc_tv, espaco_sugestoes, familia, familia_salvar,
     familia_atualizar, familia_puxar, melhorias, melhorias_definir, contexto, retro, retro_definir, retro_jogos, perfil_definir, continuar_definir, voltar_tempo, saves_copias, saves_voltar, detonado, detonado_capitulo,
     emulador_definir, biblioteca_importar, atualizar, ports, ports_definir, conquistas, conquistas_salvar,
-    conquistas_sair)}
+    conquistas_sair, buscar, buscar_baixar)}
 ACOES["downloads_pausar"] = lambda p, a: _pausar(p, a, True)
 ACOES["downloads_retomar"] = lambda p, a: _pausar(p, a, False)
 

@@ -1103,6 +1103,13 @@ class Bot:
         if self.cfg.get("notify_chat"):
             for m in universal.processar_encaminhamentos(self.paths):
                 self.send(self.cfg["notify_chat"], m)
+            fila = self.paths.data / "pedidos-painel.json"  # downloads pedidos pelo painel do Decky
+            if fila.exists():
+                pedidos = json.loads(fila.read_text("utf-8") or "[]")
+                fila.unlink()
+                for x in pedidos:
+                    msg = self._baixar_resultado(0, self.cfg["notify_chat"], x["r"], "deck")
+                    self.send(self.cfg["notify_chat"], f"Pelo painel do Deck: {msg}")
             for m in universal.alertas(self.paths):
                 self.send(self.cfg["notify_chat"], m)
             from . import diario
