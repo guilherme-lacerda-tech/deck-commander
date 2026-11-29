@@ -142,7 +142,7 @@ def test_frontend_so_chama_rotas_que_existem():
     rotas = set(re.findall(r'"/v1/play/([a-z]+)', js))
     assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil", "agora", "descobrir", "relacionados"}
     acoes = set(re.findall(r'acao: "([a-z_]+)"', js))
-    assert acoes <= {"jogar", "marcar", "baixar_fonte"}
+    assert acoes <= {"jogar", "marcar", "baixar_fonte", "baixar_em"}
 
 
 def test_atalho_na_steam_uma_vez_e_script_seguro(paths, tmp_path):
@@ -239,3 +239,26 @@ def test_baixar_no_celular_so_arquivo_unico_de_console_android(tmp_path):
     assert not play._vai_pro_celular({"aparelhos": {"deck": str(tmp_path)}, "console": "psp"})  # pasta
     assert not play._vai_pro_celular({"aparelhos": {"deck": str(iso)}, "console": "x360"})  # não roda no Android
     assert not play._vai_pro_celular({"aparelhos": {"rg505": "/sd/x.iso"}, "console": "psp"})  # não está no Deck
+
+
+
+def test_destinos_por_aparelho_sao_reais(paths, monkeypatch):
+    def sem(*a, **k):
+        raise OSError("sem rede")
+    ch = lambda t: next(x["chave"] for x in U.biblioteca(paths) if x["titulo"] == t)  # noqa: E731
+    d = {x["id"]: x["estado"] for x in play.jogo(paths, "lib:" + ch("Devil May Cry 3"), "Devil May Cry 3", "ps2", abrir=sem)["destinos"]}
+    assert d == {"deck": "tem", "rg505": "pode", "celular": "nao", "pc": "pode"}  # /r/dmc3.iso não existe: não vai ao celular
+    d = {x["id"]: x["estado"] for x in play.jogo(paths, "rg505:Suikoden (USA)", "Suikoden", "psx", abrir=sem)["destinos"]}
+    assert d == {"deck": "pode", "rg505": "tem", "celular": "depois", "pc": "depois"}
+    d = {x["id"]: x["estado"] for x in play.jogo(paths, "busca:Halo xbox", "Halo", "xbox", abrir=sem)["destinos"]}
+    assert d["rg505"] == "nao" and d["celular"] == "nao" and d["deck"] == "pode"
+
+
+def test_baixar_em_rg505_sem_estar_no_deck_encaminha_e_mostra_fontes(paths, monkeypatch):
+    from types import SimpleNamespace  # noqa: F401
+    monkeypatch.setattr("dc.painel.buscar", lambda p, a: {"ok": True, "resultados": [{"i": 0, "titulo": "Ico"}], "fontes": "1 fonte"})
+    r = play.baixar_em(paths, {"ref": "busca:Ico ps2", "titulo": "Ico", "console": "ps2", "destinos": ["rg505"]})
+    assert r["resultados"] and "RG505: copio assim que" in r["texto"]
+    from dc.arquivo_json import ler
+    assert ler(paths.data / "encaminhar.json", [])[0]["destinos"] == ["rg505"]
+    assert not (paths.data / "dispositivos" / "rg505-fila.json").exists()  # nada copiado antes de baixar

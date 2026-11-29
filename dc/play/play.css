@@ -153,3 +153,10 @@ button { font: inherit; color: inherit; }
 .agora h2 { margin: .2em 0; }
 .agora h3 { font-size: .95em; color: var(--apoio); font-weight: 600; margin: 1.1em 0 .5em; }
 @media (max-width: 720px) { .swipe { grid-template-columns: 1fr; } .swipe .poster { max-width: 220px; } }
+
+/* Baixar em… */
+.destino { font-size: .95em; padding: .55em 1.1em; }
+.destino.tem { background: rgba(111, 207, 122, .16); color: var(--ok); font-weight: 700; }
+.destino.nao, .destino.depois { opacity: .5; }
+.destino.pode.on { background: var(--acento); color: #04121c; font-weight: 700; }
+.selo { text-transform: none; }

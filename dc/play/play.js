@@ -49,7 +49,8 @@ function cartao(x) {
   img.addEventListener("error", () => img.remove());
   img.src = imgUrl(x);
   capa.append(img);
-  const selo = x.estado === "proximo" ? "Próximo" : x.tem ? "Você tem" : x.favorito ? "Favorito" : null;
+  const novo = String(x.ref || "").startsWith("busca:") && !x.tem;
+  const selo = x.estado === "proximo" ? "Próximo" : x.tem ? "Você tem" : novo ? "Novo" : x.favorito ? "Favorito" : null;
   if (selo) capa.append(el("span", { class: "selo" }, selo));
   return el("button", { class: "cartao f", onclick: () => abrirPagina(x), dados: { titulo: x.titulo } },
     capa, el("div", { class: "nome" }, x.titulo),
@@ -266,10 +267,38 @@ function renderPagina(j) {
     if (r.ok && depois) depois(r);
   };
   const recarregar = () => { HOME = null; abrirPaginaSemVolta(j); };
+  // "Baixar em…" (§10): um botão por aparelho; marcar vários; nada acontece até "Baixar nos marcados"
+  const marcados = new Set();
+  const comoTxt = el("p", { class: "apoio", style: "margin:.6em 0 0" }, "Marque onde quer o jogo.");
+  const dest = (j.destinos || []).map((d) => {
+    const b = el("button", { class: "chip f destino " + d.estado + (d.estado === "tem" ? " on" : ""),
+      onclick: () => {
+        comoTxt.textContent = d.nome + ": " + d.como;
+        if (d.estado !== "pode") return;
+        marcados.has(d.id) ? marcados.delete(d.id) : marcados.add(d.id);
+        b.classList.toggle("on", marcados.has(d.id));
+        botaoBaixar.disabled = !marcados.size;
+      } }, (d.estado === "tem" ? "✓ " : "") + d.nome);
+    b.addEventListener("focus", () => { comoTxt.textContent = d.nome + ": " + d.como; });
+    return b;
+  });
+  const botaoBaixar = el("button", { class: "btn principal f", disabled: true, onclick: async () => {
+    const lista = [...marcados];
+    if (lista.includes("celular")) { if (APP) APP.baixarNoCelular(j.chave); else aviso("No celular: abra este jogo pelo app do Commander.", true); }
+    const outros = lista.filter((d) => d !== "celular");
+    if (!outros.length) return;
+    const r = await api("/v1/play/acao", { acao: "baixar_em", destinos: outros, ref: j.ref, titulo: j.titulo, console: j.console });
+    if (r.resultados) mostrarFontes(r);
+    aviso(r.texto || r.erro || "ok", !r.ok);
+  } }, "Baixar nos marcados");
+  const temAlgumPode = (j.destinos || []).some((d) => d.estado === "pode");
+  const secDestinos = j.destinos ? el("div", { class: "secao" }, el("h3", null, "Baixar em…"),
+    el("div", { class: "chips" }, dest), comoTxt,
+    temAlgumPode ? el("div", { class: "botoes", style: "margin-top:.8em" }, botaoBaixar) : null) : null;
   const doCelular = APP ? [
-    j.celular ? el("button", { class: "btn f principal", onclick: () => APP.baixarNoCelular(j.chave) }, "Baixar no celular") : null,
+
     j.console === "pc" && j.gid ? el("button", { class: "btn f", onclick: () => APP.jogarStreaming() }, "Jogar no celular (streaming)") : null] : [];
-  const acoes = j.acoes.filter((a) => !(APP && a.id === "jogar")).map((a) => el("button", { class: "btn f" + (a.principal ? " principal" : ""),
+  const acoes = j.acoes.filter((a) => !(APP && a.id === "jogar") && (a.id === "jogar" || !j.destinos)).map((a) => el("button", { class: "btn f" + (a.principal ? " principal" : ""),
     onclick: () => a.id === "jogar" ? jogar(j) : fazer({ acao: a.id }, a.id === "onde_baixar" ? mostrarFontes : null) }, a.rotulo));
   const est = (e) => el("button", { class: "btn f" + (j.estado === e ? " marcado" : ""),
     onclick: () => fazer({ acao: "marcar", estado: j.estado === e ? "limpar" : e }, recarregar) }, j.estados[e]);
@@ -302,6 +331,7 @@ function renderPagina(j) {
       j.sobre ? el("div", { class: "fonte" }, "Sinopse: " + j.sobre.fonte) : null,
       el("div", { class: "botoes", style: "margin-top:1.2em" }, doCelular, acoes,
         el("button", { class: "btn f" + (j.favorito ? " marcado" : ""), onclick: () => fazer({ acao: "marcar", favorito: !j.favorito }, recarregar) }, j.favorito ? "Favorito ✓" : "Favoritar")),
+      secDestinos,
       el("div", { class: "secao" }, el("h3", null, "Minha lista"),
         el("div", { class: "botoes" }, ["quero", "proximo", "jogando", "zerado", "rejogar", "abandonado", "sem_interesse"].map(est))),
       fontes,

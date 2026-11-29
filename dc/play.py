@@ -246,9 +246,10 @@ def _wikidata(qid: str, abrir=None) -> dict:
     return out
 
 
-def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, fetch=None) -> dict:
+def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, fetch=None, com_rede: bool = True) -> dict:
     """Página do jogo: dados do catálogo + onde está + ações reais deste aparelho + seu estado/avaliação."""
-    d = V.detalhes(paths, ref, titulo, console, abrir=abrir, fetch=fetch, com_capa=False)  # imagem vai por URL
+    d = (V.detalhes(paths, ref, titulo, console, abrir=abrir, fetch=fetch, com_capa=False) if com_rede  # imagem por URL
+         else {"sobre": None, "onde": []})
     chave = ref[4:] if ref.startswith("lib:") else None
     bib = U.biblioteca(paths)
     x = next((b for b in bib if b["chave"] == chave), None) if chave else None
@@ -271,7 +272,7 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
     if gid and x and "rg505" not in x["aparelhos"] and (x["console"] not in U.IMPOSSIVEL_RG505):
         acoes.append({"id": "instalar_rg505", "rotulo": "Instalar no RG505"})
     ficha = None
-    qid = (d.get("sobre") or {}).get("qid")
+    qid = (d.get("sobre") or {}).get("qid") if com_rede else None
     if qid:
         arq = V._cache(paths, "wd|" + qid)
         try:
@@ -292,6 +293,7 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
             "favorito": bool(est.get("favorito")), "avaliacao": est.get("avaliacao"),
             "gostei": est.get("gostei", []), "nao_gostei": est.get("nao_gostei", []),
             "chave": x["chave"] if x else None, "celular": _vai_pro_celular(x),
+            "destinos": destinos(paths, x, gid, ref, console or (x and x["console"])),
             "estados": ESTADOS_PLAY, "avaliacoes": AVALIACOES, "motivos": MOTIVOS,
             "horas": None}
 
@@ -303,6 +305,89 @@ def _vai_pro_celular(x: dict | None) -> bool:
         return False
     f, _ = api.arquivo_do_jogo_info(x["aparelhos"]["deck"])
     return f
+
+
+def destinos(paths, x: dict | None, gid: str | None, ref: str, console: str | None) -> list[dict]:
+    """Onde o jogo pode ficar (§10): cada aparelho diz se já tem, como chega lá ou por que não dá. Nada inventado:
+    "pode" só quando existe um caminho de verdade no projeto."""
+    from . import api, receber
+    from .emulators import CONSOLES as DECK_CONSOLES
+    em = set(x["aparelhos"]) if x else set()
+    c = console or (x and x["console"]) or ""
+    c_deck = {"mastersystem": "sms", "3ds": "n3ds"}.get(c, c)
+    no_pc = ref.startswith("pc:") or (x is not None and any(_norm(j.get("titulo", "")) == _norm(x["titulo"])
+                                                           for j in receber.ler_jogos_pc().get("jogos") or []))
+    out = []
+    if gid:
+        out.append({"id": "deck", "nome": "Steam Deck", "estado": "tem", "como": "Já está no Deck"})
+    elif "rg505" in em or ref.startswith("rg505:"):
+        out.append({"id": "deck", "nome": "Steam Deck", "estado": "pode", "como": "Cópia do RG505 (o PC copia, com o RG505 ligado)"})
+    elif no_pc:
+        out.append({"id": "deck", "nome": "Steam Deck", "estado": "pode", "como": "Cópia do PC"})
+    elif c_deck in DECK_CONSOLES:
+        out.append({"id": "deck", "nome": "Steam Deck", "estado": "pode", "como": "Baixa pelas fontes do bot (você escolhe a fonte)"})
+    else:
+        out.append({"id": "deck", "nome": "Steam Deck", "estado": "nao", "como": "Sem console conhecido para o Deck"})
+    if "rg505" in em:
+        out.append({"id": "rg505", "nome": "RG505", "estado": "tem", "como": "Já está no RG505"})
+    elif not c or c in U.IMPOSSIVEL_RG505 or c not in api.CELULAR:
+        out.append({"id": "rg505", "nome": "RG505", "estado": "nao", "como": f"O RG505 não roda {_rotulo(c) or 'esse jogo'}"})
+    elif gid:
+        out.append({"id": "rg505", "nome": "RG505", "estado": "pode", "como": "Cópia do Deck (o PC copia, com o RG505 ligado)"})
+    else:
+        out.append({"id": "rg505", "nome": "RG505", "estado": "pode", "como": "Baixa no Deck e depois copia para o RG505"})
+    if not c or c not in api.CELULAR:
+        out.append({"id": "celular", "nome": "Celular", "estado": "nao", "como": f"Celular não roda {_rotulo(c) or 'esse jogo'}"})
+    elif _vai_pro_celular(x):
+        out.append({"id": "celular", "nome": "Celular", "estado": "pode", "como": "Baixa do Deck pelo app (só Wi-Fi)"})
+    elif gid:
+        out.append({"id": "celular", "nome": "Celular", "estado": "nao", "como": "Jogo em vários arquivos: ainda não vai para o celular"})
+    else:
+        out.append({"id": "celular", "nome": "Celular", "estado": "depois", "como": "Baixe no Deck primeiro; depois o app baixa dele"})
+    if c == "pc" or no_pc:
+        out.append({"id": "pc", "nome": "PC", "estado": "tem", "como": "Está no PC" + (" (jogue por streaming)" if c == "pc" else "")})
+    elif gid:
+        out.append({"id": "pc", "nome": "PC", "estado": "pode", "como": "Transferência do Deck (jogo + dados do emulador)"})
+    else:
+        out.append({"id": "pc", "nome": "PC", "estado": "depois", "como": "Baixe no Deck primeiro; depois dá para transferir"})
+    return out
+
+
+def baixar_em(paths, corpo: dict) -> dict:
+    """Executa os destinos escolhidos. Fontes (busca) só quando o Deck precisa baixar; o RG505 entra como
+    "copiar quando chegar" (universal.encaminhar_depois). Celular é feito pelo próprio app."""
+    from types import SimpleNamespace
+    ref, titulo, console = str(corpo.get("ref", "")), str(corpo.get("titulo", "")), corpo.get("console") or None
+    quer = [d for d in corpo.get("destinos", []) if d in ("deck", "rg505", "pc", "celular")]
+    j = jogo(paths, ref, titulo, console, com_rede=False)
+    ds = {d["id"]: d for d in j["destinos"]}
+    msgs, fontes = [], None
+    for d in quer:
+        e = ds.get(d)
+        if not e or e["estado"] in ("tem", "nao") or d == "celular":
+            continue
+        if d == "deck":
+            if "RG505" in e["como"]:
+                msgs.append(acao(paths, dict(corpo, acao="trazer_rg505")).get("texto", ""))
+            elif "PC" in e["como"]:
+                msgs.append(acao(paths, dict(corpo, acao="trazer_pc")).get("texto", ""))
+            else:
+                fontes = acao(paths, dict(corpo, acao="onde_baixar"))
+        elif d == "rg505":
+            if j["gid"]:
+                msgs.append(acao(paths, dict(corpo, acao="instalar_rg505")).get("texto", ""))
+            else:
+                U.encaminhar_depois(paths, V.nome_bonito(titulo), console, ["rg505"])
+                msgs.append("RG505: copio assim que o download chegar ao Deck.")
+                if fontes is None and "deck" not in quer:
+                    fontes = acao(paths, dict(corpo, acao="onde_baixar"))
+        elif d == "pc" and j["gid"]:
+            from . import transferir as tr
+            msgs.append(tr.comando_transferir(SimpleNamespace(paths=paths, next_buttons=None), [j["gid"], "enviar"]))
+    out = {"ok": True, "texto": " ".join(m for m in msgs if m) or ("Escolha a fonte abaixo." if fontes else "Nada a fazer.")}
+    if fontes and fontes.get("resultados") is not None:
+        out.update(resultados=fontes["resultados"], fontes=fontes.get("fontes"))
+    return out
 
 
 # ------------------------------------------------------------------------------------------------- ações
@@ -401,6 +486,8 @@ def acao(paths, corpo: dict) -> dict:
         from . import painel
         termo = V.termo_busca(ref) if ref.startswith("busca:") else (titulo + (f" {console}" if console else ""))
         return painel.buscar(SimpleNamespace(paths=paths), {"texto": termo})
+    if a == "baixar_em":
+        return baixar_em(paths, corpo)
     if a == "baixar_fonte":
         from types import SimpleNamespace
 
