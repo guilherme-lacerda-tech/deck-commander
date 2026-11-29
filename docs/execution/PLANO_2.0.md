@@ -70,6 +70,19 @@ Correção achada na validação: a detecção de "jogo aberto" contava o rclone
 | Radar de ports novos (§19), /comparar (§11), radar de traduções a cada 30 dias (§18), perfis dono/convidado (§33) | UNIT_TESTED (radar e /comparar também contra GitHub/Wikidata reais a partir do PC) | |
 | Matriz de 529 requisitos reconciliada com evidência por linha (§39) | COMPLETE | docs/execution/RECONCILIACAO_2.0.md: 52 PENDING, 21 IN_PROGRESS, 121 IMPLEMENTED, 252 UNIT_TESTED, 51 INTEGRATION_TESTED, 3 E2E, 20 HARDWARE_VALIDATED, 9 BLOCKED_EXTERNAL |
 
+## 29/11 de madrugada (2ª parte) — implantado (1297 testes no Deck, revisão 16/16)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Cheats no painel e /cheats (base do RetroArch, nome exato, PT) | UNIT_TESTED; base achada no Deck | falta jogo comercial (PENDENCIAS_DO_DONO.md) |
+| Conferência por DAT No-Intro/Redump (/verificar, /dats baixar) | UNIT_TESTED | falta baixar DATs |
+| Bot do RG505 no repositório, segredos com DPAPI, sync sem pasta ".ISO" | HARDWARE_VALIDATED (config real migrado, bot religado do repo) | tools/pc/rg505 |
+| SBOM + OSV | COMPLETE | docs/SBOM.md: 0 vulnerabilidades |
+| PC como anfitrião de streaming no /dispositivos | HARDWARE_VALIDATED | Sunshine pronto, RTX 3050, quicksync |
+| Contrato do painel versionado | UNIT_TESTED | |
+
+**Tudo o que depende do dono: `docs/PENDENCIAS_DO_DONO.md`.**
+
 ## 2.0 Mobile (pedido em docs/specs/DECK-COMMANDER-2.0-MOBILE-PEDIDO.md)
 
 | Item | Estado | Evidência |
