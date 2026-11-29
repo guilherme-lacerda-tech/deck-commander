@@ -83,7 +83,10 @@ def _item_lib(x: dict, gids: dict, est: dict) -> dict:
 
 def _rotulo(c: str | None) -> str:
     from .bot import rotulo
-    return rotulo(c) if c else ""
+    if not c:
+        return ""
+    r = rotulo(c)
+    return U.CONSOLES.get(c, r) if r == c else r  # "mastersystem" -> "Master System"
 
 
 def _com_rotulo(itens: list[dict]) -> list[dict]:

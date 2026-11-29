@@ -35,6 +35,9 @@ CONSOLES = {"ps2": "PS2", "psx": "PS1", "psp": "PSP", "ps3": "PS3", "switch": "S
             "gba": "GBA", "gb": "Game Boy", "gbc": "Game Boy Color", "nes": "NES", "snes": "SNES", "n64": "N64",
             "nds": "DS", "3ds": "3DS", "gc": "GameCube", "wii": "Wii", "wiiu": "Wii U", "genesis": "Mega Drive",
             "mastersystem": "Master System", "saturn": "Saturn", "dreamcast": "Dreamcast", "x360": "Xbox 360", "xbox": "Xbox", "pc": "PC"}
+# mesmo console com nomes diferentes em cada aparelho (Deck usa sms/n3ds; RG505 usa mastersystem/3ds).
+# Falha real 29/11/2026: o Sonic copiado do RG505 aparecia duas vezes na biblioteca.
+ALIAS_CONSOLE = {"sms": "mastersystem", "n3ds": "3ds"}
 IMPOSSIVEL_RG505 = {"switch", "switch2", "xbox", "x360", "ps3", "wiiu", "pc"}
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
@@ -163,8 +166,9 @@ def biblioteca(paths, ultimas: dict | None = None, agora: float | None = None, p
     linhas: dict[str, dict] = {}
     for d in dispositivos(paths, agora):
         for j in d.get("jogos", []):
-            k = dedup.match_key(j["titulo"], j.get("console"), j.get("caminho", ""))
-            ln = linhas.setdefault(k, {"chave": k, "titulo": j["titulo"], "console": j.get("console"),
+            c = ALIAS_CONSOLE.get(j.get("console") or "", j.get("console"))
+            k = dedup.match_key(j["titulo"], c, j.get("caminho", ""))
+            ln = linhas.setdefault(k, {"chave": k, "titulo": j["titulo"], "console": c,
                                        "aparelhos": {}, "ultima": None})
             ln["aparelhos"][d["id"]] = j.get("caminho", "")
             u = ultimas.get(j.get("game_id")) if j.get("game_id") else None

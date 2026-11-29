@@ -224,3 +224,13 @@ def test_pc_aparece_como_anfitriao_de_streaming(paths):
     t = U.texto_dispositivos(paths, AGORA)
     assert "PC — ligado" in t and "Streaming: Sunshine parado · RTX 3050 · encoder quicksync" in t
     assert any("Sunshine parado" in m for m in U.alertas(paths, AGORA))
+
+
+
+def test_mesmo_console_com_nomes_diferentes_e_uma_linha(tmp_path):
+    """Falha real 29/11/2026: Deck chama de sms, RG505 de mastersystem; o Sonic aparecia duas vezes."""
+    p = get_paths(tmp_path / "dc").ensure()
+    U.gravar_batimento(p, {"id": "deck", "visto": AGORA, "jogos": [{"titulo": "Sonic The Hedgehog", "console": "sms", "caminho": "/r/s.sms"}]})
+    U.gravar_batimento(p, {"id": "rg505", "visto": AGORA, "jogos": [{"titulo": "Sonic The Hedgehog", "console": "mastersystem", "caminho": "/sd/s.sms"}]})
+    b = U.biblioteca(p, ultimas={}, agora=AGORA)
+    assert len(b) == 1 and set(b[0]["aparelhos"]) == {"deck", "rg505"} and b[0]["console"] == "mastersystem"
