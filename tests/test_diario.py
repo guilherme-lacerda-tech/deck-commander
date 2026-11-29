@@ -10,7 +10,8 @@ def _ts(s):
     return datetime.fromisoformat(s).timestamp()
 
 
-def test_resumo_usa_sessoes_medidas(tmp_path):
+def test_resumo_usa_sessoes_medidas(tmp_path, monkeypatch):
+    monkeypatch.setenv("DC_BACKUP_DIR", str(tmp_path / "sem-backup"))  # no Deck a variável aponta para backups reais
     p = get_paths(tmp_path).ensure()
     (p.data / "launch-map.json").write_text(json.dumps({"ps2-dmc3": {"title": "Devil May Cry 3"},
                                                          "gba-ang": {"title": "Anguna"}}))
