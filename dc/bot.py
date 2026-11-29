@@ -136,6 +136,7 @@ Aviso aqui quando o download terminar.
 /meusjogos [filtro] — todos os jogos de todos os aparelhos (filtros: psp, rg505, deck, zerados, pendentes, favoritos, pt, duplicados, nome)
 /zerados · /pendentes · /jogando · /favoritos · /traduzidos — atalhos da lista acima
 /marcar <jogo> = zerado|jogando|pausado|quero|abandonado|favorito|arquivado — ou só escreva "zerei Okami"
+/papel — quem usa o bot e o perfil de cada um (dono / convidado) · /papel <número> convidado
 /parear <aparelho> — código para ligar o app do celular · /revogar <aparelho> — corta o acesso dele
 /instalar <jogo> = rg505 — manda um jogo do Deck para o RG505 (ou: "instala Okami no RG505"); o PC copia quando o RG505 estiver ligado
 /oquejogar — sugestão do que jogar agora · /surpresa [filtro] — sorteia um jogo seu (ex.: /surpresa psp pt)
@@ -166,6 +167,16 @@ Aviso aqui quando o download terminar.
 /quarantine list | review <id> | clear <id>
 /aprovar <id> — aprova operação pendente (vale 1h)
 /sos — safe-mode (desliga automações, não apaga nada) · /sos off"""
+
+
+# Perfis (2.0 §33): "dono" pode tudo; "convidado" só olha, busca e marca (lista do que PODE: comando novo nasce
+# bloqueado para convidado). O primeiro pareado é sempre dono.
+PERMITIDO_CONVIDADO = {"/help", "/start", "/busca", "/procurar", "/bp", "/bi", "/bf", "/melhores", "/top", "/dp",
+                       "/meusjogos", "/instalados", "/zerados", "/pendentes", "/jogando", "/favoritos", "/traduzidos",
+                       "/oquejogar", "/sugestao", "/surpresa", "/parecidos", "/parecido", "/franquia", "/serie",
+                       "/comparar", "/desejo", "/desejos", "/dispositivos", "/aparelhos", "/status", "/queue", "/fila",
+                       "/downloads", "/ports", "/port", "/portsnovos", "/resumo", "/diario", "/marcar", "/saude",
+                       "/desempenho", "/papel"}
 
 
 class Bot:
@@ -322,6 +333,10 @@ class Bot:
         if self.limited(uid):
             return "Calma 🙂 muitos comandos por minuto."
         self.log(f"{uid}: {cmd} {' '.join(a if not a.startswith('magnet:') else 'magnet:…' for a in args)}")
+        if self.papel(uid) == "convidado" and cmd not in PERMITIDO_CONVIDADO:
+            return "Seu perfil é convidado: dá para buscar, ver e marcar jogos. Baixar, remover e configurar ficam com o dono."
+        if cmd == "/papel":
+            return self._comando_papel(uid, args)
         P, S = self.paths, self.store
         if cmd in ("/help", "/start"):
             return HELP
@@ -668,6 +683,30 @@ class Bot:
             return "Safe-mode ATIVADO.\n" + "\n".join(ops.safe_mode_on(P, f"/sos por {uid}", S))
         return "Comando desconhecido. /help"
 
+    # -- perfis (2.0 §33) ---------------------------------------------------------------------------------------------
+    def papel(self, uid: int) -> str:
+        allowed = self.cfg.get("allowed") or []
+        if allowed and uid == allowed[0]:
+            return "dono"
+        return self.cfg.get("papeis", {}).get(str(uid), "dono")
+
+    def _comando_papel(self, uid: int, args: list[str]) -> str:
+        allowed = self.cfg.get("allowed") or []
+        if len(args) == 2 and args[0].lstrip("-").isdigit() and args[1] in ("dono", "convidado"):
+            if self.papel(uid) != "dono":
+                return "Só o dono muda os perfis."
+            alvo = int(args[0])
+            if alvo not in allowed:
+                return "Esse usuário não está pareado com o bot."
+            if allowed and alvo == allowed[0]:
+                return "O primeiro pareado é sempre dono."
+            self.cfg.setdefault("papeis", {})[str(alvo)] = args[1]
+            self.save_cfg()
+            return f"Usuário {alvo}: {args[1]}."
+        linhas = ["Perfis do bot:"] + [f"• {u} — {self.papel(u)}" + (" (você)" if u == uid else "") for u in allowed]
+        linhas.append("/papel <número> dono|convidado (só o dono muda). Convidado: busca, vê e marca; não baixa nem configura.")
+        return "\n".join(linhas)
+
     # -- Fila com prioridade (2.0 §21, melhoria 8) ---------------------------------------------------------------------
     def _mexer_na_fila(self, cmd: str, nome: str) -> str:
         if not nome.strip():
@@ -920,6 +959,8 @@ class Bot:
             return "Acesso negado. Pareie com /start <código> (o código é gerado no Deck)."
         if self.limited(uid):
             return "Calma 🙂 muitos comandos por minuto."
+        if self.papel(uid) == "convidado" and (m.get("document") or "magnet:" in text):
+            return "Seu perfil é convidado: mandar torrent ou link para baixar fica com o dono."
         self.cfg["notify_chat"] = chat
         yes_no = text.strip().lower().strip("!.")
         if yes_no in ("sim", "s", "não", "nao", "n"):
