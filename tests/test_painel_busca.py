@@ -46,3 +46,13 @@ def test_bot_executa_o_pedido_do_painel(tmp_path, monkeypatch):
     x.notify_dispositivos()
     assert feitos == [("Daxter", "deck")] and "Pelo painel do Deck: Adicionado" in x.sent[0]
     assert not (p.data / "pedidos-painel.json").exists()
+
+
+def test_telas_20_no_painel(tmp_path):
+    p = get_paths(tmp_path).ensure()
+    ponte = painel.Ponte(p, qbt=Q())
+    r = painel.executar("desejos_mudar", {"texto": "ghost of sparta"}, paths=p, ponte=ponte)
+    assert r["ok"] and r["itens"] == ["ghost of sparta"]
+    assert painel.executar("desejos_mudar", {"texto": "ghost of sparta", "tirar": True}, paths=p, ponte=ponte)["itens"] == []
+    assert painel.executar("resumo", {}, paths=p, ponte=ponte)["texto"].startswith("Resumo da semana")
+    assert painel.executar("viagem", {}, paths=p, ponte=ponte) == {"ok": True, "ativa": False, "texto": ""}

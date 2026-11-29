@@ -481,13 +481,16 @@ function TelaInicio({ ir }) {
         detonado: ["Detonado", "Passo a passo em português"], qualidade: ["Qualidade e controles", "Imagem, emulador e botões"],
         musica: ["Música", "Spotify e trilhas"], downloads: ["Downloads", "Fila e repetidos"],
         buscar: ["Buscar jogos", "Procurar e baixar sem o celular"],
+        saude: ["Saúde dos aparelhos", "Deck, RG505 e o que precisa de atenção"], resumo: ["Resumo da semana", "O que você jogou, baixou e zerou"],
+        desejos: ["Lista de desejos", "Aviso quando aparecer fonte ou PT-BR"], viagem: ["Modo viagem", "Preparar o Deck para ficar fora"],
         atalhos: ["Biblioteca e desempenho", "Atalhos, ports e melhorias"], transferir: ["Transferir", "Entre o Deck e o PC"],
         desinstalar: ["Desinstalar", "Liberar espaço"], pc: ["PC", "Jogar os jogos do PC"],
         traducao: ["Tradução", "Jogos em português"], conquistas: ["Conquistas", "RetroAchievements"],
         telegram: ["Telegram", "Controle pelo celular"], familia: ["Família", "Jogar junto e compartilhar"] };
     const GRUPOS = [["Jogar", ["retro", "saves", "detonado", "qualidade", "musica"]],
         ["Biblioteca", ["buscar", "downloads", "atalhos", "transferir", "desinstalar", "pc"]],
-        ["Conta e extras", ["traducao", "conquistas", "telegram", "familia"]]];
+        ["Conta e extras", ["traducao", "conquistas", "telegram", "familia"]],
+        ["Ecossistema", ["saude", "resumo", "desejos", "viagem"]]];
     const item = (k) => Item(ITENS[k][0], ITENS[k][1], () => ir(k), "m" + k,
         k === "traducao" && perguntas ? perguntas + (perguntas > 1 ? " perguntas" : " pergunta") : null);
     const doJogo = UTEIS[modo];
@@ -559,6 +562,53 @@ function TelaBuscar() {
             res.resultados.map((x) => Item(x.titulo, [x.console, x.tamanho, x.fonte, x.ptbr ? "PT-BR" : ""].filter(Boolean).join(" · "),
                 x.tem ? () => setMsg({ texto: "Esse já está na sua biblioteca." }) : () => baixar(x), "r" + x.i,
                 x.tem ? "Você tem" : (x.pacote ? "Pacote" : null)))) : null);
+}
+
+// ---- Telas 2.0: saúde, resumo, desejos e viagem (mesmas funções do bot) ----------------------------------------------
+const Linhas = (t, key) => Txt((t || "").split("\n").filter((l) => l.trim()).map((l, i) =>
+    h("div", { key: i, style: { color: /^(⚠️|•\s*sem|Backup: nenhum)/.test(l.trim()) ? COR.aviso : COR.texto,
+        fontSize: l.startsWith("  ") || l.startsWith("•") ? "13px" : "14px", padding: "1px 0" } }, semEmoji(l))), null, key);
+
+function TelaSaude() {
+    const [d, recarregar] = useDados("saude");
+    return h("div", null, Sec("Saúde dos aparelhos", Carregando(d), d && d.ok ? Linhas(d.texto, "s") : null,
+        Bt("Conferir de novo", recarregar)));
+}
+
+function TelaResumo() {
+    const [d] = useDados("resumo", { dias: 7 });
+    return h("div", null, Sec("Resumo da semana", Carregando(d), d && d.ok ? Linhas(d.texto, "r") : null,
+        Txt("Chega no Telegram todo domingo às 20h.", { color: COR.apoio, fontSize: "12px" })));
+}
+
+function TelaDesejos() {
+    const [d, recarregar] = useDados("desejos");
+    const [novo, setNovo] = SP_REACT.useState("");
+    const [msg, ocupado, fazer] = useAcao(recarregar);
+    return h("div", null,
+        Sec("Lista de desejos",
+            Txt("Confiro 1x por dia e aviso no Telegram quando aparecer fonte ou versão em português.", { color: COR.apoio, fontSize: "12px" }),
+            Campo("Jogo (ex.: ghost of sparta psp)", novo, setNovo),
+            Bt("Adicionar", () => { fazer("desejos_mudar", { texto: novo }); setNovo(""); }, { disabled: ocupado || novo.trim().length < 2 }),
+            Msg(msg)),
+        d && d.ok && d.itens.length ? Sec("Na lista", d.itens.map((t, i) => Item(t, "Tocar para tirar da lista",
+            () => confirmar("Tirar da lista?", t, "Tirar", () => fazer("desejos_mudar", { texto: t, tirar: true })), "d" + i))) : null);
+}
+
+function TelaViagem() {
+    const [d, recarregar] = useDados("viagem");
+    const [dias, setDias] = SP_REACT.useState("3");
+    const [jogos, setJogos] = SP_REACT.useState("");
+    const [res, setRes] = SP_REACT.useState(null);
+    const preparar = async () => { setRes({ texto: "Conferindo…" }); const r = await painel("viagem", { dias: parseInt(dias) || 3, jogos }); setRes(r); recarregar(); };
+    const fim = async () => { const r = await painel("viagem", { fim: true }); setRes(r); recarregar(); };
+    return h("div", null, Sec("Modo viagem",
+        d && d.ok && d.ativa ? Txt("Ativo: atualizações automáticas pausadas até a volta.", { color: COR.aviso }) : null,
+        Campo("Dias fora", dias, (v) => setDias(v.replace(/\D/g, "").slice(0, 2))),
+        Campo("Jogos (opcional, separados por vírgula)", jogos, setJogos),
+        Bt("Preparar o Deck", preparar),
+        d && d.ok && d.ativa ? Bt("Voltei: desligar o modo viagem", fim) : null,
+        res && res.texto ? Linhas(res.texto, "v") : null));
 }
 
 // ---- 2. Telegram --------------------------------------------------------------------------------
@@ -1136,7 +1186,7 @@ function TelaDetonado() {
             Txt("Fonte: " + (d.fonte_nome || "StrategyWiki") + " (" + d.jogo + "), licença " + (d.licenca || "CC BY-SA") + " — traduzido pela IA do Deck Commander.", { opacity: 0.6 }, "fonte")) : null);
 }
 
-const TELAS = { buscar: TelaBuscar, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
+const TELAS = { saude: TelaSaude, resumo: TelaResumo, desejos: TelaDesejos, viagem: TelaViagem, buscar: TelaBuscar, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
     transferir: TelaTransferir, qualidade: TelaQualidade, desinstalar: TelaDesinstalar, atalhos: AtalhosPanel, retro: TelaRetro, saves: TelaSaves,
     conquistas: TelaConquistas };
 

@@ -1192,6 +1192,43 @@ def buscar_baixar(p: Ponte, a: dict) -> dict:
     return {"ok": True, "texto": "Pedido enviado: o download começa em alguns segundos (aviso também no Telegram)."}
 
 
+# ------------------------------------------------------------------- telas 2.0 no painel (mesmas funções do bot)
+def saude(p: Ponte, a: dict) -> dict:
+    from . import health, universal
+    try:
+        universal.gravar_batimento(p.paths, universal.batimento_deck(p.paths))
+    except Exception:  # noqa: BLE001
+        pass
+    deck = [f"{x.problem}: {x.detail}" for x in health.diagnose(p.paths, p.store, repair=False) if not x.ok]
+    return {"ok": True, "texto": universal.texto_saude(p.paths, deck_problemas=deck)}
+
+
+def resumo(p: Ponte, a: dict) -> dict:
+    from . import diario
+    return {"ok": True, "texto": diario.resumo(p.paths, p.qbt, dias=int(a.get("dias", 7) or 7))}
+
+
+def desejos(p: Ponte, a: dict) -> dict:
+    from . import desejos as D
+    return {"ok": True, "itens": [d["texto"] for d in D.lista(p.paths)]}
+
+
+def desejos_mudar(p: Ponte, a: dict) -> dict:
+    from . import desejos as D
+    t = str(a.get("texto", "")).strip()
+    msg = D.remover(p.paths, t) if a.get("tirar") else D.adicionar(p.paths, t)
+    return {"ok": True, "texto": msg, "itens": [d["texto"] for d in D.lista(p.paths)]}
+
+
+def viagem(p: Ponte, a: dict) -> dict:
+    from . import viagem as V
+    if a.get("fim"):
+        return {"ok": True, "texto": V.encerrar(p.paths), "ativa": False}
+    if a.get("dias"):
+        return {"ok": True, "texto": V.preparar(p.paths, min(int(a["dias"]), 60), str(a.get("jogos", ""))), "ativa": True}
+    return {"ok": True, "ativa": V.ativa(p.paths), "texto": ""}
+
+
 ACOES = {f.__name__: f for f in (
     status, diagnostico, safe_mode, telegram, telegram_botfather, telegram_token, telegram_parear, downloads,
     bateria, duplicados, remover, traducao, traducao_automatica, traduzir, traducao_parar, traducao_retomar,
@@ -1201,7 +1238,7 @@ ACOES = {f.__name__: f for f in (
     musica_midia, musica_playlist, musica_salvar, musica_conectar, pc_tv, espaco_sugestoes, familia, familia_salvar,
     familia_atualizar, familia_puxar, melhorias, melhorias_definir, contexto, retro, retro_definir, retro_jogos, perfil_definir, continuar_definir, voltar_tempo, saves_copias, saves_voltar, detonado, detonado_capitulo,
     emulador_definir, biblioteca_importar, atualizar, ports, ports_definir, conquistas, conquistas_salvar,
-    conquistas_sair, buscar, buscar_baixar)}
+    conquistas_sair, buscar, buscar_baixar, saude, resumo, desejos, desejos_mudar, viagem)}
 ACOES["downloads_pausar"] = lambda p, a: _pausar(p, a, True)
 ACOES["downloads_retomar"] = lambda p, a: _pausar(p, a, False)
 
