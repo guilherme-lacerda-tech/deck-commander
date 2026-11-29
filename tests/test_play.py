@@ -142,7 +142,7 @@ def test_frontend_so_chama_rotas_que_existem():
     rotas = set(re.findall(r'"/v1/play/([a-z]+)', js))
     assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil", "agora", "descobrir", "relacionados"}  # noqa: E501
     acoes = set(re.findall(r'acao: "([a-z_]+)"', js))
-    assert acoes <= {"jogar", "marcar", "baixar_fonte", "baixar_em"}
+    assert acoes <= {"jogar", "marcar", "baixar_fonte", "baixar_em", "maratona"}
 
 
 def test_atalho_na_steam_uma_vez_e_script_seguro(paths, tmp_path):
@@ -396,3 +396,21 @@ def test_ia_do_pc_espera_quando_a_placa_esta_ocupada():
     ag = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ag)
     assert ag.gpu_ocupada("87 %") and not ag.gpu_ocupada("3 %") and not ag.gpu_ocupada("")
+
+
+
+def test_maratona_poe_a_franquia_na_lista_sem_baixar(paths, monkeypatch):
+    monkeypatch.setattr("dc.descobrir.franquia", lambda paths, nome, abrir=None: ("Q9", [
+        {"nome": "Devil May Cry", "ano": 2001}, {"nome": "Devil May Cry 2", "ano": 2003}, {"nome": "Devil May Cry 3", "ano": 2005}]))
+    ch = next(x["chave"] for x in U.biblioteca(paths) if x["titulo"] == "Devil May Cry 3")
+    play.marcar(paths, "lib:" + ch, "Devil May Cry 3", "ps2", estado="zerado")
+    r = play.maratona(paths, "Devil May Cry 3")
+    assert r["ok"] and "2 jogo(s)" in r["texto"]
+    est = {e["titulo"]: e.get("estado") for e in U.estados(paths).values()}
+    assert est["Devil May Cry"] == "quero" and est["Devil May Cry 3"] == "zerado"  # o zerado não muda
+    assert not (paths.data / "dispositivos" / "rg505-fila.json").exists()
+
+
+def test_sem_spoilers_fica_no_perfil(paths):
+    assert play.salvar_perfil(paths, {"sem_spoilers": True})["sem_spoilers"] is True
+    assert play.perfil(paths)["sem_spoilers"] is True

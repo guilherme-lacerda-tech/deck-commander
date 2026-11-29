@@ -77,6 +77,8 @@ def salvar_perfil(paths, mudancas: dict) -> dict:
         p["pesos_manuais"] = {k: max(-3.0, min(3.0, float(v))) for k, v in mudancas["pesos_manuais"].items() if k in TRACOS}
     if mudancas.get("pesos_manuais") is None and "pesos_manuais" in mudancas:
         p.pop("pesos_manuais", None)  # voltar ao aprendido automaticamente
+    if isinstance(mudancas.get("sem_spoilers"), bool):
+        p["sem_spoilers"] = mudancas["sem_spoilers"]
     if isinstance(mudancas.get("descoberta"), (int, float)):
         p["descoberta"] = max(0, min(100, int(mudancas["descoberta"])))
     gravar(paths.data / "perfil-gamer.json", p)
@@ -412,6 +414,24 @@ def destinos(paths, x: dict | None, gid: str | None, ref: str, console: str | No
     return out
 
 
+def maratona(paths, titulo: str, abrir=None) -> dict:
+    """§18: a franquia inteira na Minha lista ("quero"), em ordem de lançamento (Wikidata). Nada é baixado; o que você
+    já zerou ou marcou fica como está."""
+    r = relacionados(paths, titulo, "franquia", abrir=abrir)
+    est = U.estados(paths)
+    por_nome = {_norm(e.get("titulo", "")): e for e in est.values()}
+    n = 0
+    for x in r["itens"]:
+        if (por_nome.get(_norm(x["titulo"])) or {}).get("estado"):
+            continue
+        marcar(paths, x["ref"], x["titulo"], x.get("console"), estado="quero")
+        n += 1
+    if not r["itens"]:
+        return {"ok": False, "erro": "Não achei a franquia deste jogo no Wikidata."}
+    return {"ok": True, "texto": f"Maratona montada: {n} jogo(s) da franquia entraram na sua lista, em ordem de lançamento "
+                                 "(os que você já tinha marcado ficaram como estavam). Nada foi baixado."}
+
+
 def baixar_em(paths, corpo: dict) -> dict:
     """Executa os destinos escolhidos. Fontes (busca) só quando o Deck precisa baixar; o RG505 entra como
     "copiar quando chegar" (universal.encaminhar_depois). Celular é feito pelo próprio app."""
@@ -545,6 +565,8 @@ def acao(paths, corpo: dict) -> dict:
         from . import painel
         termo = V.termo_busca(ref) if ref.startswith("busca:") else (titulo + (f" {console}" if console else ""))
         return painel.buscar(SimpleNamespace(paths=paths), {"texto": termo})
+    if a == "maratona":
+        return maratona(paths, titulo)
     if a == "baixar_em":
         return baixar_em(paths, corpo)
     if a == "baixar_fonte":

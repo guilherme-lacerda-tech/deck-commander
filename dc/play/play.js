@@ -247,6 +247,10 @@ async function carregarPerfil() {
     el("h3", null, manual ? "Do seu jeito (ajustado à mão)" : "O que eu aprendi"),
     el("div", { class: "tracos" }, Object.entries(d.tracos).map(([t, n]) => linha(t, n))),
     manual ? el("div", { class: "botoes", style: "margin-top:.8em" }, el("button", { class: "btn f", onclick: () => salvar({ pesos_manuais: null }) }, "Voltar ao aprendido")) : null,
+    el("h3", null, "Spoilers"),
+    el("div", { class: "chips" }, el("button", { class: "chip f" + (d.perfil.sem_spoilers ? " on" : ""),
+      onclick: () => { SEM_SPOILERS = !d.perfil.sem_spoilers; salvar({ sem_spoilers: !d.perfil.sem_spoilers }); } },
+      d.perfil.sem_spoilers ? "Sem spoilers: ligado (sinopse curta)" : "Sem spoilers: desligado")),
     el("h3", null, "Quanto arriscar fora do seu gosto nas recomendações?"),
     el("div", { class: "chips" }, [[10, "Pouco"], [30, "Médio"], [60, "Muito"]].map(([v, t]) =>
       el("button", { class: "chip f" + (desc === v ? " on" : ""), onclick: () => salvar({ descoberta: v }) }, t)))].filter(Boolean));
@@ -387,7 +391,7 @@ function renderPagina(j) {
       el("div", { class: "meta" }, meta.map((m) => el("span", null, m))),
       j.roda ? el("div", { class: "roda-pagina" }, "Roda em: " + j.roda.rotulo + (j.roda.nota ? "  (" + j.roda.nota + ")" : "")) : null,
       j.estado ? el("div", { class: "estado-atual" }, j.estados[j.estado] + (j.favorito ? " · Favorito" : "")) : null,
-      j.sobre ? el("p", { class: "sinopse" }, j.sobre.texto) : el("p", { class: "apoio" }, "Ainda não achei uma sinopse confiável deste jogo."),
+      j.sobre ? sinopse(j.sobre.texto) : el("p", { class: "apoio" }, "Ainda não achei uma sinopse confiável deste jogo."),
       j.sobre ? el("div", { class: "fonte" }, "Sinopse: " + j.sobre.fonte) : null,
       el("div", { class: "botoes", style: "margin-top:1.2em" }, doCelular, acoes,
         el("button", { class: "btn f" + (j.favorito ? " marcado" : ""), onclick: () => fazer({ acao: "marcar", favorito: !j.favorito }, recarregar) }, j.favorito ? "Favorito ✓" : "Favoritar")),
@@ -404,10 +408,25 @@ function renderPagina(j) {
   for (const tipo of ["franquia", "parecidos"]) {
     api("/v1/play/relacionados?" + new URLSearchParams({ titulo: j.titulo, tipo })).then((r) => {
       if (p.hidden || !r.itens || !r.itens.length) return;
-      montarFileira({ id: "rel-" + tipo, titulo: r.titulo, itens: r.itens }, $("#rel"));
+      const sec = montarFileira({ id: "rel-" + tipo, titulo: r.titulo, itens: r.itens }, $("#rel"));
+      if (tipo === "franquia" && r.itens.length > 1) sec.insertBefore(el("div", { class: "botoes", style: "margin:0 var(--margem) .4em" },
+        el("button", { class: "btn f", onclick: async () => { const m = await api("/v1/play/acao", { acao: "maratona", titulo: j.titulo });
+          aviso(m.texto || m.erro, !m.ok); HOME = null; } }, "Maratona: pôr a franquia na minha lista")), sec.querySelector(".trilho"));
     });
   }
   (p.querySelector(".btn.principal") || p.querySelector(".f"))?.focus();
+}
+
+// §22 sem spoilers: com a opção ligada no Perfil, só a 1ª frase; o resto só se você pedir
+let SEM_SPOILERS = false;
+api("/v1/play/perfil").then((d) => { SEM_SPOILERS = !!(d.perfil && d.perfil.sem_spoilers); });
+function sinopse(texto) {
+  const p = el("p", { class: "sinopse" });
+  const primeira = (texto.match(/^.*?[.!?](\s|$)/) || [texto])[0];
+  if (!SEM_SPOILERS || primeira.length >= texto.length - 5) { p.textContent = texto; return p; }
+  p.textContent = primeira + " ";
+  p.append(el("button", { class: "chip f", onclick: (ev) => { p.textContent = texto; } }, "mostrar tudo (pode ter spoiler)"));
+  return p;
 }
 
 async function abrirPaginaSemVolta(x) {
