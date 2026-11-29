@@ -56,3 +56,12 @@ def test_telas_20_no_painel(tmp_path):
     assert painel.executar("desejos_mudar", {"texto": "ghost of sparta", "tirar": True}, paths=p, ponte=ponte)["itens"] == []
     assert painel.executar("resumo", {}, paths=p, ponte=ponte)["texto"].startswith("Resumo da semana")
     assert painel.executar("viagem", {}, paths=p, ponte=ponte) == {"ok": True, "ativa": False, "texto": ""}
+
+
+def test_contrato_do_painel_versionado(tmp_path):
+    p = get_paths(tmp_path).ensure()
+    ponte = painel.Ponte(p, qbt=Q())
+    assert painel.executar("desejos", {"_api": painel.API_PAINEL}, paths=p, ponte=ponte)["ok"]
+    r = painel.executar("desejos", {"_api": 1}, paths=p, ponte=ponte)
+    assert not r["ok"] and "versões diferentes" in r["erro"]
+    assert painel.executar("desejos", {}, paths=p, ponte=ponte)["ok"]  # chamada antiga sem versão continua valendo

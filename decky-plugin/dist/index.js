@@ -354,9 +354,10 @@ function AtalhosPanel() {
 const D = window.DFL || {};
 const TEM_DFL = !!(D.PanelSection && D.PanelSectionRow && D.ButtonItem && D.ToggleField && D.TextField && D.DropdownItem);
 
+const API_PAINEL = 2;  // contrato com dc/painel.py (OE-13-5): versões diferentes = aviso claro, não erro estranho
 async function painel(acao, args) {
     try {
-        return (await call("painel", acao, args || {})) || { ok: false, erro: "sem resposta do plugin" };
+        return (await call("painel", acao, Object.assign({ _api: API_PAINEL }, args || {}))) || { ok: false, erro: "sem resposta do plugin" };
     } catch (e) {
         return { ok: false, erro: "o plugin não respondeu (" + e + ")" };
     }

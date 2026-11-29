@@ -1247,6 +1247,8 @@ def cheats(p: Ponte, a: dict) -> dict:
     return CS.listar(e.get("console"), e.get("title"), e.get("rom", ""))
 
 
+API_PAINEL = 2  # versão do contrato painel<->backend; sobe quando uma ação muda de formato
+
 ACOES = {f.__name__: f for f in (
     status, diagnostico, safe_mode, telegram, telegram_botfather, telegram_token, telegram_parear, downloads,
     bateria, duplicados, remover, traducao, traducao_automatica, traduzir, traducao_parar, traducao_retomar,
@@ -1271,6 +1273,11 @@ def _log(paths: Paths, msg: str) -> None:
 
 
 def executar(acao: str, args: dict | None = None, paths: Paths | None = None, ponte: Ponte | None = None) -> dict:
+    args = dict(args or {})
+    versao = args.pop("_api", None)  # OE-13-5: plugin e backend combinam a versão do contrato
+    if versao is not None and versao != API_PAINEL:
+        return {"ok": False, "erro": f"O plugin (contrato {versao}) e o Deck Commander (contrato {API_PAINEL}) estão em "
+                                     "versões diferentes. Atualize pelo bot (/atualizar) ou reinicie o Deck."}
     fn = ACOES.get(acao)
     if fn is None:
         return {"ok": False, "erro": f"Ação desconhecida: {acao}"}
