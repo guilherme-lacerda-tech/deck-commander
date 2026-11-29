@@ -11,11 +11,10 @@ Estado de cada requisito: `docs/execution/MASTER_REQUIREMENTS.md` e `docs/execut
    Register-ScheduledTask -TaskName "DeckCommander RG505 agente" -Action (New-ScheduledTaskAction -Execute "C:\Users\guilh\AppData\Local\Programs\Python\Python312\pythonw.exe" -Argument '"C:\dev\dc-consolida\tools\pc\rg505_agente.py"') -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden -MultipleInstances IgnoreNew)
    ```
    Sem isso, RG505 e PC só aparecem no `/dispositivos` quando eu rodo o agente.
-2. **Pastas do RG505 no Daijishō** (o Android só libera pasta escolhida na tela): no RG505, Daijishō →
-   Configurações → Biblioteca → Plataformas → para 3DS, GameCube, Master System, Genesis, GB e GBC →
-   "Sincronizar caminhos" → Adicionar → escolher a pasta do cartão (3DS, CUBE, MS) ou de ROMS (GENESIS, GB, GBC).
-3. **Listas de conferência das ROMs:** no bot, `/dats baixar ps2`, `/dats baixar psx`, `/dats baixar psp`
-   (e gc, wii, dc se quiser). Depois `/verificar <jogo>`.
+2. **Desbloquear o RG505 e me avisar** (ele tem senha na tela, e eu não digito senha sua). Os jogos já estão
+   organizados no cartão, um console por pasta: 3DS, CUBE, MS, GB, GBC, GENESIS. Com ele desbloqueado eu ligo cada
+   plataforma do Daijishō à sua pasta.
+3. Listas de conferência: PS2 já baixada (14.959 discos). Se quiser as outras: `/dats baixar psx`, `/dats baixar psp`.
 
 ## 2. Testar jogando (o que só dá para provar com você no controle)
 
@@ -41,6 +40,9 @@ Estado de cada requisito: `docs/execution/MASTER_REQUIREMENTS.md` e `docs/execut
 
 ## 4. Decisões suas (não mudo sem você)
 
+- PCSX2: atualização autorizada por você; roda sozinha quando o jogo fechar, com cópia e conferência de cada save
+  (`/tmp/pcsx2-atualizar.log` no Deck). É a mesma versão 2.6.3 recompilada (bibliotecas de sistema mais novas).
+
 - **Encoder do Sunshine:** está em QuickSync (Intel). O NVENC da RTX 3050 costuma dar imagem melhor no streaming;
   pode ter sido escolhido assim por causa da tela virtual. Se quiser testar: interface do Sunshine → Audio/Video →
   Encoder → NVENC, e jogar um pouco pelo Moonlight.
@@ -50,7 +52,14 @@ Estado de cada requisito: `docs/execution/MASTER_REQUIREMENTS.md` e `docs/execut
 - **Pokémon e jogos grátis de teste** aparecem em "o que jogar"/resumo porque eu os abri nos testes:
   `/marcar ascii war = arquivado` (e Super Tilt Bro, Anguna) tira da frente.
 
-## 5. O que ainda não existe (trabalho futuro, não precisa de você agora)
+## 5. Novidades sem teste em aparelho (feitas em 29/11, madrugada)
+
+- App do celular 0.2.0: "Baixar neste celular" (só Wi-Fi, reserva de 15 GB livres), "Jogar" (abre no emulador),
+  "Liberar espaço" (save fica), "Jogar por streaming" (acorda o PC e abre o Moonlight). Testar quando o POCO for ligado.
+- Saves do RG505 copiados com histórico para o Deck e para a nuvem quando mudam (`/saves rg505`).
+- Convidado com lista própria de jogos e `/pedir <jogo>` (o pedido chega para você com botão).
+
+## 6. O que ainda não existe (trabalho futuro, não precisa de você agora)
 
 Do pedido Mobile: instalar/jogar NO celular, streaming iniciado pelo app, continuidade de saves entre aparelhos.
 Do pedido 2.0: bibliotecas e saves separados por usuário e filtro infantil (§33 — hoje há só dono/convidado),
