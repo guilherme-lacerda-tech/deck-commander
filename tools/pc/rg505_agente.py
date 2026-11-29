@@ -365,7 +365,9 @@ def aplicar_saves() -> list[str]:
                f"for f in $L; do [ -f \"/$f\" ] && mkdir -p \"/sdcard/Download/dc-saves-antes/{ts}/$(dirname $f)\" && "
                f"cp -p \"/$f\" \"/sdcard/Download/dc-saves-antes/{ts}/$f\"; done; "
                "tar xzf /data/local/tmp/dc-save.tgz -C / && "
-               "for f in $L; do d=$(dirname \"/$f\"); u=$(stat -c %u:%g \"$d\"); chown \"$u\" \"/$f\"; done; "
+               # dono e permissão do app: pelo /sdcard tudo aparece como root; o caminho real é /data/media/0
+               "for f in $L; do r=\"/data/media/0/${f#sdcard/}\"; d=$(dirname \"$r\"); "
+               "u=$(stat -c %u:%g \"$d\"); chown \"$u\" \"$r\"; chmod 600 \"$r\"; touch \"$r\"; done; "
                "rm -f /data/local/tmp/dc-save.tgz")
         r = subprocess.run(["adb", "-s", ADB, "shell", f"su -c '{cmd}'"], capture_output=True, text=True, timeout=120,
                            creationflags=SEM_JANELA, env=_ENV)

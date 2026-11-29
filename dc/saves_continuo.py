@@ -136,6 +136,7 @@ def _pedido_rg(paths, it: str, arqs: dict[str, bytes]) -> str:
         for rel, dados in arqs.items():
             info = tarfile.TarInfo(f"{RG[cat]}/{rel}")
             info.size = len(dados)
+            info.mtime = int(time.time())  # sem isto o arquivo chegava no RG505 com data de 1969
             t.addfile(info, io.BytesIO(dados))
     fila = ler(paths.data / "dispositivos" / "rg505-saves-fila.json", [])
     fila.append({"item": it, "pacote": str(pasta / nome), "hash": _hash_arquivos(arqs), "estado": "pendente",
@@ -174,11 +175,13 @@ def sincronizar(paths, tgz_rg: Path | None = None, deck: dict = DECK, jogo_abert
         elif acao == "rg_para_deck":
             if aberto:
                 continue  # não escreve save com jogo aberto no Deck: tenta na próxima rodada
-            if it in lado_d:
+            existia = it in lado_d
+            if existia:
                 _guardar_copia(paths, f"deck-{it}", lado_d[it])
             _escrever_deck(cat, lado_r[it], deck)
             e.update(base=r, conflito=None)
-            msgs.append(f"Save {rot}: RG505 mais novo, trouxe para o Deck (a versão anterior ficou guardada).")
+            msgs.append(f"Save {rot}: " + ("RG505 mais novo, trouxe para o Deck (a versão anterior ficou guardada)."
+                                            if existia else "veio do RG505 para o Deck."))
         elif acao == "conflito" and e.get("conflito") != [d, r]:
             _guardar_copia(paths, f"rg505-{it}", lado_r.get(it, {}))
             e["conflito"] = [d, r]
