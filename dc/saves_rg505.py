@@ -24,6 +24,12 @@ def receber(origem_tgz: Path, manifesto: str, home: Path | None = None, agora: f
     """Guarda um pacote vindo do agente numa pasta nova com a data; aplica a retenção."""
     from datetime import datetime, timezone
     from .copia_saves import reter
+    import tarfile
+    try:  # o Deck também confere: pacote que não abre nunca entra no histórico
+        with tarfile.open(origem_tgz) as t:
+            sum(1 for _ in t)
+    except (tarfile.TarError, OSError, EOFError) as e:
+        raise ValueError(f"pacote de saves corrompido, recusado: {e}")
     nome = datetime.fromtimestamp(agora or time.time(), timezone.utc).strftime("%Y-%m-%d_%H-%M-%S")
     dest = pasta(home) / nome
     tmp = dest.with_name(nome + ".parcial")

@@ -287,6 +287,18 @@ def saves_mudaram(atual: str, anterior: str) -> bool:
     return bool(norm(atual)) and norm(atual) != norm(anterior)
 
 
+def conferir_pacote(tgz: Path, esperados: int) -> None:
+    """Abre o pacote inteiro antes de mandar: corrompido ou faltando arquivo = erro (não vira 'cópia' que não vale)."""
+    import tarfile
+    try:
+        with tarfile.open(tgz) as t:
+            n = sum(1 for m in t if m.isfile())
+    except (tarfile.TarError, OSError, EOFError) as e:
+        raise RuntimeError(f"pacote de saves corrompido: {e}")
+    if n < esperados:
+        raise RuntimeError(f"pacote de saves incompleto: {n} de {esperados} arquivos")
+
+
 def copiar_saves() -> str:
     """Se algum save mudou desde a última cópia: empacota (root), manda ao Deck e registra. Nunca escreve no RG505."""
     manifesto = adb("shell", _comando_manifesto(), timeout=300)
@@ -303,14 +315,19 @@ def copiar_saves() -> str:
         adb("push", local_lista, lista)
     finally:
         os.unlink(local_lista)
-    r = subprocess.run(["adb", "-s", ADB, "exec-out", f"su -c 'cd / && tar czf - -T {lista}'"], capture_output=True,
-                       timeout=900, creationflags=SEM_JANELA, env=_ENV)
+    # Pacote gravado num arquivo e trazido com "adb pull": a saída do su direto pela ADB estragava o binário no
+    # Windows (pacote de 29/11/2026 chegou corrompido: "invalid stored block lengths").
+    pacote = "/data/local/tmp/dc-saves.tgz"
+    r = subprocess.run(["adb", "-s", ADB, "shell", f"su -c 'cd / && tar czf {pacote} -T {lista} && chmod 644 {pacote}'"],
+                       capture_output=True, text=True, timeout=900, creationflags=SEM_JANELA, env=_ENV)
     adb("shell", f"rm -f {lista}")
-    if r.returncode != 0 or len(r.stdout) < 100:
-        raise RuntimeError("não consegui empacotar os saves do RG505")
+    if r.returncode != 0:
+        raise RuntimeError("não consegui empacotar os saves do RG505: " + (r.stderr or r.stdout)[:150])
     with tempfile.TemporaryDirectory() as tmp:
         tgz, man = Path(tmp) / "saves.tgz", Path(tmp) / "manifesto.txt"
-        tgz.write_bytes(r.stdout)
+        adb("pull", pacote, str(tgz), timeout=600)
+        adb("shell", f"su -c 'rm -f {pacote}'")
+        conferir_pacote(tgz, len(arquivos))
         man.write_text(manifesto, encoding="utf-8")
         base = ["-i", CHAVE, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
         subprocess.run(["scp", *base, str(tgz), str(man), f"{DECK}:/tmp/"], check=True, capture_output=True, timeout=300,
@@ -319,7 +336,7 @@ def copiar_saves() -> str:
                         "/tmp/manifesto.txt && rm -f /tmp/saves.tgz /tmp/manifesto.txt"], check=True, capture_output=True,
                        timeout=120, creationflags=SEM_JANELA)
     marca.write_text(manifesto, encoding="utf-8")
-    return f"saves copiados: {len(arquivos)} arquivo(s), {len(r.stdout) // 1024} KB"
+    return f"saves copiados: {len(arquivos)} arquivo(s), conferidos"
 
 
 EMU_DO_ITEM = {"psp": "org.ppsspp.ppssppgold", "ps1": "com.github.stenzek.duckstation", "ps2": "xyz.aethersx2.android"}
