@@ -51,7 +51,7 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
 ### 3. Commander Play — leva 4 (seções §18, §21, §22, §19 da matriz)
 - FEITO 29/11 (Claude): botão "Maratona" na fileira da franquia (play.maratona) e "Sem spoilers" no Perfil (sinopse
   curta com "mostrar tudo"). Commit no GitHub; entra no Deck na próxima implantação (item 1). FALTA: página própria da
-  franquia (opcional), trailers (§21) e comparador de edições (§19, base em descobrir.versoes).
+  franquia (opcional) e trailers (§21). §19 versões por plataforma: FEITO 29/11 (relacionados tipo versoes).
 - §18 Franquia: página própria (nova aba ou tela) com `descobrir.franquia()` (ordem de lançamento, Wikidata), marcando
   o que o dono tem/zerou, e botão "Maratona" que põe todos em "Minha lista" com estado `quero` (SEM baixar nada).
   Backend em `dc/play.py`, rota em `dc/api.py` (`_play`), tela em `dc/play/play.js`. Teste em `tests/test_play.py`.
