@@ -984,6 +984,13 @@ def relacionados(paths, titulo: str, tipo: str, abrir=None) -> dict:
         _, js = D.franquia(paths, nome, abrir=abrir)
         itens = _de_descoberta(paths, [dict(j, nota=None) for j in js], None)
         return {"ok": True, "titulo": "Da mesma franquia (ordem de lançamento)", "itens": _com_rotulo(itens)}
+    if tipo == "versoes":  # §19 comparador: em que plataformas saiu, nota de cada uma e onde roda nos seus aparelhos
+        _, vs = D.versoes(paths, nome, abrir=abrir)
+        linhas = [{"console": v["console"], "console_nome": _rotulo(v["console"]), "nota": v.get("nota"),
+                   "roda": onde_roda(v["console"])["rotulo"]} for v in vs]
+        linhas.sort(key=lambda v: -(v["nota"] or 0))
+        return {"ok": True, "titulo": "Versões por plataforma", "linhas": linhas, "itens": [],
+                "fonte": "Wikidata (nota do Metacritic de cada versão, quando existe)"}
     _, js = D.parecidos(paths, nome, abrir=abrir)
     return {"ok": True, "titulo": "Parecidos", "itens": _com_rotulo(_de_descoberta(paths, js, None, lambda j: j.get("motivo", "")))}
 

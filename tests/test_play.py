@@ -414,3 +414,11 @@ def test_maratona_poe_a_franquia_na_lista_sem_baixar(paths, monkeypatch):
 def test_sem_spoilers_fica_no_perfil(paths):
     assert play.salvar_perfil(paths, {"sem_spoilers": True})["sem_spoilers"] is True
     assert play.perfil(paths)["sem_spoilers"] is True
+
+
+
+def test_versoes_por_plataforma_com_onde_roda(paths, monkeypatch):
+    monkeypatch.setattr("dc.descobrir.versoes", lambda paths, nome, abrir=None: ("Q1", [
+        {"console": "ps2", "plataforma": "PS2", "nota": 84}, {"console": "pc", "plataforma": "PC", "nota": 92}]))
+    r = play.relacionados(paths, "Devil May Cry 3", "versoes")
+    assert [v["console"] for v in r["linhas"]] == ["pc", "ps2"] and r["linhas"][1]["roda"].startswith("Deck")

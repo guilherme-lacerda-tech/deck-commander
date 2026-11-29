@@ -405,6 +405,13 @@ function renderPagina(j) {
       linhas.length ? el("dl", { class: "ficha" }, linhas.map(([k, v]) => [el("dt", null, k), el("dd", null, [].concat(v).join(", "))])) : null,
       f.fonte ? el("div", { class: "fonte" }, "Ficha técnica: " + f.fonte) : null)),
     el("div", { class: "relacionados", id: "rel" }));
+  api("/v1/play/relacionados?" + new URLSearchParams({ titulo: j.titulo, tipo: "versoes" })).then((r) => {
+    if (p.hidden || !r.linhas || r.linhas.length < 2) return;
+    $("#rel").prepend(el("div", { class: "secao", style: "margin:0 var(--margem)" }, el("h3", null, r.titulo),
+      el("dl", { class: "ficha" }, r.linhas.map((v) => [el("dt", null, v.console_nome),
+        el("dd", null, [v.nota ? "Nota " + v.nota : "sem nota", "roda em: " + v.roda].join(" · "))])),
+      el("div", { class: "fonte" }, "Fonte: " + r.fonte)));
+  });
   for (const tipo of ["franquia", "parecidos"]) {
     api("/v1/play/relacionados?" + new URLSearchParams({ titulo: j.titulo, tipo })).then((r) => {
       if (p.hidden || !r.itens || !r.itens.length) return;
