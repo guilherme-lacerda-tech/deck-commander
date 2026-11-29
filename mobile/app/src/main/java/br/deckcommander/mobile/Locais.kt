@@ -63,7 +63,10 @@ class Locais(private val ctx: Context, private val api: Api) {
         else "Baixando. Pode sair do app: o Android continua e avisa quando terminar."
     }
 
-    private fun extensao(j: Jogo): String = ""  // o nome real vem do servidor; o emulador abre pelo conteúdo
+    // mesma extensão do arquivo no Deck: emulador do Android reconhece o jogo por ela (falha real 29/11/2026:
+    // o Sonic chegou sem ".sms")
+    private fun extensao(j: Jogo): String = j.aparelhos["deck"]?.substringAfterLast('/')?.substringAfterLast('.', "")
+        ?.takeIf { it.isNotEmpty() && it.length <= 5 && it.all(Char::isLetterOrDigit) }?.let { ".$it" } ?: ""
 
     private fun situacaoDownload(id: Long): String {
         val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
