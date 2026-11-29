@@ -26,3 +26,17 @@ def test_so_dono_muda_e_primeiro_e_sempre_dono(tmp_path):
     assert x.handle(2, 9, "/papel 2 dono") == "Só o dono muda os perfis."
     assert x.handle(1, 9, "/papel 1 convidado") == "O primeiro pareado é sempre dono."
     assert "• 2 — convidado" in x.handle(1, 9, "/papel")
+
+
+def test_convidado_tem_lista_propria_e_pede_jogo(tmp_path):
+    from dc import universal as U
+    x = _bot(tmp_path)
+    enviados = []
+    x.send = lambda chat, texto, buttons=None: enviados.append((chat, texto, buttons))
+    U.gravar_batimento(x.paths, {"id": "deck", "visto": 9e12, "jogos": [{"titulo": "Okami", "console": "ps2", "caminho": "/o.iso"}]})
+    x.handle(1, 9, "/papel 2 convidado")
+    assert x.handle(2, 9, "/marcar okami = zerado") == "Okami: Concluído."
+    assert "Okami" in x.handle(2, 9, "/zerados")
+    assert "Nada com esse filtro" in x.handle(1, 9, "/zerados")  # a lista do dono não mudou
+    assert x.handle(2, 9, "/pedir god of war").startswith("Pedido enviado ao dono")
+    assert enviados[-1][0] == 1 and "god of war" in enviados[-1][1] and enviados[-1][2] == ["/busca god of war"]

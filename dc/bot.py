@@ -137,6 +137,7 @@ Aviso aqui quando o download terminar.
 /meusjogos [filtro] — todos os jogos de todos os aparelhos (filtros: psp, rg505, deck, zerados, pendentes, favoritos, pt, duplicados, nome)
 /zerados · /pendentes · /jogando · /favoritos · /traduzidos — atalhos da lista acima
 /marcar <jogo> = zerado|jogando|pausado|quero|abandonado|favorito|arquivado — ou só escreva "zerei Okami"
+/pedir <jogo> — (convidado) pede um jogo ao dono, que decide se baixa
 /papel — quem usa o bot e o perfil de cada um (dono / convidado) · /papel <número> convidado
 /parear <aparelho> — código para ligar o app do celular · /revogar <aparelho> — corta o acesso dele
 /instalar <jogo> = rg505 — manda um jogo do Deck para o RG505 (ou: "instala Okami no RG505"); o PC copia quando o RG505 estiver ligado
@@ -179,7 +180,7 @@ PERMITIDO_CONVIDADO = {"/help", "/start", "/busca", "/procurar", "/bp", "/bi", "
                        "/oquejogar", "/sugestao", "/surpresa", "/parecidos", "/parecido", "/franquia", "/serie",
                        "/comparar", "/desejo", "/desejos", "/dispositivos", "/aparelhos", "/status", "/queue", "/fila",
                        "/downloads", "/ports", "/port", "/portsnovos", "/resumo", "/diario", "/marcar", "/saude",
-                       "/desempenho", "/papel"}
+                       "/desempenho", "/papel", "/pedir"}
 
 
 class Bot:
@@ -340,6 +341,15 @@ class Bot:
             return "Seu perfil é convidado: dá para buscar, ver e marcar jogos. Baixar, remover e configurar ficam com o dono."
         if cmd == "/papel":
             return self._comando_papel(uid, args)
+        if cmd == "/pedir":  # convidado pede um jogo; o dono decide (controle familiar, 2.0 §33)
+            jogo = " ".join(args).strip()
+            if not jogo:
+                return "Uso: /pedir <nome do jogo>"
+            dono = (self.cfg.get("allowed") or [None])[0]
+            if dono is None:
+                return "Ainda não há dono configurado."
+            self.send(dono, f"Pedido de jogo do usuário {uid}: {jogo}", buttons=[f"/busca {jogo[:50]}"])
+            return f"Pedido enviado ao dono: {jogo}. Ele decide se baixa."
         P, S = self.paths, self.store
         if cmd in ("/help", "/start"):
             return HELP
@@ -350,7 +360,7 @@ class Bot:
             return self._comando_destinos(uid, chat, cmd, args)
         if cmd in ("/bp", "/bf", "/bi", "/bd"):
             return self._comando_busca(uid, chat, cmd, args)
-        r = self._universal(cmd, args)
+        r = self._universal(cmd, args, uid)
         if r is not None:
             return r
         if cmd in ("/melhores", "/top"):
@@ -742,9 +752,10 @@ class Bot:
             return str(e)
 
     # -- Commander Universal (2.0): aparelhos, biblioteca única, estados, o que jogar, surpresa ------------------------
-    def _universal(self, cmd: str, args: list[str]) -> str | None:
+    def _universal(self, cmd: str, args: list[str], uid: int | None = None) -> str | None:
         from . import universal as U
         P = self.paths
+        perfil = str(uid) if uid is not None and self.papel(uid) != "dono" else None
         if cmd in ("/dispositivos", "/aparelhos"):
             try:  # o Deck sempre manda o próprio batimento na hora (os outros chegam pelos agentes)
                 U.gravar_batimento(P, U.batimento_deck(P))
@@ -754,7 +765,7 @@ class Bot:
         filtros = {"/meusjogos": "", "/instalados": "", "/zerados": "zerados", "/pendentes": "pendentes",
                    "/jogando": "jogando", "/favoritos": "favoritos", "/traduzidos": "pt", "/arquivados": "arquivados"}
         if cmd in filtros:
-            itens = U.filtrar(U.biblioteca(P), (filtros[cmd] + " " + " ".join(args)).strip())
+            itens = U.filtrar(U.biblioteca(P, perfil=perfil), (filtros[cmd] + " " + " ".join(args)).strip())
             if not itens:
                 return "Nada com esse filtro. Ex.: /meusjogos psp · /instalados rg505 · /zerados · /pendentes"
             topo = f"{len(itens)} jogo(s)" + (f" — {' '.join(args)}" if args else "") + ":"
@@ -767,7 +778,7 @@ class Bot:
                 return ("Uso: /marcar <jogo> = <estado>\nEstados: " + ", ".join(U.ESTADOS) +
                         " (ou limpar). Também vale escrever: zerei Okami")
             jogo, estado = (x.strip() for x in txt.rsplit("=", 1))
-            msg, cands = U.marcar(P, jogo, estado)
+            msg, cands = U.marcar(P, jogo, estado, perfil)
             if cands:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."

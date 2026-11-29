@@ -142,21 +142,24 @@ def texto_dispositivos(paths, agora: float | None = None) -> str:
 
 # ---------------- biblioteca única -------------------------------------------------------------------------------
 
-def _estados_path(paths) -> Path:
+def _estados_path(paths, perfil: str | None = None) -> Path:
+    """Estados do dono em estados-jogos.json; cada outro perfil tem o seu (2.0 §33: não mistura listas)."""
+    if perfil:
+        return paths.data / f"estados-jogos-{re.sub(r'[^0-9a-z-]', '', str(perfil).lower())[:32]}.json"
     return paths.data / "estados-jogos.json"
 
 
-def estados(paths) -> dict:
-    return ler(_estados_path(paths), {})
+def estados(paths, perfil: str | None = None) -> dict:
+    return ler(_estados_path(paths, perfil), {})
 
 
-def biblioteca(paths, ultimas: dict | None = None, agora: float | None = None) -> list[dict]:
+def biblioteca(paths, ultimas: dict | None = None, agora: float | None = None, perfil: str | None = None) -> list[dict]:
     """Uma linha por jogo (chave canônica), com os aparelhos onde está, estado e última vez jogado."""
     agora = agora or time.time()
     if ultimas is None:
         from .espaco import ultimas_jogadas
         ultimas = ultimas_jogadas(paths.logs / "launch.log")
-    est = estados(paths)
+    est = estados(paths, perfil)
     linhas: dict[str, dict] = {}
     for d in dispositivos(paths, agora):
         for j in d.get("jogos", []):
@@ -184,7 +187,7 @@ def achar(itens: list[dict], consulta: str) -> list[dict]:
     return [x for x in itens if q and all(w in _sem_acento(x["titulo"] + " " + (x["console"] or "")) for w in q)]
 
 
-def marcar(paths, consulta: str, estado: str) -> tuple[str, list[dict]]:
+def marcar(paths, consulta: str, estado: str, perfil: str | None = None) -> tuple[str, list[dict]]:
     """Marca o estado de um jogo. Devolve (mensagem, candidatos se a consulta for ambígua)."""
     estado = SINONIMOS.get(_sem_acento(estado).strip(), _sem_acento(estado).strip())
     if estado not in ESTADOS and estado != "limpar":
@@ -196,7 +199,7 @@ def marcar(paths, consulta: str, estado: str) -> tuple[str, list[dict]]:
     if len(cands) > 1 and len(exatos) != 1:
         return "Qual deles?", cands[:8]
     alvo = exatos[0] if exatos else cands[0]
-    est = estados(paths)
+    est = estados(paths, perfil)
     e = est.get(alvo["chave"], {})
     if estado == "limpar":
         est.pop(alvo["chave"], None)
@@ -205,7 +208,7 @@ def marcar(paths, consulta: str, estado: str) -> tuple[str, list[dict]]:
         est[alvo["chave"]] = dict(e, titulo=alvo["titulo"], em=time.time())
     else:
         est[alvo["chave"]] = dict(e, estado=estado, titulo=alvo["titulo"], em=time.time())
-    gravar(_estados_path(paths), est)
+    gravar(_estados_path(paths, perfil), est)
     if estado == "favorito":
         return f"{alvo['titulo']}: {'nos favoritos' if est[alvo['chave']]['favorito'] else 'fora dos favoritos'}.", []
     return f"{alvo['titulo']}: {ESTADOS.get(estado, 'sem estado')}.", []
