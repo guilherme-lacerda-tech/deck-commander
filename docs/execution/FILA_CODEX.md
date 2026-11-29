@@ -76,7 +76,10 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
   falta (prod.keys, firmware, BIOS PS1/PS2) e copia dos arquivos DO DONO que já estão no Deck. Nunca baixar.
 
 ### 5. Pequenos
-- Controle 3DS/Wii U/PS3: precisa do dono uma vez no modo desktop (só lembre).
+- Controle 3DS: FEITO 29/11 (tools/deck/controle_azahar.py, Steam Virtual Gamepad 28de:11ff, guid
+  03000000de280000ff11000001000000, backup qt-config.ini.antes-controle-*). Wii U (Cemu) e PS3 (RPCS3) nunca foram
+  abertos (sem arquivo de config): o dono abre cada um 1 vez; depois dá para aplicar o mesmo guid. Ideal: levar isso
+  para dc/controls.py com teste.
 - Ship of Harkinian (Zelda OoT nativo) instalado em `~/Applications/SoH` com a ROM do dono; o 1º uso monta os arquivos
   (teste do dono). Majora's Mask: mesmo grupo (2 Ship 2 Harkinian), ROM no RG505 — só se o dono pedir.
 - Tradução: 3 jogos na fila (KH FM, KH2 FM, Sonic); `/traduzir status` no bot mostra o andamento. IA local do PC
