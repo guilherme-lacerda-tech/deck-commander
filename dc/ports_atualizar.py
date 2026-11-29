@@ -105,6 +105,9 @@ def pode_tentar_sozinho(paths, pid: str, nova: str, agora: float | None = None) 
     a mesma versão que falhou só é tentada sozinha depois de 24 h, e depois de 2 falhas fica bloqueada até alguém
     pedir pelo bot (/portatualizar)."""
     agora = time.time() if agora is None else agora
+    from . import viagem
+    if viagem.ativa(paths, agora):  # modo viagem: port não atualiza sozinho fora de casa
+        return False
     e = ler_estado(paths).get(pid, {})
     if e.get("situacao") == "atualizando" and agora - e.get("at", 0) < 4 * 3600:
         return False

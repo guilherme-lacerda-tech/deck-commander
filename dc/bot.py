@@ -148,6 +148,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/viagem <dias> [jogos] — prepara o Deck para viajar (espaço, backup, saves, jogos sem internet) e pausa atualizações · /viagem fim
 /desejo <jogo> — lista de desejos: confiro 1x por dia e aviso quando aparecer fonte ou PT-BR · /desejos mostra · /desejo tirar <nome>
 /resumo [dias] — o que você jogou, baixou e zerou (semana por padrão); chega sozinho domingo 20h · /resumo semanal nao
 /silencioso — o que muda quando você joga (downloads limitados, tradução em prioridade baixa) · sim|nao · limite <MB/s>
@@ -721,6 +722,13 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd == "/viagem":
+            from . import viagem
+            if args[:1] and args[0].lower() in ("fim", "acabou", "voltei", "desligar"):
+                return viagem.encerrar(P)
+            if not args or not args[0].isdigit():
+                return "Uso: /viagem <dias> [jogo1, jogo2, …] — confere o Deck e pausa atualizações até a volta · /viagem fim"
+            return viagem.preparar(P, min(int(args[0]), 60), " ".join(args[1:]))
         if cmd in ("/desejo", "/desejos"):
             from . import desejos
             if not args:

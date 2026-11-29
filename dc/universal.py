@@ -286,6 +286,9 @@ def intencao(texto: str) -> str | None:
     m = re.match(r"^(instala|manda|coloca|passa) (o |a |esse |este )?(.+?) (no|pro|para o|pra) (rg505|rg|anbernic)$", t)
     if m:
         return f"/instalar {m.group(3)} = rg505"
+    m = re.match(r"^prepara (o |meu )?deck (pra|para) viajar( por)? ?(\d+)?", t)
+    if m:
+        return f"/viagem {m.group(4) or 3}"
     if re.match(r"^(meus jogos|minha biblioteca)$", t):
         return "/meusjogos"
     return None

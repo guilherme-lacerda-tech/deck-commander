@@ -238,6 +238,9 @@ def automatico(paths, jogo_aberto=None, na_tomada=None, aplicar_fn=None, agora: 
     agora = agora or time.time()
     if not automatica_ligada(paths):
         return None
+    from . import viagem
+    if viagem.ativa(paths, agora):  # 2.0 §16/§20: nada de atualização arriscada durante viagem
+        return None
     st = estado(paths)
     nova = st.get("avisado")
     local = versao_local()
