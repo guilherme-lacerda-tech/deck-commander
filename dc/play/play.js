@@ -114,7 +114,7 @@ async function montarDestaque(x) {
     el("div", { class: "rotulo-sobre" }, x.ultima ? "Continue jogando" : "Destaque"),
     el("h1", null, x.titulo), meta, sin,
     el("div", { class: "botoes" },
-      x.gid ? el("button", { class: "btn principal f", onclick: () => jogar(x) }, x.ultima ? "Continuar" : "Jogar") : null,
+      x.gid && !APP ? el("button", { class: "btn principal f", onclick: () => jogar(x) }, x.ultima ? "Continuar" : "Jogar") : null,
       el("button", { class: "btn f", onclick: () => abrirPagina(x) }, "Ver detalhes"))));
   const j = await api("/v1/play/jogo?" + new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" }));
   if (j.sobre) sin.textContent = j.sobre.texto;

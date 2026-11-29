@@ -136,7 +136,7 @@ button { font: inherit; color: inherit; }
   :root { --capa-l: 118px; --margem: 16px; }
   .pagina .corpo { gap: 1em; padding-top: 24px; }
   .pagina .corpo { grid-template-columns: 1fr; }
-  .pagina .poster { max-width: 200px; }
+  .pagina .poster { max-width: 150px; }
   .destaque .conteudo { max-width: 100%; }
 }
 
