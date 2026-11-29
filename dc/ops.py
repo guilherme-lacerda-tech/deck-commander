@@ -94,11 +94,34 @@ def steam_running() -> bool:
     return subprocess.run(["pgrep", "-f", "ubuntu12_32/steam"], capture_output=True).returncode == 0
 
 
-def game_running() -> bool:
+JOGO_PADROES = ("SteamLaunch", "dc-launch", "pcsx2", "DuckStation", "duckstation-qt", "Ryujinx", "dolphin-emu",
+                "retroarch", "PPSSPP", "lichii")
+# Ferramentas que só CITAM o emulador num caminho (ex.: rclone sincronizando ~/.local/share/duckstation/memcards):
+# antes contavam como jogo aberto e seguravam atualização e modo silencioso (falha real 28/11/2026).
+NAO_E_JOGO = {"rclone", "rsync", "pgrep", "grep", "ssh", "scp", "tar", "cp", "mv", "find", "du", "sha256sum", "gzip"}
+
+
+def eh_jogo(argv: list[str]) -> bool:
+    if not argv or os.path.basename(argv[0]) in NAO_E_JOGO:
+        return False
+    texto = " ".join(argv)
+    return any(p in texto for p in JOGO_PADROES)
+
+
+def game_running(proc: str = "/proc") -> bool:
     """Jogo aberto pelo Steam (reaper/SteamLaunch) ou emulador conhecido."""
-    pats = ["SteamLaunch", "dc-launch", "pcsx2", "DuckStation", "Ryujinx", "dolphin-emu", "retroarch", "PPSSPP", "lichii"]
-    for p in pats:
-        if subprocess.run(["pgrep", "-f", p], capture_output=True).returncode == 0:
+    eu = os.getpid()
+    try:
+        pids = [d for d in os.listdir(proc) if d.isdigit() and int(d) != eu]
+    except OSError:
+        return False
+    for pid in pids:
+        try:
+            with open(os.path.join(proc, pid, "cmdline"), "rb") as f:
+                argv = [x.decode("utf-8", "replace") for x in f.read().split(b"\0") if x]
+        except OSError:
+            continue
+        if eh_jogo(argv):
             return True
     return False
 
