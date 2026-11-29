@@ -102,10 +102,22 @@ NAO_E_JOGO = {"rclone", "rsync", "pgrep", "grep", "ssh", "scp", "tar", "cp", "mv
 
 
 def eh_jogo(argv: list[str]) -> bool:
-    if not argv or os.path.basename(argv[0]) in NAO_E_JOGO:
+    """Conta o PROGRAMA que roda, não qualquer texto da linha de comando: o rclone dos saves citava "DuckStation"
+    num caminho e o script de atualização do PCSX2 tinha "pcsx2" no nome; os dois viravam "jogo aberto" e travavam
+    instalação e atualização (falhas reais 28 e 29/11/2026)."""
+    if not argv:
         return False
-    texto = " ".join(argv)
-    return any(p in texto for p in JOGO_PADROES)
+    base = os.path.basename(argv[0])
+    if base in NAO_E_JOGO:
+        return False
+    if base == "reaper":  # jogo aberto pelo Steam
+        return "SteamLaunch" in argv
+    if base == "dc-launch" or (base.startswith("python") and any(os.path.basename(a) == "dc-launch" for a in argv[1:3])):
+        return True
+    if base in ("flatpak", "bwrap") and "run" in argv:  # emulador flatpak: o id do app
+        alvo = next((a for a in argv[argv.index("run") + 1:] if not a.startswith("-")), "")
+        return any(p.lower() in alvo.lower() for p in JOGO_PADROES)
+    return any(p.lower() in base.lower() for p in JOGO_PADROES)
 
 
 def game_running(proc: str = "/proc") -> bool:

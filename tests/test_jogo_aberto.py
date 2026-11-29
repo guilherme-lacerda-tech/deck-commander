@@ -21,3 +21,11 @@ def test_le_o_proc(tmp_path):
     (tmp_path / "11").mkdir()
     (tmp_path / "11" / "cmdline").write_bytes(b"/app/bin/PPSSPPSDL\0/r/gow.iso\0")
     assert ops.game_running(str(tmp_path))
+
+
+def test_script_com_nome_de_emulador_nao_e_jogo():
+    """Falha real 29/11/2026: o próprio script de atualização do PCSX2 virava "jogo aberto" e esperava a si mesmo."""
+    assert not ops.eh_jogo(["/usr/bin/bash", "/tmp/atualizar_pcsx2_seguro.sh"])
+    assert not ops.eh_jogo(["/usr/bin/python3", "-c", "from dc import ops; print('pcsx2')"])
+    assert ops.eh_jogo(["/usr/bin/python3", "/home/deck/.local/bin/dc-launch", "ps2-dmc3"])
+    assert ops.eh_jogo(["/home/deck/Applications/DuckStation-x64.AppImage", "-fullscreen", "/r/x.chd"])
