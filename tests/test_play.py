@@ -296,3 +296,25 @@ def test_destino_ps3_nunca_oferece_rg505_nem_celular(paths):
     assert d["rg505"]["estado"] == "nao" and d["celular"]["estado"] == "nao" and d["deck"]["estado"] == "pode"
     d = {x["id"]: x for x in play.destinos(paths, None, None, "busca:Okami ps2", "ps2")}
     assert "depende do jogo" in d["rg505"]["como"]
+
+
+
+def test_pagina_rapida_nao_usa_rede_e_diz_que_falta(paths):
+    def proibido(*a, **k):
+        raise AssertionError("a página rápida não pode ir à internet")
+    j = play.jogo(paths, "busca:Ico ps2", "Ico", "ps2", abrir=proibido, fetch=proibido, com_rede=False)
+    assert j["ok"] and j["sobre"] is None and j["completo"] is False and j["destinos"] and j["roda"]
+
+
+def test_aquecer_fichas_pula_o_que_ja_esta_guardado(paths, monkeypatch):
+    chamadas = []
+    original = play.jogo
+
+    def jogo(paths_, ref, titulo, console=None, abrir=None, fetch=None, com_rede=True):
+        if com_rede:
+            chamadas.append(titulo)
+        return original(paths_, ref, titulo, console, abrir=lambda u: (_ for _ in ()).throw(OSError("x")),
+                        fetch=lambda u, h: b"", com_rede=com_rede)
+    monkeypatch.setattr(play, "jogo", jogo)
+    monkeypatch.setattr(play, "_descobrir", lambda *a, **k: {"itens": []})
+    assert play.aquecer_fichas(paths, n=3) == 3 and len(chamadas) == 3

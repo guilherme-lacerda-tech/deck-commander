@@ -271,8 +271,8 @@ def _wikidata(qid: str, abrir=None) -> dict:
 
 def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, fetch=None, com_rede: bool = True) -> dict:
     """Página do jogo: dados do catálogo + onde está + ações reais deste aparelho + seu estado/avaliação."""
-    d = (V.detalhes(paths, ref, titulo, console, abrir=abrir, fetch=fetch, com_capa=False) if com_rede  # imagem por URL
-         else {"sobre": None, "onde": []})
+    # com_rede=False: só o que já está guardado (a página abre na hora; o segundo pedido completa)
+    d = V.detalhes(paths, ref, titulo, console, abrir=abrir, fetch=fetch, com_capa=False, rede=com_rede)
     chave = ref[4:] if ref.startswith("lib:") else None
     bib = U.biblioteca(paths)
     x = next((b for b in bib if b["chave"] == chave), None) if chave else None
@@ -295,7 +295,7 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
     if gid and x and "rg505" not in x["aparelhos"] and (x["console"] not in U.IMPOSSIVEL_RG505):
         acoes.append({"id": "instalar_rg505", "rotulo": "Instalar no RG505"})
     ficha = None
-    qid = (d.get("sobre") or {}).get("qid") if com_rede else None
+    qid = (d.get("sobre") or {}).get("qid")
     if qid:
         arq = V._cache(paths, "wd|" + qid)
         try:
@@ -304,12 +304,14 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
                 raise ValueError
             ficha = c["ficha"]
         except (OSError, ValueError, KeyError):
-            try:
-                ficha = _wikidata(qid, abrir)
-                arq.write_text(json.dumps({"em": time.time(), "ficha": ficha}, ensure_ascii=False), "utf-8")
-                _guardar_dna(paths, titulo, ficha)
-            except (OSError, ValueError, KeyError):
-                ficha = None
+            ficha = None
+            if com_rede:
+                try:
+                    ficha = _wikidata(qid, abrir)
+                    arq.write_text(json.dumps({"em": time.time(), "ficha": ficha}, ensure_ascii=False), "utf-8")
+                    _guardar_dna(paths, titulo, ficha)
+                except (OSError, ValueError, KeyError):
+                    ficha = None
     return {"ok": True, "ref": ref, "titulo": V.nome_bonito(titulo), "console": console or (x and x["console"]),
             "console_nome": _rotulo(console or (x and x["console"])), "sobre": d.get("sobre"), "ficha": ficha,
             "onde": d.get("onde"), "gid": gid, "acoes": acoes, "estado": est.get("estado"),
@@ -319,7 +321,7 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
             "destinos": destinos(paths, x, gid, ref, console or (x and x["console"])),
             "roda": onde_roda(console or (x and x["console"])),
             "estados": ESTADOS_PLAY, "avaliacoes": AVALIACOES, "motivos": MOTIVOS,
-            "horas": None}
+            "horas": None, "completo": com_rede or bool(d.get("sobre"))}
 
 
 def _vai_pro_celular(x: dict | None) -> bool:
@@ -334,7 +336,7 @@ def _vai_pro_celular(x: dict | None) -> bool:
 def destinos(paths, x: dict | None, gid: str | None, ref: str, console: str | None) -> list[dict]:
     """Onde o jogo pode ficar (§10): cada aparelho diz se já tem, como chega lá ou por que não dá. Nada inventado:
     "pode" só quando existe um caminho de verdade no projeto."""
-    from . import api, receber
+    from . import receber
     from .emulators import CONSOLES as DECK_CONSOLES
     em = set(x["aparelhos"]) if x else set()
     c = console or (x and x["console"]) or ""
@@ -748,8 +750,31 @@ def aquecer(paths, abrir=None) -> None:
         _descobrir(paths, abrir, max_consultas=99)
         fileira(paths, "recomendados", abrir=abrir)
         fileira(paths, "porque_jogou", abrir=abrir)
+        aquecer_fichas(paths, abrir=abrir)
     except Exception:  # noqa: BLE001, S110 — aquecer é conforto; o pedido já respondeu com o que havia
         pass
+
+
+def aquecer_fichas(paths, n: int = 40, abrir=None) -> int:
+    """Deixa sinopse e ficha guardadas para os jogos que você provavelmente vai abrir (primeiros de cada fileira e do
+    Descobrir): abrir um jogo deixa de esperar Wikipédia/Wikidata (4 s -> instantâneo)."""
+    h = home(paths)
+    candidatos = []
+    for f in h["fileiras"]:
+        candidatos += f["itens"][:8]
+    candidatos += _descobrir(paths, abrir, 0)["itens"][:12]
+    feitos = 0
+    for x in candidatos:
+        if feitos >= n:
+            break
+        if jogo(paths, x["ref"], x["titulo"], x.get("console"), com_rede=False)["completo"]:
+            continue
+        try:
+            jogo(paths, x["ref"], x["titulo"], x.get("console"), abrir=abrir)
+        except Exception:  # noqa: BLE001, S112 — um jogo sem ficha não impede os outros
+            continue
+        feitos += 1
+    return feitos
 
 
 def _descobrir(paths, abrir=None, max_consultas: int = 0) -> dict:

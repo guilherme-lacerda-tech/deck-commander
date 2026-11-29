@@ -182,7 +182,7 @@ def capa(paths, titulo: str, fetch=None) -> str | None:
 
 
 def detalhes(paths, ref: str, titulo: str, console: str | None = None, abrir=None, fetch=None,
-             agora: float | None = None, com_capa: bool = True) -> dict:
+             agora: float | None = None, com_capa: bool = True, rede: bool = True) -> dict:
     agora = agora or time.time()
     arq = _cache(paths, f"{titulo}|{console}|{int(com_capa)}")
     try:
@@ -192,9 +192,12 @@ def detalhes(paths, ref: str, titulo: str, console: str | None = None, abrir=Non
         else:
             raise ValueError
     except (OSError, ValueError, KeyError):
-        info = {"sobre": sobre(titulo, abrir), "capa": capa(paths, titulo, fetch) if com_capa else None}
-        em = agora if (info["sobre"] or info["capa"]) else agora - CACHE_S + 86400  # nada achado: tenta de novo amanhã
-        arq.write_text(json.dumps({"em": em, "info": info}, ensure_ascii=False), "utf-8")
+        if not rede:  # página rápida: o que não está guardado vem no segundo pedido
+            info = {"sobre": None, "capa": None}
+        else:
+            info = {"sobre": sobre(titulo, abrir), "capa": capa(paths, titulo, fetch) if com_capa else None}
+            em = agora if (info["sobre"] or info["capa"]) else agora - CACHE_S + 86400  # nada achado: tenta amanhã
+            arq.write_text(json.dumps({"em": em, "info": info}, ensure_ascii=False), "utf-8")
     from . import universal as U
     alvo = _norm(nome_bonito(titulo))
     onde = [x for x in U.biblioteca(paths) if _norm(nome_bonito(x["titulo"])) == alvo]

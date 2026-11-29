@@ -52,7 +52,9 @@ function cartao(x) {
   const novo = String(x.ref || "").startsWith("busca:") && !x.tem;
   const selo = x.estado === "proximo" ? "Próximo" : x.tem ? "Você tem" : novo ? "Novo" : x.favorito ? "Favorito" : null;
   if (selo) capa.append(el("span", { class: "selo" }, selo));
-  return el("button", { class: "cartao f", onclick: () => abrirPagina(x), dados: { titulo: x.titulo } },
+  let espera;
+  return el("button", { class: "cartao f", onclick: () => abrirPagina(x), dados: { titulo: x.titulo },
+    onfocus: () => { espera = setTimeout(() => fichaCache(x), 350); }, onblur: () => clearTimeout(espera) },
     capa, el("div", { class: "nome" }, x.titulo),
     el("div", { class: "sub" }, [x.console_nome, x.info].filter(Boolean).join(" · ")),
     x.roda ? el("div", { class: "roda" + (x.roda === "Só Steam Deck" ? " so-deck" : "") }, x.roda) : null);
@@ -242,10 +244,24 @@ async function abrirPagina(x) {
   const p = $("#pagina");
   p.hidden = false; p.scrollTop = 0;
   p.replaceChildren(el("div", { class: "corpo" }, el("div"), el("p", { class: "carregando" }, "Carregando " + x.titulo + "…")));
-  const j = await api("/v1/play/jogo?" + new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" }));
-  if (p.hidden) return;
+  // 1º o que já está no Deck (instantâneo); a sinopse/ficha que faltar chega em seguida sem tirar o seu foco
+  const q = new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" });
+  const completo = FICHAS.get(x.ref);
+  const j = completo ? await completo : await api("/v1/play/jogo?" + q + "&rapido=1");
+  if (p.hidden || PILHA[PILHA.length - 1] !== x) return;
   if (j.erro) { p.replaceChildren(el("div", { class: "corpo" }, el("div"), el("p", { class: "falha" }, j.erro))); return; }
   renderPagina(Object.assign({}, x, j));
+  if (!j.completo) {
+    const cheio = await fichaCache(x);
+    if (p.hidden || PILHA[PILHA.length - 1] !== x || cheio.erro || !cheio.completo) return;
+    const focaveisAntes = [...p.querySelectorAll(".f")];
+    const i = focaveisAntes.indexOf(document.activeElement);
+    const rolagem = p.scrollTop;
+    renderPagina(Object.assign({}, x, cheio));
+    p.scrollTop = rolagem;
+    const depois = [...p.querySelectorAll(".f")];
+    if (i >= 0 && depois[i]) depois[i].focus({ preventScroll: true });
+  }
 }
 
 function fecharPagina() {
@@ -275,7 +291,7 @@ function renderPagina(j) {
     aviso(r.texto || r.erro || "ok", !r.ok);
     if (r.ok && depois) depois(r);
   };
-  const recarregar = () => { HOME = null; abrirPaginaSemVolta(j); };
+  const recarregar = () => { HOME = null; FICHAS.delete(j.ref); abrirPaginaSemVolta(j); };
   // "Baixar em…" (§10): um botão por aparelho; marcar vários; nada acontece até "Baixar nos marcados"
   const marcados = new Set();
   const comoTxt = el("p", { class: "apoio", style: "margin:.6em 0 0" }, "Marque onde quer o jogo.");
