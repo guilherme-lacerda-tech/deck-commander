@@ -64,3 +64,11 @@ def test_problemas_do_rg505():
 def test_encoder_do_sunshine():
     assert ag.encoder_sunshine("x = 1\nencoder = nvenc\n") == "nvenc"
     assert ag.encoder_sunshine("") == "automático"
+
+
+def test_endereco_pelo_anuncio_da_rede():
+    saida = ("List of discovered mdns services\n"
+             "adb-RG505002890510-GgFhCh\t_adb-tls-connect._tcp\t192.0.2.24:41234\n"
+             "adb-outro-xyz\t_adb-tls-connect._tcp\t192.0.2.30:5555\n")
+    assert ag.endereco_mdns(saida) == "192.0.2.24:41234"
+    assert ag.endereco_mdns("List of discovered mdns services\n") is None

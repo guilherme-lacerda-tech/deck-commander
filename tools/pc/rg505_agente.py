@@ -47,12 +47,53 @@ def adb(*args: str, timeout: int = 60) -> str:
     return r.stdout
 
 
+def endereco_mdns(saida: str) -> str | None:
+    """Linha do "adb mdns services" do RG505 (_adb-tls-connect) -> "ip:porta"."""
+    for ln in saida.splitlines():
+        if "_adb-tls-connect" in ln and "RG505" in ln.upper():
+            m = re.search(r"(\d+\.\d+\.\d+\.\d+):(\d+)", ln)
+            if m:
+                return f"{m.group(1)}:{m.group(2)}"
+    return None
+
+
+def redescobrir() -> bool:
+    """A depuração sem fio do Android muda de porta quando o aparelho dorme/reinicia: acha a nova pelo anúncio na
+    rede (mDNS), conecta e guarda no rg505_agente.json."""
+    global ADB
+    try:
+        r = subprocess.run(["adb", "mdns", "services"], capture_output=True, text=True, timeout=20,
+                           creationflags=SEM_JANELA, env=_ENV)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    novo = endereco_mdns(r.stdout)
+    if not novo or novo == ADB:
+        return False
+    subprocess.run(["adb", "connect", novo], capture_output=True, timeout=15, creationflags=SEM_JANELA, env=_ENV)
+    ADB = novo
+    try:
+        cfg = json.loads((BASE / "rg505_agente.json").read_text(encoding="utf-8"))
+        cfg["adb"] = novo
+        (BASE / "rg505_agente.json").write_text(json.dumps(cfg), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+    log(f"RG505 achado em nova porta pela rede: {novo}")
+    return True
+
+
 def ligado() -> bool:
     try:
         subprocess.run(["adb", "connect", ADB], capture_output=True, timeout=15, creationflags=SEM_JANELA, env=_ENV)
-        return adb("get-state", timeout=15).strip() == "device"
+        if adb("get-state", timeout=15).strip() == "device":
+            return True
     except (RuntimeError, subprocess.TimeoutExpired, OSError):
-        return False
+        pass
+    if redescobrir():
+        try:
+            return adb("get-state", timeout=15).strip() == "device"
+        except (RuntimeError, subprocess.TimeoutExpired, OSError):
+            return False
+    return False
 
 
 def raizes(saida_ls: str) -> list[str]:
