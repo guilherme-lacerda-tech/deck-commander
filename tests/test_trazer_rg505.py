@@ -149,3 +149,7 @@ def test_sem_espaco_nao_entra(paths, tmp_path, monkeypatch):
     _chegar(paths, jid, {"Sonic.sms": b"a"})
     with pytest.raises(ValueError, match="pouco espaço"):
         T.receber(paths, jid, roms=tmp_path / "roms", biblioteca=False)
+
+
+def test_saturn_tem_nome():
+    assert U.CONSOLES["saturn"] == "Saturn"

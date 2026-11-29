@@ -34,7 +34,7 @@ NOMES_DISPOSITIVO = {"deck": "Steam Deck", "rg505": "Anbernic RG505", "pc": "PC"
 CONSOLES = {"ps2": "PS2", "psx": "PS1", "psp": "PSP", "ps3": "PS3", "switch": "Switch", "switch2": "Switch 2",
             "gba": "GBA", "gb": "Game Boy", "gbc": "Game Boy Color", "nes": "NES", "snes": "SNES", "n64": "N64",
             "nds": "DS", "3ds": "3DS", "gc": "GameCube", "wii": "Wii", "wiiu": "Wii U", "genesis": "Mega Drive",
-            "mastersystem": "Master System", "dreamcast": "Dreamcast", "x360": "Xbox 360", "xbox": "Xbox", "pc": "PC"}
+            "mastersystem": "Master System", "saturn": "Saturn", "dreamcast": "Dreamcast", "x360": "Xbox 360", "xbox": "Xbox", "pc": "PC"}
 IMPOSSIVEL_RG505 = {"switch", "switch2", "xbox", "x360", "ps3", "wiiu", "pc"}
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
