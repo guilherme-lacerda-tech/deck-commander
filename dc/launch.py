@@ -348,6 +348,7 @@ def main(argv: list[str]) -> None:
             say(f"emulador caiu ao abrir: código {code}")
     finally:
         (paths.state / "jogo-aberto.json").unlink(missing_ok=True)
+        say(f"sessão {game_id}: {int(time.time() - t0)} s")  # horas jogadas: diário e resumo semanal (2.0 §28)
         if historico_l4:
             historico_l4[0].set()
             historico_l4[1].join(timeout=3)

@@ -147,6 +147,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/resumo [dias] — o que você jogou, baixou e zerou (semana por padrão); chega sozinho domingo 20h · /resumo semanal nao
 /silencioso — o que muda quando você joga (downloads limitados, tradução em prioridade baixa) · sim|nao · limite <MB/s>
 /fila — downloads em ordem (ou pergunte "o que está baixando?") · /prioriza <nome> — passa para o primeiro lugar
 /pausar <nome> · /retomar <nome> · /cancelar <nome> — um download só (cancelar não apaga o que já baixou)
@@ -710,6 +711,13 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd in ("/resumo", "/diario"):
+            from . import diario
+            if args[:1] == ["semanal"] and len(args) > 1:
+                c = diario.definir(P, ligado=args[1].lower() in ("sim", "s", "liga"))
+                return "Resumo semanal " + ("ligado: domingo às 20h." if c["ligado"] else "desligado.")
+            dias = int(args[0]) if args[:1] and args[0].isdigit() else 7
+            return diario.resumo(P, self.qbt, dias=min(max(dias, 1), 365))
         if cmd == "/silencioso":
             from . import silencioso
             if args[:1] and args[0].lower() in ("sim", "nao", "não", "liga", "desliga"):
@@ -1070,6 +1078,10 @@ class Bot:
         if self.cfg.get("notify_chat"):
             for m in universal.processar_encaminhamentos(self.paths):
                 self.send(self.cfg["notify_chat"], m)
+            from . import diario
+            if diario.hora_de_mandar(self.paths):
+                diario.marcar_enviado(self.paths)  # antes de mandar: erro no envio não vira repetição em laço
+                self.send(self.cfg["notify_chat"], diario.resumo(self.paths, self.qbt))
             for m in universal.avisos(self.paths, "rg505"):
                 self.send(self.cfg["notify_chat"], m)
 
