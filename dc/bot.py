@@ -150,6 +150,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/cheats <jogo> — cheats do jogo (retrô) com nome em português · /cheats <jogo> ligar 1 3 · /cheats <jogo> nenhum
 /comparar <jogo> — versões do jogo por plataforma: nota de cada versão e onde roda bem (com a origem da informação)
 /portsnovos — projetos de port populares que ainda não estão no catálogo (radar diário, não verificados)
 /multiplayer [jogo] — jogos que você e seu irmão podem jogar em rede; com o nome, confere tudo antes de convidar
@@ -769,6 +770,26 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd == "/cheats":  # cheats da base do RetroArch, pelo nome exato do jogo
+            from . import cheats_servico as CS
+            from .remove import find
+            nums = [int(x) for x in args if x.isdigit()]
+            nome = " ".join(x for x in args if not x.isdigit() and x.lower() not in ("ligar", "desligar", "nenhum"))
+            ids = find(self._map(), nome) if nome else []
+            if len(ids) != 1:
+                return "Uso: /cheats <jogo> (lista) · /cheats <jogo> ligar 1 3 · /cheats <jogo> nenhum" if not nome else \
+                    ("Não achei esse jogo." if not ids else "Qual deles? " + ", ".join(self._map()[g]["title"] for g in ids[:6]))
+            e = self._map()[ids[0]]
+            if "nenhum" in [x.lower() for x in args] or "ligar" in [x.lower() for x in args]:
+                return CS.aplicar(e.get("console"), e["title"], e.get("rom", ""), {n - 1 for n in nums})["texto"] \
+                    if "nenhum" in [x.lower() for x in args] or nums else "Diga os números: /cheats <jogo> ligar 1 3"
+            r = CS.listar(e.get("console"), e["title"], e.get("rom", ""))
+            if not r["ok"]:
+                return r["erro"]
+            linhas = [f"Cheats de {e['title']}:"] + [f"{c['i'] + 1}. {c['nome']}" + (" ✅" if c["ativo"] else "")
+                                                     for c in r["cheats"][:60]]
+            linhas.append(f"/cheats {nome} ligar <números> · /cheats {nome} nenhum (vale ao abrir o jogo de novo)")
+            return "\n".join(linhas)
         if cmd == "/comparar":  # comparador de versões (2.0 §11)
             from . import descobrir, dispositivos, universal
             nome = " ".join(args)

@@ -473,11 +473,11 @@ function TelaInicio({ ir }) {
     // painel por contexto: com jogo aberto, as telas úteis para ele vêm primeiro (o resto continua logo abaixo)
     const [ctx] = useDados("contexto", { appid: runningAppId() }, 15000);
     const modo = ctx && ctx.ok ? ctx.modo : "nenhum";
-    const UTEIS = { switch: ["detonado", "traducao", "qualidade", "atalhos", "musica"], retro: ["retro", "detonado", "traducao", "qualidade", "musica"],
+    const UTEIS = { switch: ["detonado", "traducao", "qualidade", "atalhos", "musica"], retro: ["retro", "cheats", "detonado", "traducao", "qualidade", "musica"],
         emulador: ["retro", "saves", "detonado", "traducao", "qualidade", "musica"], pc: ["pc", "qualidade", "musica"] };
     const perguntas = d && d.ok && d.perguntas ? d.perguntas : 0;
     const ITENS = {
-        retro: ["Retrô", "Botões de trás, histórico e filtros"], saves: ["Saves", "Rever e restaurar cópias"],
+        retro: ["Retrô", "Botões de trás, histórico e filtros"], cheats: ["Cheats", "Vidas infinitas, escolher fase…"], saves: ["Saves", "Rever e restaurar cópias"],
         detonado: ["Detonado", "Passo a passo em português"], qualidade: ["Qualidade e controles", "Imagem, emulador e botões"],
         musica: ["Música", "Spotify e trilhas"], downloads: ["Downloads", "Fila e repetidos"],
         buscar: ["Buscar jogos", "Procurar e baixar sem o celular"],
@@ -487,7 +487,7 @@ function TelaInicio({ ir }) {
         desinstalar: ["Desinstalar", "Liberar espaço"], pc: ["PC", "Jogar os jogos do PC"],
         traducao: ["Tradução", "Jogos em português"], conquistas: ["Conquistas", "RetroAchievements"],
         telegram: ["Telegram", "Controle pelo celular"], familia: ["Família", "Jogar junto e compartilhar"] };
-    const GRUPOS = [["Jogar", ["retro", "saves", "detonado", "qualidade", "musica"]],
+    const GRUPOS = [["Jogar", ["retro", "cheats", "saves", "detonado", "qualidade", "musica"]],
         ["Biblioteca", ["buscar", "downloads", "atalhos", "transferir", "desinstalar", "pc"]],
         ["Conta e extras", ["traducao", "conquistas", "telegram", "familia"]],
         ["Ecossistema", ["saude", "resumo", "desejos", "viagem"]]];
@@ -609,6 +609,29 @@ function TelaViagem() {
         Bt("Preparar o Deck", preparar),
         d && d.ok && d.ativa ? Bt("Voltei: desligar o modo viagem", fim) : null,
         res && res.texto ? Linhas(res.texto, "v") : null));
+}
+
+function TelaCheats() {
+    const [lista] = useDados("cheats_jogos");
+    const [gid, setGid] = SP_REACT.useState(null);
+    const [d, setD] = SP_REACT.useState(null);
+    const [marcados, setMarcados] = SP_REACT.useState(new Set());
+    const [msg, setMsg] = SP_REACT.useState(null);
+    const abrir = async (g) => {
+        setGid(g); setMsg(null); setD(null);
+        const r = await painel("cheats", { gid: g });
+        setD(r);
+        if (r.ok) setMarcados(new Set(r.cheats.filter((c) => c.ativo).map((c) => c.i)));
+    };
+    const alternar = (i) => { const n = new Set(marcados); n.has(i) ? n.delete(i) : n.add(i); setMarcados(n); };
+    const salvar = async () => { const r = await painel("cheats", { gid, ativos: [...marcados] }); setMsg(r.ok ? { texto: r.texto } : { erro: r.erro }); };
+    return h("div", null,
+        Sec("Cheats (jogos retrô)", Carregando(lista),
+            lista && lista.ok ? Lista("Jogo", lista.jogos.map((j) => ({ data: j.gid, label: j.titulo })), gid, abrir) : null,
+            Txt("Vale na próxima vez que o jogo abrir. Nomes vêm da base do RetroArch.", { color: COR.apoio, fontSize: "12px" })),
+        d ? Sec("Escolha", !d.ok ? Txt(d.erro, { color: COR.aviso }) :
+            [d.cheats.slice(0, 80).map((c) => Toggle(c.nome, marcados.has(c.i), () => alternar(c.i))),
+             Bt("Salvar", salvar), Msg(msg)]) : null);
 }
 
 // ---- 2. Telegram --------------------------------------------------------------------------------
@@ -1186,7 +1209,7 @@ function TelaDetonado() {
             Txt("Fonte: " + (d.fonte_nome || "StrategyWiki") + " (" + d.jogo + "), licença " + (d.licenca || "CC BY-SA") + " — traduzido pela IA do Deck Commander.", { opacity: 0.6 }, "fonte")) : null);
 }
 
-const TELAS = { saude: TelaSaude, resumo: TelaResumo, desejos: TelaDesejos, viagem: TelaViagem, buscar: TelaBuscar, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
+const TELAS = { cheats: TelaCheats, saude: TelaSaude, resumo: TelaResumo, desejos: TelaDesejos, viagem: TelaViagem, buscar: TelaBuscar, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
     transferir: TelaTransferir, qualidade: TelaQualidade, desinstalar: TelaDesinstalar, atalhos: AtalhosPanel, retro: TelaRetro, saves: TelaSaves,
     conquistas: TelaConquistas };
 

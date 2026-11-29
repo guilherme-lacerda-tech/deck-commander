@@ -1229,6 +1229,24 @@ def viagem(p: Ponte, a: dict) -> dict:
     return {"ok": True, "ativa": V.ativa(p.paths), "texto": ""}
 
 
+def cheats_jogos(p: Ponte, a: dict) -> dict:
+    from . import cheats_servico as CS
+    lm = p._map()
+    jogos = [{"gid": g, "titulo": e.get("title", g), "console": e.get("console")} for g, e in lm.items()
+             if not e.get("removed") and e.get("console") in CS.CONSOLES]
+    return {"ok": True, "jogos": sorted(jogos, key=lambda j: j["titulo"].casefold())}
+
+
+def cheats(p: Ponte, a: dict) -> dict:
+    from . import cheats_servico as CS
+    e = p._map().get(str(a.get("gid", "")))
+    if not e:
+        return {"ok": False, "erro": "Jogo não encontrado."}
+    if "ativos" in a:
+        return CS.aplicar(e.get("console"), e.get("title"), e.get("rom", ""), {int(i) for i in a["ativos"]})
+    return CS.listar(e.get("console"), e.get("title"), e.get("rom", ""))
+
+
 ACOES = {f.__name__: f for f in (
     status, diagnostico, safe_mode, telegram, telegram_botfather, telegram_token, telegram_parear, downloads,
     bateria, duplicados, remover, traducao, traducao_automatica, traduzir, traducao_parar, traducao_retomar,
@@ -1238,7 +1256,7 @@ ACOES = {f.__name__: f for f in (
     musica_midia, musica_playlist, musica_salvar, musica_conectar, pc_tv, espaco_sugestoes, familia, familia_salvar,
     familia_atualizar, familia_puxar, melhorias, melhorias_definir, contexto, retro, retro_definir, retro_jogos, perfil_definir, continuar_definir, voltar_tempo, saves_copias, saves_voltar, detonado, detonado_capitulo,
     emulador_definir, biblioteca_importar, atualizar, ports, ports_definir, conquistas, conquistas_salvar,
-    conquistas_sair, buscar, buscar_baixar, saude, resumo, desejos, desejos_mudar, viagem)}
+    conquistas_sair, buscar, buscar_baixar, saude, resumo, desejos, desejos_mudar, viagem, cheats_jogos, cheats)}
 ACOES["downloads_pausar"] = lambda p, a: _pausar(p, a, True)
 ACOES["downloads_retomar"] = lambda p, a: _pausar(p, a, False)
 
