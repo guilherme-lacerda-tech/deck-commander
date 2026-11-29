@@ -2423,6 +2423,14 @@ class Bot:
                             self.send(self.cfg["notify_chat"], aviso)
             except Exception as e:  # noqa: BLE001
                 self.log(f"ports nativos: {e}")
+            try:  # radar de traduções: jogos ainda sem português voltam para a busca da comunidade a cada 30 dias
+                from .traducao import comunidade as _com
+                marca_r = self.paths.state / "radar-traducao-conferido"
+                if not marca_r.exists() or time.time() - marca_r.stat().st_mtime > 86400:
+                    marca_r.write_text("ok")
+                    _com.radar(self.paths)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"radar de traduções: {e}")
             try:  # radar de ports novos (1 consulta por dia no GitHub; só avisa projeto novo, nada instala)
                 from . import ports_radar
                 for aviso in ports_radar.rodar(self.paths):

@@ -122,10 +122,32 @@ def marcar(paths, gid: str, situacao: str, nota: str = "", store=None) -> str:
         "precisa_voce": f"🔎 {titulo}: achei a tradução da comunidade, mas preciso de você: {nota}".strip(),
         "sem_resposta": f"🔎 {titulo}: o PC não procurou a tradução em {ESPERA_MAX_H} h. {seguinte}",
     }.get(situacao)
+    if e.get("radar") and situacao in LIBERA_IA:
+        aviso = None  # radar: "ainda não existe" de novo não vira aviso repetido; só a novidade avisa
     if aviso:
         e["avisar"] = aviso
     salvar(paths, dados)
     return "\n".join([aviso or f"{titulo}: {situacao}"] + ia)
+
+
+REVISITA_DIAS = 30
+
+
+def radar(paths, agora: float | None = None) -> list[str]:
+    """Radar de traduções (2.0 §18): jogo que CONTINUA sem português (sem tradução de fã e sem tradutor de IA) volta
+    para a busca do PC a cada 30 dias — tradução de fã pode aparecer depois. Jogo já traduzido pela IA não volta
+    (patch de fã por cima de arquivo modificado sai quebrado). Devolve os títulos que voltaram para a busca."""
+    agora = agora or time.time()
+    dados = carregar(paths)
+    voltaram = []
+    for gid, e in dados.items():
+        if e.get("situacao") in LIBERA_IA and e.get("sem_tradutor") and \
+                agora - max(e.get("quando", 0), e.get("revisto", 0)) >= REVISITA_DIAS * 86400:
+            e.update(situacao="procurar", desde=agora, revisto=agora, radar=True)
+            voltaram.append(e.get("titulo", gid))
+    if voltaram:
+        salvar(paths, dados)
+    return voltaram
 
 
 def _liberar_ia(paths, gid: str, store=None) -> list[str]:
