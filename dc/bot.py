@@ -126,6 +126,7 @@ Aviso aqui quando o download terminar.
 /familia — Deck do irmão: status, jogos, puxar <jogo> (magnet + tradução pronta), par, chave, autorizar
 /corrigir — mande a foto de uma frase traduzida estranha com /corrigir <jogo> na legenda
 /saves <jogo> [deck|pc] — deixa os saves iguais no Deck e no PC (o mais novo vale; conflito você escolhe) · /saves auto sim|nao
+/saves rg505 — cópias dos saves do RG505 (com histórico e na nuvem)
 /saves copias <jogo> — cópias de save (até 8 semanas) · /saves voltar <jogo> <nº> · /saves proteger <jogo> <nº> (nunca apaga)
 /transferir <jogo> — leva o jogo com tudo (emulador, config, saves) para o PC
 /trazer — jogos do PC · /trazer <jogo> — traz do PC para o Deck (instala o emulador se faltar)
@@ -1972,6 +1973,9 @@ class Bot:
             return ("💾 Saves automáticos: " + ("DESLIGADOS" if flag.exists() else "LIGADOS") + ". Ligados, ao fechar um jogo "
                     "que já foi sincronizado uma vez, os saves vão para a fila e o PC iguala quando estiver ligado "
                     "(só aviso se der conflito). /saves auto sim|nao")
+        if args[0].lower() == "rg505":  # histórico dos saves do RG505 (copiados pelo agente do PC)
+            from . import saves_rg505
+            return saves_rg505.texto()
         if args[0].lower() in ("copias", "cópias", "voltar", "proteger"):  # Time Machine: cópias antes de cada sessão
             return self._copias_saves(args)
         lado = args[-1].lower() if args[-1].lower() in ("deck", "pc") else None

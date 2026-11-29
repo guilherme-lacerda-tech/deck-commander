@@ -41,6 +41,13 @@ def pastas(home: Path) -> list[tuple[str, str]]:
     dkb = home / "Games/DKB-Recomp/game/profile"  # port nativo (DKB Recomp): saves ficam no próprio port
     if dkb.exists():
         extra.append(("Ports/DKB-Recomp-profile", str(dkb.relative_to(home))))
+    from .saves_rg505 import pasta as _rg
+    rg = _rg(home)
+    if rg.exists():  # histórico dos saves do RG505 (o agente do PC manda para cá)
+        try:
+            extra.append(("RG505/saves-historico", str(rg.relative_to(home))))
+        except ValueError:
+            pass
     return PASTAS + extra
 
 

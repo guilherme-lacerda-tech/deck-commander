@@ -266,6 +266,62 @@ def batimento_pc() -> dict:
             "jogos": [], "visto": time.time()}
 
 
+SAVES = ["/sdcard/PSP/SAVEDATA", "/sdcard/RetroArch/saves", "/sdcard/RetroArch/states",
+         "/sdcard/Android/data/com.github.stenzek.duckstation/files/memcards",
+         "/sdcard/Android/data/xyz.aethersx2.android/files/memcards",
+         "/sdcard/Android/data/xyz.aethersx2.android/files/sstates",
+         "/sdcard/Android/data/org.citra.emu/files/sdmc"]
+CARTUCHO = ["/storage/7629-D7E8", "/sdcard/ROMS"]  # .sav/.srm ao lado das ROMs
+
+
+def _comando_manifesto() -> str:
+    """Lista "sha256  caminho" de todos os saves (root: as pastas Android/data são protegidas)."""
+    partes = [f"[ -d '{p}' ] && find '{p}' -type f -exec sha256sum {{}} +" for p in SAVES]
+    partes += [f"[ -d '{r}' ] && find '{r}' -maxdepth 3 -type f \\( -iname '*.sav' -o -iname '*.srm' \\) -exec sha256sum {{}} +"
+               for r in CARTUCHO]
+    return "su -c \"" + "; ".join(partes).replace('"', '\\"') + "\""
+
+
+def saves_mudaram(atual: str, anterior: str) -> bool:
+    norm = lambda t: sorted(ln.strip() for ln in t.splitlines() if ln.strip())  # noqa: E731
+    return bool(norm(atual)) and norm(atual) != norm(anterior)
+
+
+def copiar_saves() -> str:
+    """Se algum save mudou desde a última cópia: empacota (root), manda ao Deck e registra. Nunca escreve no RG505."""
+    manifesto = adb("shell", _comando_manifesto(), timeout=300)
+    marca = BASE / "rg505-saves-manifesto.txt"
+    anterior = marca.read_text(encoding="utf-8") if marca.exists() else ""
+    if not saves_mudaram(manifesto, anterior):
+        return "saves sem mudança"
+    arquivos = [ln.split("  ", 1)[1] for ln in manifesto.splitlines() if "  " in ln]
+    lista = "/data/local/tmp/dc-saves-lista.txt"
+    with tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(a.lstrip("/") for a in arquivos) + "\n")
+        local_lista = f.name
+    try:
+        adb("push", local_lista, lista)
+    finally:
+        os.unlink(local_lista)
+    r = subprocess.run(["adb", "-s", ADB, "exec-out", f"su -c 'cd / && tar czf - -T {lista}'"], capture_output=True,
+                       timeout=900, creationflags=SEM_JANELA, env=_ENV)
+    adb("shell", f"rm -f {lista}")
+    if r.returncode != 0 or len(r.stdout) < 100:
+        raise RuntimeError("não consegui empacotar os saves do RG505")
+    with tempfile.TemporaryDirectory() as tmp:
+        tgz, man = Path(tmp) / "saves.tgz", Path(tmp) / "manifesto.txt"
+        tgz.write_bytes(r.stdout)
+        man.write_text(manifesto, encoding="utf-8")
+        base = ["-i", CHAVE, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
+        subprocess.run(["scp", *base, str(tgz), str(man), f"{DECK}:/tmp/"], check=True, capture_output=True, timeout=300,
+                       creationflags=SEM_JANELA)
+        subprocess.run(["ssh", *base, DECK, "cd ~/deck-commander && python3 -m dc.saves_rg505 receber /tmp/saves.tgz "
+                        "/tmp/manifesto.txt && rm -f /tmp/saves.tgz /tmp/manifesto.txt"], check=True, capture_output=True,
+                       timeout=120, creationflags=SEM_JANELA)
+    marca.write_text(manifesto, encoding="utf-8")
+    return f"saves copiados: {len(arquivos)} arquivo(s), {len(r.stdout) // 1024} KB"
+
+
 def log(msg: str) -> None:
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("a", encoding="utf-8") as f:
@@ -286,6 +342,10 @@ def main(argv: list[str]) -> int:
     try:
         for r in processar_fila():
             log("fila: " + r)
+        try:
+            log(copiar_saves())
+        except Exception as e:  # noqa: BLE001 - cópia de save nunca derruba o resto
+            log(f"saves: {e}")
         b = batimento()
         enviar(b)
         log(f"ok: {len(b['jogos'])} jogos, bateria {b['bateria']}%")
