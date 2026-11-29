@@ -1,3 +1,4 @@
+import os
 import pytest
 
 
@@ -36,3 +37,11 @@ def _espaco_de_teste_independente_do_disco(monkeypatch):
     Deck sobravam 7,8 GB e um teste de pacote grande falhava (28/11/2026). Testes de espaço sobrescrevem isto."""
     from dc import armazenamento
     monkeypatch.setattr(armazenamento, "livre_em", lambda p: (10**15, 2 * 10**15))
+
+
+@pytest.fixture(autouse=True)
+def _backup_e_quarentena_por_teste(monkeypatch, tmp_path):
+    """Falha real 29/11/2026 no Deck: o executor isolado fixa DC_BACKUP_DIR para TODOS os testes, então um teste que
+    guardava algo na quarentena (conversor) fazia outro (remoção) contar 2 entradas. Cada teste ganha a sua pasta."""
+    if os.environ.get("DC_BACKUP_DIR"):
+        monkeypatch.setenv("DC_BACKUP_DIR", str(tmp_path / "_backups_do_teste"))
