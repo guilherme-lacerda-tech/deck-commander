@@ -11,6 +11,10 @@ Estado de cada requisito: `docs/execution/MASTER_REQUIREMENTS.md` e `docs/execut
 - Continuar o jogo em outro aparelho: saves de PSP, PS1 e PS2 iguais entre Deck e RG505 (rodou de verdade: 9 saves
   vieram do RG505 para o Deck, o MGS foi do Deck para o RG505). `/saves continuo`.
 - Painel novo do Decky conferido no aparelho.
+- Vitrine "Explorar jogos" (painel → Biblioteca → Explorar): prateleiras Nos seus aparelhos, Mais bem avaliados
+  (console + gênero) e Lista de desejos; ficha com capa, resumo da Wikipédia e Baixar (RG505/PC por cópia, o resto
+  pelas fontes do bot). Nada entra na biblioteca até baixar. Conferido no Deck. API pronta para o celular
+  (/v1/vitrine); a tela no app do celular vem quando o POCO estiver conectado.
 
 ## 1. Só você pode fazer
 
