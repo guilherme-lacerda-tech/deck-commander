@@ -102,3 +102,12 @@ def test_resumo_de_outro_jogo_da_serie_nao_vale():
             return json.dumps({"description": "jogo eletrônico de 2001", "extract": "O de 2001."}).encode()
         return json.dumps({"description": "jogo eletrônico de 1992", "extract": "O de 1992."}).encode()
     assert V.sobre("Alone in the Dark - The New Nightmare (USA) (Disc 1)", abrir)["texto"] == "O de 2001."
+
+
+def test_nome_parecido_demais_nao_vale():
+    """Falha real 29/11/2026: "astro hunter" (homebrew) mostrava o resumo do Astro Bot."""
+    def abrir(url):
+        if "search/page" in url:
+            return json.dumps({"pages": [{"key": "Astro_Bot", "title": "Astro Bot"}]}).encode()
+        return json.dumps({"description": "jogo eletrônico de 2024", "extract": "Astro Bot."}).encode()
+    assert V.sobre("astro_hunter-0.2.sms", abrir) is None

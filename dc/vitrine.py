@@ -135,7 +135,7 @@ def sobre(titulo: str, abrir=None) -> dict | None:
                 None, _norm(pg.get("title") or pg["key"].replace("_", " ")), _norm(termo)).ratio())
             for pg in pags:
                 nome = _norm(pg.get("title") or pg["key"].replace("_", " "))
-                if difflib.SequenceMatcher(None, nome, _norm(termo)).ratio() < 0.6 and _norm(termo) not in nome:
+                if difflib.SequenceMatcher(None, nome, _norm(termo)).ratio() < 0.8 and _norm(termo) not in nome:
                     continue  # página de outro jogo da série (ex.: o de 1992 no lugar de The New Nightmare)
                 r = json.loads(_get(f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/"
                                     + urllib.parse.quote(pg["key"], safe=""), abrir))
