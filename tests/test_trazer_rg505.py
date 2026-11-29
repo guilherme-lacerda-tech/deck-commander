@@ -17,7 +17,8 @@ _spec.loader.exec_module(ag)
 
 
 @pytest.fixture
-def paths(tmp_path):
+def paths(tmp_path, monkeypatch):
+    monkeypatch.setattr(T, "RESERVA", 0)  # a pasta temporária do Deck é pequena: o teste não depende do disco
     p = get_paths(tmp_path / "dc").ensure()
     U.gravar_batimento(p, {"id": "deck", "visto": time.time(), "jogos": [
         {"titulo": "Okami", "console": "ps2", "caminho": "/r/okami.iso", "game_id": "ps2-okami"}]})
@@ -139,3 +140,12 @@ def test_snes_na_pasta_nes_e_faixa_no_titulo():
 def test_frases_viram_comando():
     assert U.intencao("traz o suikoden do rg505 pro deck") == "/trazer_rg505 suikoden"
     assert U.intencao("jogos do rg505 que não está no deck") == "/trazer_rg505"
+
+
+def test_sem_espaco_nao_entra(paths, tmp_path, monkeypatch):
+    monkeypatch.setattr(T, "RESERVA", 10**18)
+    T.pedir(paths, "sonic")
+    jid = T.pendentes(paths)[0]["id"]
+    _chegar(paths, jid, {"Sonic.sms": b"a"})
+    with pytest.raises(ValueError, match="pouco espaço"):
+        T.receber(paths, jid, roms=tmp_path / "roms", biblioteca=False)
