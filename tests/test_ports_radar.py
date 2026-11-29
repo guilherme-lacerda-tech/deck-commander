@@ -21,7 +21,7 @@ def abrir_com(repos):
 
     def abrir(req, timeout):
         chamadas.append(req.full_url)
-        return Resp(json.dumps({"items": [{"full_name": r, "name": r.split("/")[1], "description": "port", "stargazers_count": 900,
+        return Resp(json.dumps({"items": [{"full_name": r, "name": r.split("/")[1], "description": "Native PC port of a game", "stargazers_count": 900,
                                            "pushed_at": "2026-11-01T00:00:00Z"} for r in repos]}).encode())
     abrir.chamadas = chamadas
     return abrir
@@ -31,7 +31,7 @@ def test_aprende_na_primeira_e_avisa_so_novo(tmp_path):
     p = get_paths(tmp_path).ensure()
     a = abrir_com(["Lucas-blip-png/dkb-pc-recomp", "x/zelda-recomp"])
     assert R.rodar(p, a, T0) == []  # primeira: só aprende
-    assert R.rodar(p, a, T0 + 3600) == [] and len(a.chamadas) == 1  # mesmo dia: nem consulta
+    assert R.rodar(p, a, T0 + 3600) == [] and len(a.chamadas) == len(R.TOPICOS)  # mesmo dia: nem consulta de novo
     b = abrir_com(["Lucas-blip-png/dkb-pc-recomp", "x/zelda-recomp", "y/mario-port"])
     avisos = R.rodar(p, b, T0 + 86400)
     assert len(avisos) == 1 and "y/mario-port" in avisos[0] and "NÃO verificado" in avisos[0]
