@@ -21,7 +21,11 @@ Estado de cada requisito: `docs/execution/MASTER_REQUIREMENTS.md` e `docs/execut
    Se o NVENC não funcionar, ele volta sozinho para QuickSync. Para voltar quando quiser: "Sunshine - voltar para
    QuickSync". (Em 23/10 a automação já tinha anotado que a NVIDIA não conseguiu codificar a tela virtual.)
 3. Testar jogando: DMC3 (Vergil), save states L4/R4/L5, um cheat retrô, uma tradução, baixar pelo painel, as coleções.
-4. Deck do irmão (instalador e guia na pasta Downloads) e o POCO por USB uma vez (`mobile/README.md`).
+4. Deck do irmão (instalador e guia na pasta Downloads).
+6. **POCO X7:** instalar o Tailscale na mesma conta (o app do celular só fala com o Deck pelo Tailscale). Depois,
+   depuração por Wi-Fi → "Parear com código" e me passar o IP do Tailscale do POCO + porta + código; ou um cabo USB
+   uma vez (`mobile/README.md`).
+7. Testar jogos que vieram do RG505: Sonic (Master System) e Castlevania SOTN (PS1) já estão na biblioteca.
 5. RetroAchievements: `/conquistas configurar <usuário> <chave>`.
 
 ## 2. Ainda falta do projeto (trabalho meu, não depende de você)
