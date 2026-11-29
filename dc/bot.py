@@ -148,6 +148,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/desejo <jogo> — lista de desejos: confiro 1x por dia e aviso quando aparecer fonte ou PT-BR · /desejos mostra · /desejo tirar <nome>
 /resumo [dias] — o que você jogou, baixou e zerou (semana por padrão); chega sozinho domingo 20h · /resumo semanal nao
 /silencioso — o que muda quando você joga (downloads limitados, tradução em prioridade baixa) · sim|nao · limite <MB/s>
 /fila — downloads em ordem (ou pergunte "o que está baixando?") · /prioriza <nome> — passa para o primeiro lugar
@@ -720,6 +721,13 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd in ("/desejo", "/desejos"):
+            from . import desejos
+            if not args:
+                return desejos.texto(P)
+            if args[0].lower() in ("tirar", "remover"):
+                return desejos.remover(P, " ".join(args[1:]))
+            return desejos.adicionar(P, " ".join(args))
         if cmd in ("/resumo", "/diario"):
             from . import diario
             if args[:1] == ["semanal"] and len(args) > 1:
@@ -2226,6 +2234,13 @@ class Bot:
                             self.send(self.cfg["notify_chat"], aviso)
             except Exception as e:  # noqa: BLE001
                 self.log(f"ports nativos: {e}")
+            try:  # lista de desejos: radar (2 jogos por vez, cada um 1x por dia)
+                from . import busca, desejos
+                for aviso in desejos.radar(self.paths, busca.pesquisar):
+                    if self.cfg.get("notify_chat"):
+                        self.send(self.cfg["notify_chat"], aviso)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"desejos: {e}")
             try:  # ports instalados com versão nova: atualiza sozinho (na tomada, sem jogo aberto)
                 from . import ports_atualizar
                 from .power import read_power
