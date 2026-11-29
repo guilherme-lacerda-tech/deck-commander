@@ -295,6 +295,11 @@ def intencao(texto: str) -> str | None:
     m = re.match(r"^(instala|manda|coloca|passa) (o |a |esse |este )?(.+?) (no|pro|para o|pra) (rg505|rg|anbernic)$", t)
     if m:
         return f"/instalar {m.group(3)} = rg505"
+    m = re.match(r"^(traz|trazer|traga|copia|passa|puxa) (o |a |esse |este )?(.+?) (do|da) (rg505|rg|anbernic)( (pro|para o|pra|no) deck)?$", t)
+    if m:
+        return f"/trazer_rg505 {m.group(3)}"
+    if re.match(r"^(jogos|o que tem) (do|no) (rg505|rg|anbernic)( que nao (esta|ta) no deck)?$", t):
+        return "/trazer_rg505"
     m = re.search(r"(jogos?|algo) (parecidos?|tipo|igual|como) (com |a |ao |o )?(.+)$", t)
     if m and len(m.group(4)) > 1:
         return "/parecidos " + m.group(4)

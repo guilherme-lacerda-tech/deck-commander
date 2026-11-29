@@ -33,7 +33,7 @@ LOG = BASE / "rg505_agente.log"
 PASTAS = {"PSP": "psp", "PSX": "psx", "PS2": "ps2", "GBA": "gba", "GB": "gb", "GBC": "gbc", "NES": "nes",
           "SNES": "snes", "N64": "n64", "NDS": "nds", "3DS": "3ds", "CUBE": "gc", "GC": "gc", "MS": "mastersystem",
           "MASTERSYSTEM": "mastersystem", "GENESIS": "genesis", "MD": "genesis", "SWITCH": "switch", "DC": "dreamcast",
-          "DREAMCAST": "dreamcast"}
+          "DREAMCAST": "dreamcast", "ST": "saturn", "SATURN": "saturn"}
 EXT = re.compile(r"\.(iso|cso|chd|pbp|cue|bin|img|gba|gb|gbc|nes|sfc|smc|z64|n64|v64|nds|3ds|cci|cia|rvz|gcm|wbfs|"
                  r"sms|md|gen|smd|nsp|xci|nsz|gdi|cdi|zip|7z)$", re.I)
 _ENV = dict(os.environ, MSYS_NO_PATHCONV="1")
@@ -116,8 +116,12 @@ def jogos_de(listagem: str, raiz: str) -> list[dict]:
         console = PASTAS.get(partes[0].upper()) if len(partes) > 1 else None
         if not console or any(p.lower() in ("cheats", "config", "nand", "log", "sdmc", "sysdata") for p in partes):
             continue
+        ext = partes[-1].rsplit(".", 1)[-1].lower()
+        if console == "nes" and ext in ("sfc", "smc"):  # o dono guarda SNES na pasta NES do RG505
+            console = "snes"
         titulo = re.sub(r"\.[^.]+$", "", partes[-1])
         titulo = re.sub(r"^\d{4} - ", "", titulo)  # "0346 - Daxter (USA)" -> "Daxter (USA)"
+        titulo = re.sub(r"\s*\(Track \d+\)$", "", titulo)  # faixa de CD não é o nome do jogo
         out.append({"titulo": titulo, "console": console, "caminho": c})
     return out
 
@@ -264,6 +268,73 @@ def processar_fila() -> list[str]:
         except Exception as e:  # noqa: BLE001 - registra e segue para o próximo pedido
             try:
                 _ssh(f"cd ~/deck-commander && python3 -m dc.universal concluir rg505 {_q(job['id'])} erro {_q(str(e)[:200])}")
+            except RuntimeError:
+                pass
+            feitos.append(f"erro {job['titulo']}: {e}")
+    return feitos
+
+
+def arquivos_do_jogo(origem: str, ler_texto) -> list[str]:
+    """Todos os arquivos de um jogo no RG505: .cue -> o .cue e cada FILE; .m3u -> cada disco (e as faixas dele)."""
+    pasta = origem.rsplit("/", 1)[0]
+    ext = origem.rsplit(".", 1)[-1].lower()
+    if ext == "cue":
+        faixas = re.findall(r'^\s*FILE\s+"?(.+?)"?\s+\w+\s*$', ler_texto(origem), re.M | re.I)
+        return [origem] + [f"{pasta}/{f}" for f in faixas if "/" not in f and ".." not in f]
+    if ext == "m3u":
+        out = [origem]
+        for ln in ler_texto(origem).splitlines():
+            ln = ln.strip()
+            if ln and not ln.startswith("#") and "/" not in ln and ".." not in ln:
+                out += arquivos_do_jogo(f"{pasta}/{ln}", ler_texto)
+        return list(dict.fromkeys(out))
+    return [origem]
+
+
+def _sha256(p: Path) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def trazer(job: dict) -> str:
+    """Copia um jogo do RG505 para o Deck (pedido feito no Deck: /trazer_rg505 ou painel)."""
+    arquivos = arquivos_do_jogo(job["origem"], lambda p: adb("shell", f"cat {_q(p)}"))
+    nomes = [a.rsplit("/", 1)[-1] for a in arquivos]
+    if len(set(nomes)) != len(nomes):
+        raise RuntimeError("dois arquivos com o mesmo nome no jogo")
+    with tempfile.TemporaryDirectory(prefix="dc-trazer-") as tmp:
+        somas = []
+        for a, n in zip(arquivos, nomes):
+            esperado = adb("shell", f"stat -c %s {_q(a)}").strip()
+            local = Path(tmp) / n
+            adb("pull", a, str(local), timeout=6 * 3600)
+            if not local.is_file() or str(local.stat().st_size) != esperado:
+                raise RuntimeError(f"{n}: o tamanho copiado não bate com o do RG505")
+            somas.append(f"{_sha256(local)}  {n}")
+        (Path(tmp) / "SHA256SUMS").write_text("\n".join(somas) + "\n", encoding="utf-8")
+        area = _ssh(f"cd ~/deck-commander && python3 -m dc.trazer_rg505 area {_q(job['id'])}").strip()
+        subprocess.run(["scp", "-i", CHAVE, "-o", "BatchMode=yes", *[str(Path(tmp) / n) for n in nomes + ["SHA256SUMS"]],
+                        f"{DECK}:{area}/"], check=True, capture_output=True, timeout=6 * 3600, creationflags=SEM_JANELA)
+    return _ssh(f"cd ~/deck-commander && python3 -m dc.trazer_rg505 receber {_q(job['id'])}", timeout=3600).strip()
+
+
+def processar_trazer() -> list[str]:
+    feitos = []
+    try:
+        jobs = json.loads(_ssh("cd ~/deck-commander && python3 -m dc.trazer_rg505 pendentes") or "[]")
+    except (RuntimeError, ValueError) as e:
+        return [f"não li os pedidos ({e})"]
+    for job in jobs:
+        try:
+            _ssh(f"cd ~/deck-commander && python3 -m dc.trazer_rg505 copiando {_q(job['id'])}")
+            feitos.append(trazer(job))
+        except Exception as e:  # noqa: BLE001 - registra no Deck e segue para o próximo
+            try:
+                _ssh(f"cd ~/deck-commander && python3 -m dc.trazer_rg505 erro {_q(job['id'])} {_q(str(e)[:200])}")
             except RuntimeError:
                 pass
             feitos.append(f"erro {job['titulo']}: {e}")
@@ -428,6 +499,19 @@ def main(argv: list[str]) -> int:
     if not ADB or not DECK:
         log("faltam os endereços em rg505_agente.json (adb e deck)")
         return 2
+    trava = BASE / "agente.trava"  # uma cópia de jogo grande passa de 10 min: a próxima rodada não começa junto
+    try:
+        if trava.exists() and time.time() - trava.stat().st_mtime < 8 * 3600:
+            log("rodada anterior ainda trabalhando; pulo esta")
+            return 0
+        trava.write_text(str(os.getpid()))
+        return _rodada()
+    finally:
+        if trava.exists() and trava.read_text().strip() == str(os.getpid()):
+            trava.unlink()
+
+
+def _rodada() -> int:
     try:  # o PC também é aparelho do ecossistema (anfitrião de streaming), mesmo com o RG505 desligado
         enviar_como(batimento_pc(), "pc")
     except Exception as e:  # noqa: BLE001
@@ -440,6 +524,8 @@ def main(argv: list[str]) -> int:
             log("fila: " + r)
         for r in aplicar_saves():
             log("saves contínuos: " + r)
+        for r in processar_trazer():
+            log("RG505 -> Deck: " + r)
         try:
             log(copiar_saves())
         except Exception as e:  # noqa: BLE001 - cópia de save nunca derruba o resto

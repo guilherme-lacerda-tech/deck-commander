@@ -1234,6 +1234,23 @@ def resumo(p: Ponte, a: dict) -> dict:
     return {"ok": True, "texto": diario.resumo(p.paths, p.qbt, dias=int(a.get("dias", 7) or 7))}
 
 
+def rg505_jogos(p: Ponte, a: dict) -> dict:
+    """Jogos que só estão no RG505 (podem vir para o Deck; o PC copia)."""
+    from . import trazer_rg505 as T, universal as U
+    itens = T.so_no_rg505(p.paths)
+    for x in itens:
+        x["console_nome"] = U.CONSOLES.get(x["console"], x["console"])
+    return {"ok": True, "itens": itens}
+
+
+def rg505_trazer(p: Ponte, a: dict) -> dict:
+    from . import trazer_rg505 as T
+    msg, cands = T.pedir(p.paths, str(a.get("titulo", "")))
+    if cands:
+        return {"ok": False, "erro": "Mais de um jogo com esse nome: use o Telegram (/trazer_rg505)."}
+    return {"ok": True, "texto": msg}
+
+
 def desejos(p: Ponte, a: dict) -> dict:
     from . import desejos as D
     return {"ok": True, "itens": [d["texto"] for d in D.lista(p.paths)]}
@@ -1284,7 +1301,7 @@ ACOES = {f.__name__: f for f in (
     musica_midia, musica_playlist, musica_salvar, musica_conectar, pc_tv, espaco_sugestoes, familia, familia_salvar,
     familia_atualizar, familia_puxar, melhorias, melhorias_definir, contexto, retro, retro_definir, retro_jogos, perfil_definir, continuar_definir, voltar_tempo, saves_copias, saves_voltar, detonado, detonado_capitulo,
     emulador_definir, biblioteca_importar, atualizar, ports, ports_definir, conquistas, conquistas_salvar,
-    conquistas_sair, buscar, buscar_baixar, saude, resumo, desejos, desejos_mudar, viagem, cheats_jogos, cheats)}
+    conquistas_sair, buscar, buscar_baixar, saude, resumo, desejos, desejos_mudar, rg505_jogos, rg505_trazer, viagem, cheats_jogos, cheats)}
 ACOES["downloads_pausar"] = lambda p, a: _pausar(p, a, True)
 ACOES["downloads_retomar"] = lambda p, a: _pausar(p, a, False)
 

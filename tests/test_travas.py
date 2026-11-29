@@ -74,7 +74,7 @@ def test_todo_comando_da_ajuda_e_atendido(tmp_path):
     """Falha antiga (risco): comando anunciado no /help que o bot responde "Comando desconhecido"."""
     from dc import bot
     from dc.paths import get_paths
-    cmds = sorted(set(re.findall(r"^(/[a-z_]+)", bot.HELP, re.MULTILINE)))
+    cmds = sorted(set(re.findall(r"^(/[a-z0-9_]+)", bot.HELP, re.MULTILINE)))
     x = bot.Bot(get_paths(tmp_path).ensure(), "T")
     x.cfg["allowed"] = [1]
     x.send = lambda *a, **k: None

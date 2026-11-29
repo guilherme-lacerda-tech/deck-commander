@@ -545,13 +545,13 @@ function TelaInicio({ ir }) {
     const NOMES = { retro: "Retrô", cheats: "Cheats", saves: "Saves", detonado: "Detonado", qualidade: "Qualidade",
         musica: "Música", buscar: "Buscar jogos", downloads: "Downloads", atalhos: "Biblioteca", transferir: "Transferir",
         desinstalar: "Desinstalar", pc: "Jogos do PC", traducao: "Tradução", conquistas: "Conquistas", telegram: "Telegram",
-        familia: "Família", saude: "Aparelhos", resumo: "Resumo", desejos: "Desejos", viagem: "Viagem" };
+        familia: "Família", saude: "Aparelhos", resumo: "Resumo", desejos: "Desejos", rg505: "Do RG505", viagem: "Viagem" };
     const ICONE = { retro: "retro", cheats: "cheats", saves: "saves", detonado: "detonado", qualidade: "qualidade",
         musica: "musica", buscar: "buscar", downloads: "download", atalhos: "biblioteca", transferir: "transferir",
         desinstalar: "desinstalar", pc: "pc", traducao: "traducao", conquistas: "conquistas", telegram: "telegram",
-        familia: "familia", saude: "saude", resumo: "resumo", desejos: "desejos", viagem: "viagem" };
+        familia: "familia", saude: "saude", resumo: "resumo", desejos: "desejos", rg505: "aparelhos", viagem: "viagem" };
     const GRUPOS = [["Jogar", ["retro", "cheats", "saves", "detonado", "qualidade", "musica"]],
-        ["Biblioteca", ["buscar", "downloads", "atalhos", "transferir", "desinstalar", "pc"]],
+        ["Biblioteca", ["buscar", "downloads", "atalhos", "rg505", "transferir", "desinstalar", "pc"]],
         ["Ecossistema", ["saude", "resumo", "desejos", "viagem", "traducao", "conquistas", "telegram", "familia"]]];
     const perguntas = d && d.ok && d.perguntas ? d.perguntas : 0;
     const doJogo = UTEIS[modo];
@@ -666,6 +666,30 @@ function TelaDesejos() {
             Msg(msg)),
         d && d.ok && d.itens.length ? Sec("Na lista", d.itens.map((t, i) => Item(t, "Tocar para tirar da lista",
             () => confirmar("Tirar da lista?", t, "Tirar", () => fazer("desejos_mudar", { texto: t, tirar: true })), "d" + i))) : null);
+}
+
+function TelaRG505() {
+    const [d, recarregar] = useDados("rg505_jogos");
+    const [filtro, setFiltro] = SP_REACT.useState("");
+    const [console_, setConsole] = SP_REACT.useState("todos");
+    const [msg, ocupado, fazer] = useAcao(recarregar);
+    const itens = d && d.ok ? d.itens : [];
+    const consoles = [...new Set(itens.map((x) => x.console_nome))].sort();
+    const q = filtro.trim().toLowerCase();
+    const vis = itens.filter((x) => (console_ === "todos" || x.console_nome === console_) && (!q || x.titulo.toLowerCase().includes(q)));
+    const apoio = (x) => x.pedido === "pendente" || x.pedido === "copiando" ? "Vindo para o Deck…" :
+        x.pedido === "erro" ? "Falhou: tocar para tentar de novo" : !x.abre ? "O Deck ainda não abre este console" : x.console_nome;
+    return h("div", null,
+        Sec("Só no RG505", Carregando(d),
+            Txt(itens.length ? `${itens.length} jogos estão no RG505 e não no Deck. Tocar traz a cópia pelo PC, com o RG505 ligado; depois aparece na biblioteca (e fica disponível para o celular).`
+                : "Todo jogo do RG505 já está no Deck.", { color: COR.apoio, fontSize: "12px" }),
+            itens.length ? Lista("Console", [{ data: "todos", label: "Todos" }, ...consoles.map((c) => ({ data: c, label: c }))], console_, setConsole) : null,
+            itens.length ? Campo("Procurar", filtro, setFiltro) : null,
+            Msg(msg)),
+        vis.length ? Sec(console_ === "todos" ? "Jogos" : console_, vis.slice(0, 60).map((x, i) => Item(x.titulo, apoio(x),
+            () => x.abre && x.pedido !== "pendente" && x.pedido !== "copiando" &&
+                confirmar("Trazer para o Deck?", x.titulo, "Trazer", () => fazer("rg505_trazer", { titulo: x.titulo })), "r" + i)),
+            vis.length > 60 ? Txt(`+${vis.length - 60}: use o filtro`, { color: COR.apoio, fontSize: "12px" }) : null) : null);
 }
 
 function TelaViagem() {
@@ -1283,12 +1307,12 @@ function TelaDetonado() {
             Txt("Fonte: " + (d.fonte_nome || "StrategyWiki") + " (" + d.jogo + "), licença " + (d.licenca || "CC BY-SA") + " — traduzido pela IA do Deck Commander.", { opacity: 0.6 }, "fonte")) : null);
 }
 
-const TELAS = { cheats: TelaCheats, saude: TelaSaude, resumo: TelaResumo, desejos: TelaDesejos, viagem: TelaViagem, buscar: TelaBuscar, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
+const TELAS = { cheats: TelaCheats, saude: TelaSaude, resumo: TelaResumo, desejos: TelaDesejos, rg505: TelaRG505, viagem: TelaViagem, buscar: TelaBuscar, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
     transferir: TelaTransferir, qualidade: TelaQualidade, desinstalar: TelaDesinstalar, atalhos: AtalhosPanel, retro: TelaRetro, saves: TelaSaves,
     conquistas: TelaConquistas };
 
 const TITULOS = { buscar: "Buscar jogos", cheats: "Cheats", saude: "Aparelhos", resumo: "Resumo da semana",
-    desejos: "Lista de desejos", viagem: "Modo viagem", detonado: "Detonado", telegram: "Telegram", downloads: "Downloads",
+    desejos: "Lista de desejos", rg505: "Só no RG505", viagem: "Modo viagem", detonado: "Detonado", telegram: "Telegram", downloads: "Downloads",
     traducao: "Tradução", pc: "Jogos do PC", musica: "Música", familia: "Família", transferir: "Transferir",
     qualidade: "Qualidade e controles", desinstalar: "Desinstalar", atalhos: "Biblioteca e desempenho", retro: "Retrô",
     saves: "Saves", conquistas: "Conquistas" };

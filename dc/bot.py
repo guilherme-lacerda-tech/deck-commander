@@ -141,6 +141,7 @@ Aviso aqui quando o download terminar.
 /pedir <jogo> — (convidado) pede um jogo ao dono, que decide se baixa
 /papel — quem usa o bot e o perfil de cada um (dono / convidado) · /papel <número> convidado
 /parear <aparelho> — código para ligar o app do celular · /revogar <aparelho> — corta o acesso dele
+/trazer_rg505 [jogo] — jogos que só estão no RG505; com o nome, copia para o Deck (ou: "traz Suikoden do RG505")
 /instalar <jogo> = rg505 — manda um jogo do Deck para o RG505 (ou: "instala Okami no RG505"); o PC copia quando o RG505 estiver ligado
 /oquejogar — sugestão do que jogar agora · /surpresa [filtro] — sorteia um jogo seu (ex.: /surpresa psp pt)
 /saude — todos os aparelhos: o que está bem e o que precisa de atenção (avisos chegam sozinhos, sem repetir)
@@ -978,6 +979,14 @@ class Bot:
                 return f"Acesso do {nome} cortado." if api.revogar(P, nome) else f"{nome} não tinha acesso."
             return (f"Código para parear o {nome}: {api.novo_codigo(P, nome)}\nVale 10 minutos e uma vez só. "
                     "Digite no app Deck Commander do aparelho.")
+        if cmd in ("/trazer_rg505", "/dorg505"):  # RG505 -> Deck (o PC copia)
+            from . import trazer_rg505 as T
+            if not args:
+                return T.texto(P)
+            msg, cands = T.pedir(P, " ".join(args))
+            if cands:
+                return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands)
+            return msg
         if cmd == "/instalar":
             txt = " ".join(args)
             jogo, _, destino = txt.rpartition("=") if "=" in txt else (txt, "", "rg505")
@@ -1338,6 +1347,9 @@ class Bot:
                 diario.marcar_enviado(self.paths)  # antes de mandar: erro no envio não vira repetição em laço
                 self.send(self.cfg["notify_chat"], diario.resumo(self.paths, self.qbt))
             for m in universal.avisos(self.paths, "rg505"):
+                self.send(self.cfg["notify_chat"], m)
+            from . import trazer_rg505
+            for m in trazer_rg505.avisos(self.paths):
                 self.send(self.cfg["notify_chat"], m)
 
     def notify_ports_atualizados(self) -> None:
