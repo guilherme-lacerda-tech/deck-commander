@@ -46,12 +46,12 @@ PENDENTE · BLOQUEADO (depende de algo externo).
 | 7 | Página do jogo | PARCIAL | Capa, fundo, sinopse PT, ano, dev, publicadora, franquia, gêneros, plataformas, modos, onde está, estado, avaliação. Pendentes: duração (fonte autorizada), trailers, capturas, edições, desempenho medido, horas |
 | 8 | Ações | PARCIAL | Jogar/Continuar, streaming (jogos do PC), baixar do RG505/PC, onde baixar, instalar no RG505, lista/estados, favoritar, avaliar. Pendentes: escolher edição/dispositivo, traduzir, liberar espaço, saves, detonado, franquia |
 | 9 | Emulação/nativo/streaming | PARCIAL | Jogos do PC já abrem por streaming (dc/pc_remoto: acorda e espera o Sunshine). Falta o seletor "como jogar" por jogo |
-| 10 | Biblioteca universal sem espelhar | FEITO (regra) | Catálogo compartilhado; arquivos só por pedido; falta seletor de vários destinos na página |
+| 10 | Biblioteca universal sem espelhar | FEITO | "Baixar em…" por aparelho (Deck, RG505, celular, PC), vários destinos, só caminhos reais; "onde roda" (Só Steam Deck, RG505*, Celular*) |
 | 11 | Minha lista | PARCIAL | Estados novos (próximo, quero de novo, sem interesse, arquivado) + aba Minha lista. Pendentes: ordenar prioridades, listas próprias |
 | 12 | Avaliações | FEITO (registro) | Não gostei/Gostei/Adorei + motivos dos dois lados, editável; sem interesse ≠ não gostei. Uso nas recomendações: §15 |
-| 13 | DNA dos jogos | PARCIAL | Camada 1 feita (29/11): gêneros/modos/ano/franquia do Wikidata por jogo em data/play-dna.json, coletados pelo bot (6 a cada 30 min, sem jogo aberto). Falta: camada estimada pela IA local (linearidade, puzzles, exploração…) com origem e confiança |
-| 14 | Perfil gamer | PARCIAL | perfil-gamer.json com as preferências iniciais (editável pela API /v1/play/perfil). Falta tela e aprendizado |
-| 15 | Recomendações explicadas | PARCIAL | "Porque você gosta de hack and slash", "Porque você jogou X". Falta usar avaliações e grau de descoberta |
+| 13 | DNA dos jogos | PARCIAL | Camada 1 (Wikidata: gêneros/modos/ano/franquia) e camada 2 (estimativa da IA local do PC, qwen2.5:7b: combate, espadas, chefes, linearidade, exploração, puzzles, história, dificuldade, terror, duração, confiança), marcada como estimativa; a IA do PC espera com a GPU ocupada. Falta: revisar a confiança (a IA tende a dizer "alta") |
+| 14 | Perfil gamer | FEITO | Aba Perfil: o que foi aprendido (preferências iniciais + avaliações + motivos), ajuste à mão, voltar ao aprendido, nível de descoberta |
+| 15 | Recomendações explicadas | PARCIAL | Ordenadas pela afinidade com o perfil ("Combina: combate intenso, espadas"), parte fora do habitual conforme o nível de descoberta. Falta: aprender com recomendações ignoradas |
 | 16 | Descoberta rápida (Tinder) | FEITO | Aba Descobrir: um jogo por vez, quero/talvez/sem interesse/ver mais/desfazer, Y e X no controle; nada baixa |
 | 17 | O que jogar agora? | FEITO | Aba Agora?: tempo + intenção; só instalado/streaming; motivo em cada sugestão. Falta: bateria e rede no cálculo |
 | 18 | Franquias e maratonas | PARCIAL | Página do jogo mostra a franquia em ordem de lançamento e os parecidos. Falta: página própria da franquia e maratona |
@@ -68,8 +68,8 @@ PENDENTE · BLOQUEADO (depende de algo externo).
 | 29 | Família | BASE | Modo Família existe; falta integração no Play |
 | 30 | Companheiro durante o jogo | FEITO (Decky) | O painel do Decky faz esse papel no Deck |
 | 31 | Recapitulação | PENDENTE | Só com dados reais (última sessão, save) |
-| 32 | Vários aparelhos | PARCIAL | Mesma API e frontend; celular (POCO) depois, como o dono pediu |
-| 33 | Desempenho | PARCIAL | Fileiras de rede sob demanda (IntersectionObserver), capas com loading=lazy, cache de imagens limitado a 400 MB, falhas não travam a tela |
+| 32 | Vários aparelhos | PARCIAL | Celular: aba Play no app (mesmo frontend), Baixar no celular (testado de verdade: Sonic, hash igual), streaming do PC; Wi-Fi/Tailscale do POCO acertados |
+| 33 | Desempenho | PARCIAL | Medido: Descobrir 9,4 s → 0,03 s; página do jogo 4,4 s → 0,1 s (abre com o que está no Deck e completa depois); fichas e descoberta aquecidas em segundo plano; pré-carga no foco e das próximas cartas. Falta: medir no celular pelo Tailscale |
 | 34 | Game Passport | PARCIAL | estados-jogos.json concentra lista/estado/avaliação; ficha em cache |
 | 35 | IA com propósito | PENDENTE | IA local (Ollama no Deck) para DNA/linguagem natural, sempre opcional |
 | 36 | Segurança | FEITO (regras) | Nada baixa por lista; cópias conferidas por hash; API local/Tailscale |
