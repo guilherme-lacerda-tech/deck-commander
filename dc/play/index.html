@@ -11,15 +11,31 @@
   <div class="marca">Commander <b>Play</b></div>
   <nav class="abas" id="abas">
     <button class="aba f" data-aba="inicio">Início</button>
+    <button class="aba f" data-aba="descobrir">Descobrir</button>
+    <button class="aba f" data-aba="agora">Agora?</button>
     <button class="aba f" data-aba="lista">Minha lista</button>
     <button class="aba f" data-aba="buscar">Buscar</button>
   </nav>
-  <div class="dicas" id="dicas"><span class="bt">A</span> abrir <span class="bt">B</span> voltar <span class="bt">Y</span> minha lista <span class="bt">LB</span><span class="bt">RB</span> abas</div>
+  <div class="dicas" id="dicas"><span class="bt">A</span> abrir <span class="bt">B</span> voltar <span class="bt">Y</span> minha lista <span class="bt">X</span> talvez <span class="bt">LB</span><span class="bt">RB</span> abas</div>
 </header>
 
 <main id="inicio" class="tela">
   <section class="destaque" id="destaque" aria-live="polite"></section>
   <div id="fileiras"></div>
+</main>
+
+<main id="descobrir" class="tela" hidden>
+  <section class="swipe" id="swipe"></section>
+</main>
+
+<main id="agora" class="tela" hidden>
+  <div class="agora">
+    <h2>O que jogar agora?</h2>
+    <p class="apoio">Só sugiro o que dá para começar já: instalado no Deck ou por streaming do PC.</p>
+    <h3>Quanto tempo você tem?</h3><div class="chips" id="tempos"></div>
+    <h3>Que tipo de experiência?</h3><div class="chips" id="intencoes"></div>
+  </div>
+  <div id="agora-res"></div>
 </main>
 
 <main id="lista" class="tela" hidden>

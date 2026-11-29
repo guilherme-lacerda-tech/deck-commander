@@ -141,6 +141,70 @@ async function carregarLista() {
   focarPrimeiro();
 }
 
+// ---------------------------------------------------------------------------------------------- descoberta rápida
+let PILHA_D = [], POS_D = 0, FEITAS = [];
+async function carregarDescobrir() {
+  const sw = $("#swipe");
+  if (!PILHA_D.length) {
+    sw.replaceChildren(el("p", { class: "carregando" }, "Separando jogos que você ainda não conhece…"));
+    const d = await api("/v1/play/descobrir");
+    if (d.erro) { sw.replaceChildren(el("p", { class: "falha" }, d.erro)); return; }
+    PILHA_D = d.itens || []; POS_D = 0;
+  }
+  mostrarCarta();
+}
+async function mostrarCarta() {
+  const sw = $("#swipe");
+  const x = PILHA_D[POS_D];
+  if (!x) { sw.replaceChildren(el("p", { class: "vazio" }, "Você viu todos de hoje. Amanhã tem mais.")); return; }
+  const poster = el("img", { class: "poster", alt: "", src: imgUrl(x) });
+  poster.addEventListener("error", () => poster.removeAttribute("src"));
+  const sin = el("p", { class: "sinopse" }, "Carregando a sinopse…");
+  const escolher = (estado, txt) => async () => {
+    const r = await api("/v1/play/acao", { acao: "marcar", estado, ref: x.ref, titulo: x.titulo, console: x.console });
+    if (!r.ok) { aviso(r.erro, true); return; }
+    if (estado === "quero") aviso(x.titulo + " entrou na sua lista.");
+    FEITAS.push(x); POS_D++; HOME = null; mostrarCarta();
+  };
+  const desfazer = async () => {
+    const y = FEITAS.pop(); if (!y) return;
+    await api("/v1/play/acao", { acao: "marcar", estado: "limpar", ref: y.ref, titulo: y.titulo, console: y.console });
+    POS_D = Math.max(0, POS_D - 1); mostrarCarta();
+  };
+  sw.replaceChildren(el("div", null, poster), el("div", null,
+    el("div", { class: "motivo-grande" }, x.motivo || ""),
+    el("h1", null, x.titulo),
+    el("div", { class: "meta" }, [x.console_nome, x.info].filter(Boolean).map((m) => el("span", null, m))),
+    sin,
+    el("div", { class: "botoes" },
+      el("button", { class: "btn principal f", onclick: escolher("quero") }, "Quero jogar"),
+      el("button", { class: "btn f", onclick: escolher("talvez") }, "Talvez depois"),
+      el("button", { class: "btn f", onclick: escolher("sem_interesse") }, "Não tenho interesse"),
+      el("button", { class: "btn f", onclick: () => abrirPagina(x) }, "Ver mais"),
+      FEITAS.length ? el("button", { class: "btn f", onclick: desfazer }, "Desfazer") : null),
+    el("p", { class: "contador" }, `${POS_D + 1} de ${PILHA_D.length} · nada é baixado aqui`)));
+  sw.querySelector(".btn.principal").focus();
+  const j = await api("/v1/play/jogo?" + new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" }));
+  if (PILHA_D[POS_D] === x) sin.textContent = j.sobre ? j.sobre.texto : "Sem sinopse confiável deste jogo.";
+}
+
+// ---------------------------------------------------------------------------------------------- o que jogar agora
+const AG = { tempo: "", intencao: "" };
+async function carregarAgora() {
+  const d = await api("/v1/play/agora?" + new URLSearchParams(AG));
+  if (d.erro) { $("#agora-res").replaceChildren(el("p", { class: "falha" }, d.erro)); return; }
+  const chips = (alvo, opcoes, chave) => $(alvo).replaceChildren(...Object.entries(opcoes).map(([k, t]) =>
+    el("button", { class: "chip f" + (AG[chave] === k ? " on" : ""), onclick: () => { AG[chave] = AG[chave] === k ? "" : k; carregarAgora(); } }, t)));
+  const foco = document.activeElement && document.activeElement.textContent;
+  chips("#tempos", d.tempos, "tempo");
+  chips("#intencoes", d.intencoes, "intencao");
+  const res = $("#agora-res"); res.replaceChildren();
+  montarFileira({ id: "agora", titulo: d.itens.length ? "Sugestões para agora" : "Nada combina com isso agora",
+    motivo: d.aviso || "Do que combina mais para o que combina menos", itens: d.itens }, res);
+  const mesmo = [...document.querySelectorAll("#agora .chip")].find((c) => c.textContent === foco);
+  (mesmo || document.querySelector("#agora .chip"))?.focus();
+}
+
 // ---------------------------------------------------------------------------------------------- busca
 let tBusca;
 $("#q").addEventListener("input", () => {
@@ -159,8 +223,10 @@ $("#q").addEventListener("input", () => {
 
 // ---------------------------------------------------------------------------------------------- página do jogo
 let VOLTA = null;
+const PILHA = [];
 async function abrirPagina(x) {
-  VOLTA = { foco: document.activeElement, scroll: window.scrollY };
+  if (!$("#pagina").hidden && PILHA.length) PILHA.push(x); else { PILHA.length = 0; PILHA.push(x);
+    VOLTA = { foco: document.activeElement, scroll: window.scrollY }; }
   const p = $("#pagina");
   p.hidden = false; p.scrollTop = 0;
   p.replaceChildren(el("div", { class: "corpo" }, el("div"), el("p", { class: "carregando" }, "Carregando " + x.titulo + "…")));
@@ -173,6 +239,8 @@ async function abrirPagina(x) {
 function fecharPagina() {
   const p = $("#pagina");
   if (p.hidden) return false;
+  if (PILHA.length > 1) { PILHA.pop(); const ant = PILHA.pop(); abrirPagina(ant); return true; }
+  PILHA.length = 0;
   p.hidden = true; p.replaceChildren();
   if (VOLTA) { window.scrollTo(0, VOLTA.scroll); if (VOLTA.foco && document.contains(VOLTA.foco)) VOLTA.foco.focus({ preventScroll: true }); }
   return true;
@@ -236,12 +304,20 @@ function renderPagina(j) {
       el("div", { class: "secao" }, el("h3", null, "Gostei de…"), motivos("gostei", false)),
       el("div", { class: "secao" }, el("h3", null, "Não gostei de…"), motivos("nao_gostei", true)),
       linhas.length ? el("dl", { class: "ficha" }, linhas.map(([k, v]) => [el("dt", null, k), el("dd", null, [].concat(v).join(", "))])) : null,
-      f.fonte ? el("div", { class: "fonte" }, "Ficha técnica: " + f.fonte) : null)));
+      f.fonte ? el("div", { class: "fonte" }, "Ficha técnica: " + f.fonte) : null)),
+    el("div", { class: "relacionados", id: "rel" }));
+  for (const tipo of ["franquia", "parecidos"]) {
+    api("/v1/play/relacionados?" + new URLSearchParams({ titulo: j.titulo, tipo })).then((r) => {
+      if (p.hidden || !r.itens || !r.itens.length) return;
+      montarFileira({ id: "rel-" + tipo, titulo: r.titulo, itens: r.itens }, $("#rel"));
+    });
+  }
   (p.querySelector(".btn.principal") || p.querySelector(".f"))?.focus();
 }
 
 async function abrirPaginaSemVolta(x) {
   const volta = VOLTA;
+  PILHA.pop();
   await abrirPagina(x);
   VOLTA = volta;
 }
@@ -254,11 +330,13 @@ function irAba(nome) {
   window.scrollTo(0, 0);
   if (nome === "inicio" && !$("#fileiras").children.length) carregarInicio();
   else if (nome === "lista") carregarLista();
+  else if (nome === "descobrir") carregarDescobrir();
+  else if (nome === "agora") carregarAgora();
   else if (nome === "buscar") $("#q").focus();
   else focarPrimeiro();
 }
 for (const b of document.querySelectorAll(".aba")) b.addEventListener("click", () => irAba(b.dataset.aba));
-const ABAS = ["inicio", "lista", "buscar"];
+const ABAS = ["inicio", "descobrir", "agora", "lista", "buscar"];
 const abaAtual = () => ABAS.find((a) => !document.getElementById(a).hidden) || "inicio";
 
 // ---------------------------------------------------------------------------------------------- navegação espacial
@@ -306,6 +384,7 @@ function voltar() {
   if (abaAtual() !== "inicio") irAba("inicio");
 }
 function acaoY() {
+  if (abaAtual() === "descobrir" && $("#pagina").hidden) { $("#swipe .btn.principal")?.click(); return; }
   const a = document.activeElement;
   if (!a || !a.classList.contains("cartao")) return;
   const titulo = a.dataset.titulo;
@@ -313,6 +392,10 @@ function acaoY() {
   if (!x) return;
   api("/v1/play/acao", { acao: "marcar", estado: "quero", ref: x.ref, titulo: x.titulo, console: x.console }).then((r) => {
     aviso(r.ok ? x.titulo + " entrou na sua lista." : r.erro, !r.ok); HOME = null; });
+}
+function acaoX() {
+  if (abaAtual() !== "descobrir" || !$("#pagina").hidden) return;
+  [...document.querySelectorAll("#swipe .btn")].find((b) => b.textContent === "Talvez depois")?.click();
 }
 function acharItem(titulo) {
   for (const f of (HOME && HOME.fileiras) || []) for (const x of f.itens) if (x.titulo === titulo) return x;
@@ -348,6 +431,7 @@ function laco() {
     botao("a", b(0), () => document.activeElement && document.activeElement.click());
     botao("b", b(1), voltar);
     botao("y", b(3), acaoY);
+    botao("x", b(2), acaoX);
     botao("lb", b(4), () => irAba(ABAS[(ABAS.indexOf(abaAtual()) + ABAS.length - 1) % ABAS.length]));
     botao("rb", b(5), () => irAba(ABAS[(ABAS.indexOf(abaAtual()) + 1) % ABAS.length]));
     break;

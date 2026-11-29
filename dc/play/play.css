@@ -130,3 +130,17 @@ button { font: inherit; color: inherit; }
   .pagina .poster { max-width: 200px; }
   .destaque .conteudo { max-width: 100%; }
 }
+
+/* descoberta rápida */
+.swipe { display: grid; grid-template-columns: clamp(200px, 22vw, 380px) 1fr; gap: 2.4em; padding: 1.4em var(--margem);
+  align-items: start; max-width: 1500px; }
+.swipe .poster { width: 100%; aspect-ratio: 2/3; border-radius: var(--raio); background: var(--fundo-2); object-fit: cover;
+  box-shadow: 0 16px 40px rgba(0,0,0,.55); }
+.swipe h1 { font-size: 2em; margin: .1em 0 .3em; line-height: 1.1; }
+.swipe .motivo-grande { color: var(--acento); font-weight: 600; margin-bottom: .6em; }
+.swipe .sinopse { -webkit-line-clamp: 7; max-width: 46em; }
+.swipe .contador { color: var(--tenue); font-size: max(11px, .8em); margin-top: 1.2em; }
+.agora { padding: 1em var(--margem) 0; max-width: 70em; }
+.agora h2 { margin: .2em 0; }
+.agora h3 { font-size: .95em; color: var(--apoio); font-weight: 600; margin: 1.1em 0 .5em; }
+@media (max-width: 720px) { .swipe { grid-template-columns: 1fr; } .swipe .poster { max-width: 220px; } }

@@ -246,6 +246,15 @@ def _play(paths, metodo, sub, q, corpo):
         return 200, play.jogo(paths, q.get("ref", ""), q["titulo"], q.get("console") or None)
     if metodo == "GET" and sub == "buscar":
         return 200, play.buscar(paths, q.get("q", ""))
+    if metodo == "GET" and sub == "agora":
+        return 200, play.agora_sugestoes(paths, q.get("tempo", ""), q.get("intencao", ""))
+    if metodo == "GET" and sub == "descobrir":
+        return 200, play.descobrir(paths)
+    if metodo == "GET" and sub == "relacionados":
+        try:
+            return 200, play.relacionados(paths, q.get("titulo", ""), q.get("tipo", "parecidos"))
+        except OSError as e:
+            return 503, {"erro": f"fonte fora do ar ({e})"}
     if metodo == "GET" and sub == "perfil":
         return 200, play.perfil(paths)
     if metodo == "POST" and sub == "perfil":

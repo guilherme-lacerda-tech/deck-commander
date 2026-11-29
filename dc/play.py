@@ -30,7 +30,7 @@ from .arquivo_json import gravar, ler
 # estados do "Minha lista" (§11) — os de universal.ESTADOS + os novos daqui
 ESTADOS_PLAY = {"quero": "Quero jogar", "proximo": "Próximo jogo", "jogando": "Jogando", "pausado": "Pausado",
                 "zerado": "Zerado", "rejogar": "Quero jogar de novo", "abandonado": "Abandonado",
-                "sem_interesse": "Sem interesse", "arquivado": "Arquivado"}
+                "sem_interesse": "Sem interesse", "arquivado": "Arquivado", "talvez": "Talvez depois"}
 AVALIACOES = {"nao_gostei": "Não gostei", "gostei": "Gostei", "adorei": "Adorei"}
 MOTIVOS = ["combate", "história", "espadas", "chefes", "dificuldade", "linearidade", "evolução de personagem",
            "gráficos", "música", "exploração", "puzzles", "multiplayer", "duração", "controles", "desempenho"]
@@ -143,6 +143,13 @@ def home(paths, agora: float | None = None, rng: random.Random | None = None) ->
     rng.shuffle(consoles)
     for fid, c in zip(("melhores_a", "melhores_b"), consoles[:2]):
         add(fid, f"Os melhores do {_rotulo(c)}", [], "Mais bem avaliados (Metacritic via Wikidata)", lazy=True)
+    d = dna(paths)
+    for g, titulo_f in (("porradaria", "Porradaria e espadas"), ("historia", "Para mergulhar na história"),
+                        ("terror", "Terror"), ("relaxar", "Para relaxar")):
+        lista_g = [i for i in no_deck if g in grupos_de(d.get(_norm(i["titulo"]))) and i["estado"] != "zerado"]
+        if len(lista_g) >= 3:
+            rng.shuffle(lista_g)
+            add("g-" + g, titulo_f, lista_g, "Pelo gênero no Wikidata")
     zerados = [i for i in vivos if i["estado"] == "zerado"]
     add("zerados", "Você zerou", zerados)
 
@@ -276,6 +283,7 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
             try:
                 ficha = _wikidata(qid, abrir)
                 arq.write_text(json.dumps({"em": time.time(), "ficha": ficha}, ensure_ascii=False), "utf-8")
+                _guardar_dna(paths, titulo, ficha)
             except (OSError, ValueError, KeyError):
                 ficha = None
     return {"ok": True, "ref": ref, "titulo": V.nome_bonito(titulo), "console": console or (x and x["console"]),
@@ -460,6 +468,182 @@ def buscar(paths, q: str) -> dict:
     itens = [_item_lib(x, gids, est) for x in U.achar(U.biblioteca(paths), q)][:40]
     return {"ok": True, "itens": _com_rotulo(itens),
             "sugestao": {"ref": "busca:" + q, "titulo": q, "console": None, "info": "Procurar fora da biblioteca"}}
+
+
+# ------------------------------------------------------------------------------------------------- DNA (base, §13)
+# Primeira camada do "DNA": gêneros, modos, ano e franquia do Wikidata (fonte declarada), guardados por jogo em
+# data/play-dna.json. Coletado aos poucos pelo bot (poucos jogos por rodada, sem martelar a fonte) e sempre que uma
+# página de jogo é aberta. Classificações estimadas (IA) entram depois, separadas e com nível de confiança.
+GRUPOS_GENERO = {
+    "porradaria": ("hack and slash", "beat 'em up", "beat em up", "luta", "fighting", "brawler", "ação", "action game"),
+    "historia": ("rpg", "role-playing", "jogo eletrônico de aventura", "adventure game", "visual novel", "narrativ"),
+    "terror": ("horror", "terror"),
+    "relaxar": ("plataforma", "platform", "quebra-cabeça", "puzzle", "corrida", "racing", "festa", "party", "ritmo"),
+    "desafio": ("soulslike", "roguelike", "shoot 'em up", "metroidvania", "bullet hell"),
+    "estrategia": ("estratégia", "strategy", "tático", "tactical"),
+}
+INTENCOES = {"porradaria": "Porradaria", "historia": "História", "relaxar": "Relaxar", "terror": "Terror",
+             "nostalgia": "Nostalgia", "desafio": "Desafio", "qualquer": "Qualquer coisa"}
+TEMPOS = {"15": "15 min", "30": "30 min", "60": "1 hora", "120": "2 horas", "tarde": "Uma tarde", "fds": "Fim de semana"}
+RETRO = {"nes", "snes", "gb", "gbc", "gba", "genesis", "sms", "mastersystem", "psx", "n64", "nds"}
+CURTOS = RETRO | {"psp"}  # save state/salvar rápido: bons para sessões curtas
+
+
+def dna(paths) -> dict:
+    return ler(paths.data / "play-dna.json", {})
+
+
+def _guardar_dna(paths, titulo: str, ficha: dict | None) -> None:
+    d = dna(paths)
+    d[_norm(titulo)] = ({"generos": ficha.get("generos", []), "modos": ficha.get("modos", []), "ano": ficha.get("ano"),
+                         "franquia": ficha.get("franquia", []), "fonte": "Wikidata", "em": time.time()}
+                        if ficha else {"nada": True, "em": time.time()})
+    gravar(paths.data / "play-dna.json", d)
+
+
+def grupos_de(e: dict | None) -> set[str]:
+    if not e or e.get("nada"):
+        return set()
+    txt = " | ".join(e.get("generos", [])).casefold()
+    return {g for g, kws in GRUPOS_GENERO.items() if any(k in txt for k in kws)}
+
+
+def enriquecer(paths, n: int = 8, abrir=None, agora: float | None = None) -> int:
+    """Completa o DNA de até n jogos do Deck que ainda não têm (ou cuja busca falhou há mais de 7 dias)."""
+    agora = agora or time.time()
+    d = dna(paths)
+    feitos = 0
+    for g, e in _launch_map(paths).items():
+        if feitos >= n:
+            break
+        if e.get("removed"):
+            continue
+        t = e.get("title", g)
+        x = d.get(_norm(t))
+        if x and (not x.get("nada") or agora - x["em"] < 7 * 86400):
+            continue
+        try:
+            s = V.sobre(t, abrir, avisar_rede=True)
+            ficha = _wikidata(s["qid"], abrir) if s and s.get("qid") else None
+        except (OSError, ValueError, KeyError):
+            continue  # rede fora: tenta na próxima rodada, sem marcar como "nada"
+        _guardar_dna(paths, t, ficha)
+        d = dna(paths)
+        feitos += 1
+    return feitos
+
+
+# ------------------------------------------------------------------------------------------------- o que jogar agora (§17)
+def agora_sugestoes(paths, tempo: str = "", intencao: str = "", n: int = 8) -> dict:
+    """Só o que dá para começar JÁ: instalado no Deck ou streaming do PC (nada que precise baixar).
+    Cada sugestão diz por quê; gênero só conta quando veio do Wikidata (nunca chutado)."""
+    est = U.estados(paths)
+    gids = _gid_por_rom(paths)
+    d = dna(paths)
+    curto = tempo in ("15", "30")
+    longo = tempo in ("tarde", "fds")
+    out = []
+    for x in U.biblioteca(paths):
+        it = _item_lib(x, gids, est)
+        if not it["gid"] or it["estado"] in ("zerado", "abandonado", "sem_interesse", "arquivado"):
+            continue
+        pts, motivos = 0.0, []
+        if it["estado"] in ("jogando", "pausado") or (it["ultima"] and time.time() - it["ultima"] < 30 * 86400):
+            pts += 5 if curto else 3
+            motivos.append("você está jogando")
+        if it["estado"] == "proximo":
+            pts += 4
+            motivos.append("é o seu próximo")
+        elif it["estado"] in ("quero", "rejogar"):
+            pts += 3
+            motivos.append("está na sua lista")
+        gr = grupos_de(d.get(_norm(it["titulo"])))
+        if intencao == "nostalgia":
+            if it["console"] in RETRO:
+                pts += 4
+                motivos.append(f"clássico de {_rotulo(it['console'])}")
+        elif intencao and intencao != "qualquer":
+            if intencao in gr:
+                pts += 4
+                motivos.append(f"{INTENCOES[intencao].lower()} (gênero no Wikidata)")
+            elif gr:
+                pts -= 2
+        if curto and it["console"] in CURTOS:
+            pts += 2
+            motivos.append("salva rápido (save state)")
+        if curto and it["console"] == "pc":
+            pts -= 2  # acordar o PC e abrir o Sunshine leva uns minutos
+        if curto and "historia" in gr:
+            pts -= 1
+        if longo and ("historia" in gr or it["estado"] in ("quero", "proximo")):
+            pts += 2
+        if not it["ultima"] and not motivos:
+            pts += 0.5
+            motivos.append("você nunca abriu")
+        if pts > 0:
+            it["info"] = "; ".join(motivos[:2]).capitalize()
+            it["pts"] = pts
+            out.append(it)
+    random.Random(f"{tempo}{intencao}{time.strftime('%Y%j%H')}").shuffle(out)
+    out.sort(key=lambda i: -i["pts"])
+    return {"ok": True, "itens": _com_rotulo(out[:n]), "tempos": TEMPOS, "intencoes": INTENCOES,
+            "aviso": None if d else "Ainda estou juntando os gêneros dos seus jogos (Wikidata); a intenção fica mais "
+                                    "precisa a cada hora."}
+
+
+# ------------------------------------------------------------------------------------------------- descoberta rápida (§16)
+def _tem_cache(paths, console, genero) -> bool:
+    from . import descobrir as D
+    consulta = D._consulta(console, genero, 30)
+    return (paths.state / "descobrir-cache" / (hashlib.sha1(consulta.encode()).hexdigest()[:16] + ".json")).exists()
+
+
+def descobrir(paths, abrir=None, max_consultas: int = 4) -> dict:
+    """Pilha de jogos que você não tem e ainda não julgou, dos mais bem avaliados do seu perfil e consoles.
+    Usa o cache da descoberta (7 dias); no máximo max_consultas novas ao Wikidata por chamada."""
+    from . import descobrir as D
+    p = perfil(paths)
+    bib = U.biblioteca(paths)
+    est = U.estados(paths)
+    julgados = {_norm(x["titulo"]) for x in bib if est.get(x["chave"], {}).get("estado")}
+    tem = {_norm(x["titulo"]) for x in bib if x["aparelhos"]}
+    consultas = [(c, D.GENEROS.get(V._norm(g))) for g in p["generos"][:3] for c in ("ps2", "psp", "gc", "psx")]
+    consultas += [(c, None) for c in ("ps2", "psp", "snes", "gba", "nds", "n64", "gc", "psx")]
+    novas = 0
+    pilha, vistos = [], set()
+    for c, gen in consultas:
+        em_cache = _tem_cache(paths, c, gen)
+        if not em_cache and novas >= max_consultas:
+            continue
+        try:
+            js = D.melhores(paths, c, gen, limite=30, abrir=abrir)
+        except OSError:
+            js = []
+        if not em_cache:
+            novas += 1
+        for j in js:
+            k = _norm(j["nome"])
+            if k in vistos or k in julgados or k in tem:
+                continue
+            vistos.add(k)
+            pilha.append({"ref": f"busca:{j['nome']} {c}", "titulo": j["nome"], "console": c,
+                          "info": " · ".join(x for x in (f"Nota {j['nota']}" if j.get("nota") else "",
+                                                         str(j.get("ano") or "")) if x),
+                          "motivo": f"Porque você gosta de {gen[0]}" if gen else f"Entre os melhores do {_rotulo(c)}"})
+    random.Random(time.strftime("%Y%j")).shuffle(pilha)
+    return {"ok": True, "itens": _com_rotulo(pilha[:60])}
+
+
+# ------------------------------------------------------------------------------------------------- franquia e parecidos (§18)
+def relacionados(paths, titulo: str, tipo: str, abrir=None) -> dict:
+    from . import descobrir as D
+    nome = V.nome_bonito(titulo)
+    if tipo == "franquia":
+        _, js = D.franquia(paths, nome, abrir=abrir)
+        itens = _de_descoberta(paths, [dict(j, nota=None) for j in js], None)
+        return {"ok": True, "titulo": "Da mesma franquia (ordem de lançamento)", "itens": _com_rotulo(itens)}
+    _, js = D.parecidos(paths, nome, abrir=abrir)
+    return {"ok": True, "titulo": "Parecidos", "itens": _com_rotulo(_de_descoberta(paths, js, None, lambda j: j.get("motivo", "")))}
 
 
 # ------------------------------------------------------------------------------------------------- atalho na Steam

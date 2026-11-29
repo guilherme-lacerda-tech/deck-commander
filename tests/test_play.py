@@ -140,7 +140,7 @@ def test_frontend_so_chama_rotas_que_existem():
     js = (Path(api.PLAY_DIR) / "play.js").read_text("utf-8")
     import re
     rotas = set(re.findall(r'"/v1/play/([a-z]+)', js))
-    assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil"}
+    assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil", "agora", "descobrir", "relacionados"}
     acoes = set(re.findall(r'acao: "([a-z_]+)"', js))
     assert acoes <= {"jogar", "marcar", "baixar_fonte"}
 
@@ -163,3 +163,69 @@ def test_arquivado_some_da_home(paths):
     play.marcar(paths, "lib:" + ch, "Devil May Cry 3", "ps2", estado="arquivado")
     h = play.home(paths)
     assert all(x["titulo"] != "Devil May Cry 3" for f in h["fileiras"] for x in f["itens"])
+
+
+# ---------------------------------------------------------------- leva 2: DNA, agora, descoberta, relacionados
+
+def _dna_fake(paths, mapa):
+    from dc.arquivo_json import gravar as g
+    g(paths.data / "play-dna.json", {play._norm(t): {"generos": gs, "modos": [], "fonte": "Wikidata", "em": 1}
+                                     for t, gs in mapa.items()})
+
+
+def test_enriquecer_junta_generos_e_nao_marca_falha_de_rede(paths):
+    def abrir(url):
+        if "search/page" in url:
+            return json.dumps({"pages": [{"key": "DMC3", "title": "Devil May Cry 3"}]}).encode()
+        if "summary" in url:
+            return json.dumps({"description": "jogo eletrônico de 2005", "extract": "x", "wikibase_item": "Q1"}).encode()
+        if "props=claims" in url:
+            snak = {"mainsnak": {"datavalue": {"type": "wikibase-entityid", "value": {"id": "Q20"}}}}
+            return json.dumps({"entities": {"Q1": {"claims": {"P136": [snak]}}}}).encode()
+        return json.dumps({"entities": {"Q20": {"labels": {"pt": {"value": "hack and slash"}}}}}).encode()
+    assert play.enriquecer(paths, n=1, abrir=abrir) == 1
+    assert play.grupos_de(play.dna(paths)[play._norm("Devil May Cry 3")]) == {"porradaria"}
+
+    def sem_rede(url):
+        raise OSError("caiu")
+    antes = dict(play.dna(paths))
+    play.enriquecer(paths, n=5, abrir=sem_rede)
+    assert play.dna(paths) == antes  # rede fora não vira "nada"
+
+
+def test_agora_so_instalados_e_explica(paths):
+    _dna_fake(paths, {"Devil May Cry 3": ["hack and slash"], "Okami": ["jogo eletrônico de aventura"]})
+    r = play.agora_sugestoes(paths, "15", "porradaria")
+    assert r["itens"][0]["titulo"] == "Devil May Cry 3"
+    assert "jogando" in r["itens"][0]["info"].lower() and "porradaria" in r["itens"][0]["info"].lower()
+    assert all(x["gid"] for x in r["itens"])  # nada que precise baixar
+    assert all(x["titulo"] != "Suikoden" for x in r["itens"])  # só no RG505: fora
+
+
+def test_home_ganha_fileira_por_genero_com_3_ou_mais(paths):
+    _dna_fake(paths, {"Devil May Cry 3": ["hack and slash"], "Okami": ["ação"], "God of War - Ghost of Sparta": ["hack and slash"]})
+    h = play.home(paths)
+    assert {x["titulo"] for x in _fil(h, "g-porradaria")["itens"]} == {"Devil May Cry 3", "Okami", "God of War - Ghost of Sparta"}
+
+
+def test_descobrir_tira_o_que_voce_tem_e_o_que_ja_julgou(paths, monkeypatch):
+    jogos = [{"nome": "Okami", "nota": 93, "ano": 2006}, {"nome": "Ico", "nota": 90, "ano": 2001},
+             {"nome": "Rule of Rose", "nota": 60, "ano": 2006}]
+    monkeypatch.setattr("dc.descobrir.melhores", lambda paths, c, g, limite=30, abrir=None: jogos)
+    play.marcar(paths, "busca:Rule of Rose ps2", "Rule of Rose ps2", "ps2", estado="sem_interesse")
+    titulos = {x["titulo"] for x in play.descobrir(paths)["itens"]}
+    assert titulos == {"Ico"}
+    play.marcar(paths, "busca:Ico ps2", "Ico ps2", "ps2", estado="talvez")
+    assert play.descobrir(paths)["itens"] == []
+    play.marcar(paths, "busca:Ico ps2", "Ico ps2", "ps2", estado="limpar")  # desfazer
+    assert [x["titulo"] for x in play.descobrir(paths)["itens"]] == ["Ico"]
+
+
+def test_franquia_e_parecidos(paths, monkeypatch):
+    monkeypatch.setattr("dc.descobrir.franquia", lambda paths, nome, abrir=None: ("Q9", [
+        {"nome": "Devil May Cry", "ano": 2001}, {"nome": "Devil May Cry 3", "ano": 2005}]))
+    r = play.relacionados(paths, "Devil May Cry 3", "franquia")
+    assert [x["titulo"] for x in r["itens"]] == ["Devil May Cry", "Devil May Cry 3"] and r["itens"][1]["tem"]
+    monkeypatch.setattr("dc.descobrir.parecidos", lambda paths, nome, abrir=None: ("Q9", [
+        {"nome": "Bayonetta", "motivo": "2 gênero(s) em comum"}]))
+    assert play.relacionados(paths, "Devil May Cry 3", "parecidos")["itens"][0]["info"] == "2 gênero(s) em comum"

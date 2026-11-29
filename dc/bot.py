@@ -2515,6 +2515,16 @@ class Bot:
                         self.send(self.cfg["notify_chat"], aviso)
             except Exception as e:  # noqa: BLE001
                 self.log(f"radar de ports: {e}")
+            try:  # Commander Play: gêneros do Wikidata da biblioteca, 6 jogos a cada 30 min (sem jogo aberto)
+                marca_p = self.paths.state / "play-dna-rodou"
+                if not marca_p.exists() or time.time() - marca_p.stat().st_mtime > 1800:
+                    marca_p.write_text("ok")
+                    from . import play
+                    from .ops import game_running
+                    if not game_running():
+                        play.enriquecer(self.paths, n=6)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"Play DNA: {e}")
             try:  # saves iguais entre Deck e RG505 (a cada 10 min; também roda ao fechar um jogo)
                 marca_s = self.paths.state / "saves-continuo-rodou"
                 if not marca_s.exists() or time.time() - marca_s.stat().st_mtime > 600:

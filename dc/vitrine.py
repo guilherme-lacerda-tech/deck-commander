@@ -123,9 +123,10 @@ def _eh_jogo(resumo: dict) -> bool:
     return any(w in d for w in ("jogo", "videojogo", "video game", "videogame"))
 
 
-def sobre(titulo: str, abrir=None) -> dict | None:
+def sobre(titulo: str, abrir=None, avisar_rede: bool = False) -> dict | None:
     """{"texto", "fonte", "url"} da Wikipédia (pt, senão en). Só aceita página descrita como jogo."""
     termo = nome_bonito(titulo)
+    rede_caiu = False
     for lang, extra in (("pt", " jogo eletrônico"), ("en", " video game")):
         try:
             busca = json.loads(_get(f"https://{lang}.wikipedia.org/w/rest.php/v1/search/page?"
@@ -145,8 +146,13 @@ def sobre(titulo: str, abrir=None) -> dict | None:
                             "fonte": "Wikipédia" if lang == "pt" else "Wikipédia (inglês)",
                             "url": (r.get("content_urls") or {}).get("desktop", {}).get("page"),
                             "qid": r.get("wikibase_item")}
-        except (OSError, ValueError, KeyError):
+        except OSError:
+            rede_caiu = True
             continue
+        except (ValueError, KeyError):
+            continue
+    if avisar_rede and rede_caiu:
+        raise OSError("sem resposta da Wikipédia")  # quem coleta não confunde "sem internet" com "não existe"
     return None
 
 
