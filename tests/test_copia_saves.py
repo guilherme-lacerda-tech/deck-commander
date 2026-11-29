@@ -53,8 +53,10 @@ def test_voltar_para_a_mais_antiga_ainda_mantem_cinco_copias(tmp_path, monkeypat
     monkeypatch.setattr(C, "datetime", _Relogio(10)); _mexe(card, b"atual", 2000)
     C.voltar(paths, "sotn", 5, listar=listar)
     assert card.read_bytes() == b"save 0"
-    assert len(C.copias(paths, "sotn")) == 5
+    # Time Machine (28/11/2026): ficam as 5 mais novas (inclui o "atual" guardado antes de voltar) E a escolhida
+    assert len(C.copias(paths, "sotn")) == 6
     assert escolhida in C.copias(paths, "sotn")
+    assert (C.copias(paths, "sotn")[0] / "emulador/memcards/Castlevania_1.mcd").read_bytes() == b"atual"
 
 
 def test_retroarch_grava_o_save_do_jogo_sem_esperar_fechar():
@@ -131,3 +133,48 @@ def test_bot_lista_e_volta_a_copia(tmp_path, monkeypatch):
     monkeypatch.setattr(C, "datetime", _Relogio(2)); _mexe(card, b"ruim", 2000)
     assert "voltaram" in x.handle(1, 1, "/saves voltar castlevania 1")
     assert card.read_bytes() == b"bom"
+
+
+def test_time_machine_guarda_dias_e_semanas_e_protegidas(tmp_path):
+    """2.0 §14: erro percebido dias depois ainda tem cópia; protegida nunca sai; 2 semanas sem jogar não apaga as 5."""
+    from datetime import datetime as D, timezone as Z
+    base = tmp_path / "c"
+    agora = D(2026, 11, 28, 12, tzinfo=Z.utc).timestamp()
+
+    def pasta(dias, h=0):
+        t = D.fromtimestamp(agora - dias * 86400 - h * 3600, Z.utc)
+        p = base / t.strftime("%Y-%m-%d_%H-%M-%S")
+        p.mkdir(parents=True)
+        return p
+    recentes = [pasta(0, h) for h in range(1, 13)]  # 12 nas últimas 12 h
+    dias = [pasta(d) for d in (2, 3, 4)]
+    semanas = [pasta(d) for d in (10, 11, 20, 70)]
+    velha_protegida = pasta(200)
+    (velha_protegida / "PROTEGIDA").write_text("x")
+    fica = C.reter(recentes + dias + semanas + [velha_protegida], agora)
+    assert set(recentes[:10]) <= fica and recentes[11] not in fica
+    assert set(dias) <= fica and velha_protegida in fica
+    assert semanas[0] in fica and semanas[1] not in fica  # 10 e 11 dias = mesma semana: fica uma
+    assert semanas[3] not in fica  # 70 dias: além das 8 semanas
+
+
+def test_duas_semanas_sem_jogar_mantem_as_cinco(tmp_path):
+    from datetime import datetime as D, timezone as Z
+    agora = D(2026, 11, 28, tzinfo=Z.utc).timestamp()
+    ps = []
+    for s in range(8):  # mesma sessão, 15 dias atrás
+        p = tmp_path / D.fromtimestamp(agora - 15 * 86400 + s, Z.utc).strftime("%Y-%m-%d_%H-%M-%S")
+        p.mkdir(); ps.append(p)
+    assert len(C.reter(ps, agora)) == 5
+
+
+def test_bot_protege_copia(tmp_path, monkeypatch):
+    from dc import bot
+    paths = get_paths(tmp_path / "dc").ensure()
+    card = tmp_path / "Castlevania_1.mcd"
+    listar = lambda gid: [{"origem": str(card), "destino": "{EMU}/memcards/Castlevania_1.mcd"}]  # noqa: E731
+    x = bot.Bot(paths, "T"); x.cfg["allowed"] = [1]
+    monkeypatch.setattr(x, "_map", lambda: {"psx-sotn": {"title": "Castlevania", "console": "psx", "rom": "/x"}})
+    monkeypatch.setattr(C, "datetime", _Relogio(1)); _mexe(card, b"bom", 1000); C.guardar(paths, "psx-sotn", listar=listar)
+    assert "protegida" in x.handle(1, 1, "/saves proteger castlevania 1")
+    assert "🔒" in x.handle(1, 1, "/saves copias castlevania")

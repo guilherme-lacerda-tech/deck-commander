@@ -16,6 +16,7 @@ import re
 import shutil
 import sys
 from datetime import datetime, timezone
+from datetime import datetime as _datetime_real  # ler a data das cópias mesmo com o relógio trocado nos testes
 from pathlib import Path
 
 from .paths import Paths, get_paths
@@ -112,7 +113,77 @@ def monitorar_pcsx2(parar, state_dir: Path | None = None, every: float = 1.0, co
         anterior = atual
 
 
-def guardar(paths: Paths, game_id: str, manter: int = MANTER, listar=_saves) -> Path | None:
+# ---- Time Machine (2.0 §14): retenção por idade, não só "as 5 últimas" ------------------------------------------
+# Um erro percebido dias depois precisa de uma cópia de dias atrás. Fica: as 5 mais novas sempre; além delas, tudo
+# das últimas 48 h (até 10), 1 por dia
+# na última semana, 1 por semana nas últimas 8 semanas, e as protegidas (/proteger) para sempre. Nunca apaga a única.
+RECENTES_H, RECENTES_MAX, DIAS, SEMANAS = 48, 10, 7, 8
+
+
+def _quando(pasta: Path) -> float:
+    try:
+        return _datetime_real.strptime(pasta.name[:19], "%Y-%m-%d_%H-%M-%S").replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return pasta.stat().st_mtime
+
+
+def protegida(pasta: Path) -> bool:
+    return (pasta / "PROTEGIDA").exists()
+
+
+def reter(pastas: list[Path], agora: float) -> set[Path]:
+    """Quais cópias ficam (as outras podem ser apagadas)."""
+    ordenadas = sorted(pastas, key=_quando, reverse=True)
+    fica = {x for x in ordenadas if protegida(x)}
+    fica.update(ordenadas[:MANTER])  # as 5 mais novas SEMPRE ficam (sem isto, 2 semanas sem jogar = 1 cópia só)
+    recentes = [x for x in ordenadas if agora - _quando(x) < RECENTES_H * 3600][:RECENTES_MAX]
+    fica.update(recentes)
+    dias, semanas = set(), set()
+    for x in ordenadas:
+        idade = agora - _quando(x)
+        d, w = int(idade // 86400), int(idade // (7 * 86400))
+        if d < DIAS and d not in dias:
+            dias.add(d); fica.add(x)
+        elif d >= DIAS and w < SEMANAS and w not in semanas:
+            semanas.add(w); fica.add(x)
+    if ordenadas:
+        fica.add(ordenadas[0])  # a mais nova sempre fica
+    return fica
+
+
+def _limpar(paths: Paths, game_id: str, tambem_manter: set | None = None, agora: float | None = None) -> None:
+    import time as _t
+    todas = copias(paths, game_id)
+    fica = reter(todas, agora or _t.time()) | (tambem_manter or set())
+    for velha in todas:
+        if velha not in fica:
+            shutil.rmtree(velha, ignore_errors=True)
+
+
+def proteger(paths: Paths, game_id: str, n: int, ligar: bool = True) -> str:
+    lista = copias(paths, game_id)
+    if not 1 <= n <= len(lista):
+        raise ValueError(f"não há a cópia {n} (há {len(lista)})")
+    marca = lista[n - 1] / "PROTEGIDA"
+    if ligar:
+        marca.write_text("protegida pelo dono: nunca é apagada pela limpeza automática\n", "utf-8")
+    else:
+        marca.unlink(missing_ok=True)
+    return f"Cópia {n} ({lista[n - 1].name} UTC) " + ("protegida: nunca será apagada sozinha." if ligar else "sem proteção.")
+
+
+def historico(paths: Paths, game_id: str) -> list[dict]:
+    out = []
+    for i, c in enumerate(copias(paths, game_id), 1):
+        try:
+            n = len(json.loads((c / "copia.json").read_text("utf-8"))["arquivos"])
+        except (OSError, ValueError, KeyError):
+            n = 0
+        out.append({"n": i, "quando": _quando(c), "arquivos": n, "protegida": protegida(c)})
+    return out
+
+
+def guardar(paths: Paths, game_id: str, manter: int = MANTER, listar=_saves, preservar: set | None = None) -> Path | None:
     """Guarda uma cópia se os saves mudaram desde a última. Devolve a pasta criada (ou None)."""
     arqs = listar(game_id)
     if not arqs:
@@ -144,8 +215,7 @@ def guardar(paths: Paths, game_id: str, manter: int = MANTER, listar=_saves) -> 
     (tmp / "copia.json").write_text(json.dumps({"jogo": game_id, "arquivos": arqs, "assinatura": assin},
                                                ensure_ascii=False, indent=1), "utf-8")
     tmp.replace(dest)  # só vira cópia "de verdade" quando está inteira
-    for velha in copias(paths, game_id)[manter:]:
-        shutil.rmtree(velha, ignore_errors=True)
+    _limpar(paths, game_id, tambem_manter=preservar)
     return dest
 
 
@@ -155,7 +225,7 @@ def voltar(paths: Paths, game_id: str, n: int = 1, listar=_saves) -> str:
     if not 1 <= n <= len(lista):
         raise ValueError(f"não há a cópia {n} (há {len(lista)})")
     escolhida = lista[n - 1]  # escolhida antes de guardar o atual, que entra como mais nova
-    guardar(paths, game_id, manter=MANTER + 1, listar=listar)
+    guardar(paths, game_id, manter=MANTER + 1, listar=listar, preservar={escolhida})  # a escolhida não pode sumir
     info = json.loads((escolhida / "copia.json").read_text("utf-8"))
     for a in info["arquivos"]:
         Path(a["origem"]).parent.mkdir(parents=True, exist_ok=True)
@@ -163,11 +233,7 @@ def voltar(paths: Paths, game_id: str, n: int = 1, listar=_saves) -> str:
     # `guardar(..., MANTER + 1)` acima abre uma vaga temporária para proteger o save que estava
     # ativo. Voltar para a cópia mais antiga não pode fazê-la ser a sexta removida por engano;
     # conservamos a escolhida e as cópias mais novas até completar o limite normal de cinco.
-    manter = {escolhida}
-    manter.update(p for p in copias(paths, game_id) if p != escolhida and len(manter) < MANTER)
-    for antiga in copias(paths, game_id):
-        if antiga not in manter:
-            shutil.rmtree(antiga, ignore_errors=True)
+    _limpar(paths, game_id, tambem_manter={escolhida})  # a escolhida e o estado de antes ficam
     return f"{len(info['arquivos'])} arquivo(s) de save voltaram para a cópia de {escolhida.name} (UTC)"
 
 

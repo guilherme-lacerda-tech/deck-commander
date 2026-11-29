@@ -126,6 +126,7 @@ Aviso aqui quando o download terminar.
 /familia — Deck do irmão: status, jogos, puxar <jogo> (magnet + tradução pronta), par, chave, autorizar
 /corrigir — mande a foto de uma frase traduzida estranha com /corrigir <jogo> na legenda
 /saves <jogo> [deck|pc] — deixa os saves iguais no Deck e no PC (o mais novo vale; conflito você escolhe) · /saves auto sim|nao
+/saves copias <jogo> — cópias de save (até 8 semanas) · /saves voltar <jogo> <nº> · /saves proteger <jogo> <nº> (nunca apaga)
 /transferir <jogo> — leva o jogo com tudo (emulador, config, saves) para o PC
 /trazer — jogos do PC · /trazer <jogo> — traz do PC para o Deck (instala o emulador se faltar)
 /traduzir <jogo> — tradução pt-BR com IA (Switch e Pokémon GBA) · /traduzir lista | status | config
@@ -1816,7 +1817,7 @@ class Bot:
             return ("💾 Saves automáticos: " + ("DESLIGADOS" if flag.exists() else "LIGADOS") + ". Ligados, ao fechar um jogo "
                     "que já foi sincronizado uma vez, os saves vão para a fila e o PC iguala quando estiver ligado "
                     "(só aviso se der conflito). /saves auto sim|nao")
-        if args[0].lower() in ("copias", "cópias", "voltar"):  # cópias automáticas (5 últimas, antes de cada sessão)
+        if args[0].lower() in ("copias", "cópias", "voltar", "proteger"):  # Time Machine: cópias antes de cada sessão
             return self._copias_saves(args)
         lado = args[-1].lower() if args[-1].lower() in ("deck", "pc") else None
         q = " ".join(args[:-1] if lado else args)
@@ -1833,7 +1834,7 @@ class Bot:
         """/saves copias <jogo>  ·  /saves voltar <jogo> <n> — o estado atual vira cópia antes de voltar."""
         from . import copia_saves as C
         from .remove import find
-        n = int(args[-1]) if args[0].lower() == "voltar" and len(args) > 2 and args[-1].isdigit() else None
+        n = int(args[-1]) if args[0].lower() in ("voltar", "proteger") and len(args) > 2 and args[-1].isdigit() else None
         q = " ".join(args[1:-1] if n else args[1:])
         lm = self._map()
         hits = find(lm, q) if q else []
@@ -1847,8 +1848,16 @@ class Bot:
                 return f"💾 {titulo}: nenhuma cópia ainda (ela é feita sozinha toda vez que o jogo abre)."
             self.next_buttons = [(f"↩ Voltar a {i}", f"/saves voltar {q} {i}") for i in range(1, min(len(cs), 3) + 1)]
             return (f"💾 Cópias dos saves de {titulo} (1 = a mais nova, feita antes da última vez que você jogou):\n"
-                    + "\n".join(f"{i}. {c.name.replace('_', ' ')} UTC" for i, c in enumerate(cs, 1))
-                    + f"\nPara voltar: /saves voltar {q} <número> (feche o jogo antes; o save de agora vira cópia).")
+                    + "\n".join(f"{i}. {c.name.replace('_', ' ')} UTC" + (" 🔒" if C.protegida(c) else "")
+                                for i, c in enumerate(cs, 1))
+                    + f"\nPara voltar: /saves voltar {q} <número> (feche o jogo antes; o save de agora vira cópia)."
+                    + "\nGuardo as 5 mais novas, 1 por dia na última semana e 1 por semana por 8 semanas."
+                    + f" /saves proteger {q} <número> guarda uma para sempre.")
+        if args[0].lower() == "proteger":
+            try:
+                return "💾 " + C.proteger(self.paths, gid, n) + f" — {titulo}."
+            except ValueError as e:
+                return f"💾 {e}"
         from .ops import game_running
         if game_running():
             return "Feche o jogo antes de voltar um save (o emulador regravaria por cima)."
