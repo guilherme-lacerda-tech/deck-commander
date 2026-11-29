@@ -70,9 +70,20 @@ def test_instalar_com_idempotencia(paths):
     assert r1[0] == 200 and r1 == r2 and len(U.pendentes(paths, "rg505")) == 1
 
 
+def _porta_livre() -> int:
+    """Falha real 29/11/2026: porta fixa colidia com um túnel ssh aberto no PC e o teste falava com o Deck real."""
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+PORTA_TESTE = _porta_livre()
+
+
 def _http(metodo, rota, corpo=None, token=None):
     import http.client
-    c = http.client.HTTPConnection("127.0.0.1", 18766, timeout=3)
+    c = http.client.HTTPConnection("127.0.0.1", PORTA_TESTE, timeout=3)
     h = {"Authorization": f"Bearer {token}"} if token else {}
     c.request(metodo, rota, body=corpo, headers=h)
     r = c.getresponse()
@@ -81,7 +92,7 @@ def _http(metodo, rota, corpo=None, token=None):
 
 def test_servidor_real_em_127(paths, monkeypatch):
     monkeypatch.setattr(api, "enderecos", lambda: ["127.0.0.1"])
-    threading.Thread(target=api.servir, args=(paths, 18766), daemon=True).start()
+    threading.Thread(target=api.servir, args=(paths, PORTA_TESTE), daemon=True).start()
     for _ in range(50):
         try:
             _http("GET", "/v1/saude")
