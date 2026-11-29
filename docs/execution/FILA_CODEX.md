@@ -26,7 +26,10 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
 
 ## Fila (na ordem)
 
-### 1. Zelda OoT (Switch 2): terminar a chegada e a conversão — EM ANDAMENTO
+### 1. Zelda OoT (Switch 2): FEITO 29/11 23h — convertido (base/exefs/main), atalho switch2-the-legend-of-zelda-ocarina-of-time
+  na Steam; .nup do Deck na quarentena (24 GB, pode apagar depois do teste); cópia original no PC em D:. Falta só o
+  dono jogar. Causa da implantação travada: testes dividiam a quarentena no Deck (corrigido em tests/conftest.py).
+### (histórico do item 1)
 - A cópia PC→Deck roda escondida (processo powershell; registro em `D:\DeckCommander\transferencia-zelda.log`).
   Pronto quando o registro mostrar a conferência sha256 e "instalado". NÃO rode outra cópia ao mesmo tempo.
 - Depois: `python tools/implantar.py deck@100.116.132.122`. Se parar no teste
