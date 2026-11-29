@@ -191,3 +191,77 @@ def titulo(console: str | None, genero: tuple | None, rotulo) -> str:
     if console:
         partes.append(rotulo(console))
     return " · ".join(partes)
+
+
+# ---------------- parecidos com um jogo (2.0 §9, melhoria aprovada 5) -----------------------------------------------
+# Wikidata: gêneros (P136) em comum, mesma franquia (P179) e mesmo estúdio (P178); desempate pelos mais conhecidos.
+# Sem invenção: o motivo de cada sugestão é o que o Wikidata diz ("mesma franquia", "2 gêneros em comum").
+
+SIGLAS = {"dmc": "Devil May Cry", "dmc2": "Devil May Cry 2", "dmc3": "Devil May Cry 3: Dante's Awakening",
+          "dmc4": "Devil May Cry 4", "dmc5": "Devil May Cry 5", "gow": "God of War", "gow2": "God of War II",
+          "gow3": "God of War III", "re2": "Resident Evil 2", "re4": "Resident Evil 4", "ff7": "Final Fantasy VII",
+          "ff10": "Final Fantasy X", "mgs": "Metal Gear Solid", "mgs3": "Metal Gear Solid 3: Snake Eater",
+          "botw": "The Legend of Zelda: Breath of the Wild", "totk": "The Legend of Zelda: Tears of the Kingdom",
+          "sotn": "Castlevania: Symphony of the Night", "gta sa": "Grand Theft Auto: San Andreas"}
+
+
+def _achar_qid(nome: str, abrir=None, timeout: int = 30) -> str | None:
+    url = "https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(
+        {"action": "wbsearchentities", "search": nome, "language": "en", "type": "item", "limit": 7, "format": "json"})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with (abrir or urllib.request.urlopen)(req, timeout=timeout) as r:
+        cands = [c["id"] for c in json.loads(r.read(2 * 1024 * 1024)).get("search", [])]
+    if not cands:
+        return None
+    valores = " ".join(f"wd:{q}" for q in cands)
+    linhas = _baixar(f"SELECT ?j WHERE {{ VALUES ?j {{ {valores} }} ?j wdt:P31 wd:Q7889 . }}", abrir)
+    jogos = {b["j"]["value"].rsplit("/", 1)[-1] for b in linhas}
+    return next((q for q in cands if q in jogos), None)
+
+
+def _consulta_parecidos(qid: str, console: str | None) -> str:
+    plat = PLATAFORMA_WD.get(console) if console else None
+    return f"""SELECT ?jogo ?nome ?links (COUNT(DISTINCT ?g) AS ?gc) (MAX(?s1) AS ?serie) (MAX(?d1) AS ?dev) WHERE {{
+  wd:{qid} wdt:P136 ?g . ?jogo wdt:P136 ?g ; wdt:P31 wd:Q7889 . FILTER(?jogo != wd:{qid})
+  {f"?jogo wdt:P400 wd:{plat} ." if plat else ""}
+  OPTIONAL {{ wd:{qid} wdt:P179 ?s . ?jogo wdt:P179 ?s . BIND(1 AS ?s1) }}
+  OPTIONAL {{ wd:{qid} wdt:P178 ?d . ?jogo wdt:P178 ?d . BIND(1 AS ?d1) }}
+  ?jogo wikibase:sitelinks ?links .
+  ?jogo rdfs:label ?nome . FILTER(LANG(?nome) = "en")
+}} GROUP BY ?jogo ?nome ?links ORDER BY DESC(?gc) DESC(?links) LIMIT 300"""
+
+
+def parecidos(paths, nome: str, console: str | None = None, limite: int = 10, abrir=None,
+              agora: float | None = None) -> tuple[str | None, list[dict]]:
+    """(qid_do_jogo, [{"nome", "motivo", "pontos"}]). Cache de 7 dias como o resto da descoberta."""
+    import math
+    agora = time.time() if agora is None else agora
+    pasta = paths.state / "descobrir-cache"
+    arq = pasta / ("par-" + hashlib.sha1(f"{nome.casefold()}|{console}".encode()).hexdigest()[:16] + ".json")
+    try:
+        dados = json.loads(arq.read_text("utf-8"))
+        if agora - dados["at"] < CACHE_DIAS * 86400:
+            return dados["qid"], dados["jogos"]
+    except (OSError, ValueError, KeyError):
+        pass
+    qid = _achar_qid(SIGLAS.get(_norm(nome), nome), abrir)
+    if not qid:
+        return None, []
+    out = []
+    for b in _baixar(_consulta_parecidos(qid, console), abrir):
+        gc = int(b["gc"]["value"])
+        serie, dev = bool(b.get("serie")), bool(b.get("dev"))
+        links = int(b["links"]["value"])
+        motivo = ", ".join(x for x in ("mesma franquia" if serie else "", "mesmo estúdio" if dev else "",
+                                       f"{gc} gênero(s) em comum") if x)
+        out.append({"nome": b["nome"]["value"], "motivo": motivo,
+                    "pontos": round(gc * 2 + serie * 3 + dev + math.log10(links + 1), 2)})
+    vistos, unicos = set(), []
+    for j in sorted(out, key=lambda j: -j["pontos"]):
+        if j["nome"].casefold() not in vistos:
+            vistos.add(j["nome"].casefold())
+            unicos.append(j)
+    unicos = unicos[:limite]
+    pasta.mkdir(parents=True, exist_ok=True)
+    arq.write_text(json.dumps({"at": agora, "qid": qid, "jogos": unicos}, ensure_ascii=False), "utf-8")
+    return qid, unicos

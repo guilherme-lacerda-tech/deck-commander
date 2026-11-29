@@ -148,6 +148,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/parecidos <jogo> [plataforma] — jogos parecidos (gênero, franquia, estúdio) · ou escreva "jogo parecido com DMC3"
 /viagem <dias> [jogos] — prepara o Deck para viajar (espaço, backup, saves, jogos sem internet) e pausa atualizações · /viagem fim
 /desejo <jogo> — lista de desejos: confiro 1x por dia e aviso quando aparecer fonte ou PT-BR · /desejos mostra · /desejo tirar <nome>
 /resumo [dias] — o que você jogou, baixou e zerou (semana por padrão); chega sozinho domingo 20h · /resumo semanal nao
@@ -722,6 +723,28 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd in ("/parecidos", "/parecido"):
+            from . import descobrir, universal
+            if not args:
+                return "Uso: /parecidos <jogo> [plataforma] — ex.: /parecidos devil may cry 3 ps2"
+            console = next((c for c in (a.lower() for a in args[-1:]) if c in descobrir.PLATAFORMA_WD), None)
+            nome = " ".join(args[:-1] if console else args)
+            try:
+                qid, js = descobrir.parecidos(P, nome, console)
+            except Exception as e:  # noqa: BLE001 - Wikidata fora do ar
+                return f"Não consegui consultar agora ({type(e).__name__}). Tente de novo em instantes."
+            if not qid:
+                return f"Não achei \"{nome}\" no Wikidata. Tente o nome em inglês (ex.: devil may cry 3)."
+            if not js:
+                return "Achei o jogo, mas o Wikidata não tem gênero dele para comparar."
+            bib = universal.biblioteca(P)
+            linhas = [f"Parecidos com {nome}" + (f" no {rotulo(console)}" if console else "") + " (Wikidata):"]
+            for i, j in enumerate(js, 1):
+                tem = " — você tem" if universal.achar(bib, j["nome"]) else ""
+                linhas.append(f"{i}. {j['nome']} ({j['motivo']}){tem}")
+            linhas.append("Mande o nome para procurar e baixar.")
+            self.next_buttons = [(f"🔎 {j['nome'][:28]}", f"/busca {j['nome'][:50]}") for j in js[:6]]
+            return "\n".join(linhas)
         if cmd == "/viagem":
             from . import viagem
             if args[:1] and args[0].lower() in ("fim", "acabou", "voltei", "desligar"):
