@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Só a pasta de jogos do app é compartilhada com o emulador escolhido, e só o arquivo aberto. -->
+<!-- Só as pastas de jogos do Commander são compartilhadas, e só o arquivo aberto, com o emulador do console. -->
 <paths>
     <external-files-path name="jogos" path="jogos/" />
+    <external-path name="deckcommander" path="Download/DeckCommander/" />
 </paths>

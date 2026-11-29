@@ -52,12 +52,13 @@ class Locais(private val ctx: Context, private val api: Api) {
             .addRequestHeader("Authorization", "Bearer " + api.token)
             .setTitle(j.titulo).setDescription("Deck Commander")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(ctx, null, "jogos/" + nome)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "DeckCommander/${pastaConsole(j.console)}/$nome")
             .setAllowedOverMetered(!soWifi).setAllowedOverRoaming(false)
         val id = (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
         val idx = indice()
         idx.put(j.chave, JSONObject().put("id", id).put("titulo", j.titulo).put("console", j.console)
-            .put("arquivo", File(pasta, nome).path))
+            .put("arquivo", File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "DeckCommander/${pastaConsole(j.console)}/$nome").path))
         gravar(idx)
         return if (soWifi) "Baixando (só no Wi-Fi). Pode sair do app: o Android continua e avisa quando terminar."
         else "Baixando. Pode sair do app: o Android continua e avisa quando terminar."
@@ -80,11 +81,64 @@ class Locais(private val ctx: Context, private val api: Api) {
         }
     }
 
+    /** "Jogar": abre DIRETO no emulador do console (pedido do dono 29/11/2026). Sem o emulador ou sem jeito de abrir
+     *  direto, o Android pergunta qual app usar (nunca um erro mudo). */
     fun abrir(chave: String): Intent? {
-        val f = arquivo(chave) ?: return null
-        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".arquivos", f)
+        val e = indice().optJSONObject(chave) ?: return null
+        val f = File(e.getString("arquivo")).takeIf { it.exists() } ?: return null
+        val uri = runCatching { FileProvider.getUriForFile(ctx, ctx.packageName + ".arquivos", f) }.getOrNull()
+        val emu = emuladorDe(e.optString("console"))
+        val pm = ctx.packageManager
+        if (emu != null && pm.getLaunchIntentForPackage(emu.pacote) != null) {
+            val i = when (emu.pacote) {
+                RETROARCH -> Intent().setClassName(RETROARCH, "com.retroarch.browser.retroactivity.RetroActivityFuture")
+                    .putExtra("ROM", f.path)
+                    .putExtra("LIBRETRO", "/data/data/com.retroarch/cores/${emu.nucleo}_libretro_android.so")
+                    .putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/com.retroarch/files/retroarch.cfg")
+                    .putExtra("QUITFOCUS", "")
+                "com.github.stenzek.duckstation" -> Intent().setClassName(emu.pacote, "com.github.stenzek.duckstation.EmulationActivity")
+                    .putExtra("bootPath", (uri ?: Uri.fromFile(f)).toString()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                "org.dolphinemu.dolphinemu" -> Intent().setClassName(emu.pacote, "org.dolphinemu.dolphinemu.ui.main.MainActivity")
+                    .putExtra("AutoStartFiles", arrayOf((uri ?: Uri.fromFile(f)).toString())).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                else -> Intent(Intent.ACTION_VIEW).setDataAndType(uri ?: Uri.fromFile(f), "application/octet-stream")
+                    .setPackage(emu.pacote).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // permissão de leitura só deste arquivo, só para este emulador (vale também quando vai como extra)
+            uri?.let { ctx.grantUriPermission(emu.pacote, it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            if (i.resolveActivity(pm) != null) return i
+        }
         return Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Abrir com o emulador")
+    }
+
+    data class Emulador(val pacote: String, val nucleo: String = "")
+
+    companion object {
+        const val RETROARCH = "com.retroarch"
+
+        /** Console (nome curto vindo do Deck, ex.: "PS2", "Master System") -> emulador instalado no celular. */
+        fun emuladorDe(console: String): Emulador? {
+            val c = console.lowercase()
+            return when {
+                c == "psp" -> Emulador("org.ppsspp.ppsspp")
+                c == "ps1" || c == "psx" || c.startsWith("playstation") && !c.contains("2") -> Emulador("com.github.stenzek.duckstation")
+                c == "ps2" || c == "playstation 2" -> Emulador("com.armsx2")
+                c.contains("gamecube") || c == "wii" -> Emulador("org.dolphinemu.dolphinemu")
+                c == "3ds" || c.contains("3ds") -> Emulador("org.azahar_emu.azahar")
+                c == "ds" || c.contains("nintendo ds") -> Emulador("me.magnum.melonds")
+                c.contains("switch") -> Emulador("dev.eden.eden_emulator")
+                c.contains("advance") || c == "gba" -> Emulador(RETROARCH, "mgba")
+                c.contains("game boy") || c == "gb" || c == "gbc" -> Emulador(RETROARCH, "gambatte")
+                c.contains("super nintendo") || c == "snes" -> Emulador(RETROARCH, "snes9x")
+                c == "nes" -> Emulador(RETROARCH, "fceumm")
+                c.contains("64") -> Emulador(RETROARCH, "mupen64plus_next_gles3")
+                c.contains("mega drive") || c.contains("genesis") || c.contains("master system") || c == "sms" ->
+                    Emulador(RETROARCH, "genesis_plus_gx")
+                else -> null
+            }
+        }
+
+        fun pastaConsole(console: String): String = console.replace(Regex("[^\\w ]"), "").trim().ifEmpty { "Outros" }
     }
 
     /** Apaga só o arquivo deste celular; saves ficam no emulador, o jogo fica no catálogo. */
