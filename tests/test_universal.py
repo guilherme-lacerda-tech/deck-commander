@@ -215,3 +215,12 @@ def test_colecoes_por_estado(paths):
     U.marcar(paths, "devil may cry 3", "pausado")
     c = U.colecoes_por_estado(paths.data, lm, done)
     assert c == {"Jogando agora": [222], "Quero jogar": [], "Zerados": [111], "Favoritos": [111]}
+
+
+def test_pc_aparece_como_anfitriao_de_streaming(paths):
+    U.gravar_batimento(paths, {"id": "pc", "nome": "PC", "visto": AGORA, "jogos": [],
+                               "streaming": {"sunshine": False, "gpus": ["RTX 3050"], "encoder": "quicksync"},
+                               "problemas": ["Sunshine parado: streaming do PC indisponível"]})
+    t = U.texto_dispositivos(paths, AGORA)
+    assert "PC — ligado" in t and "Streaming: Sunshine parado · RTX 3050 · encoder quicksync" in t
+    assert any("Sunshine parado" in m for m in U.alertas(paths, AGORA))

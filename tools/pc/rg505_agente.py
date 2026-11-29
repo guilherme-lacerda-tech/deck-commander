@@ -131,11 +131,15 @@ def batimento() -> dict:
 
 
 def enviar(b: dict) -> None:
+    enviar_como(b, "rg505")
+
+
+def enviar_como(b: dict, nome: str) -> None:
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
         json.dump(b, f, ensure_ascii=False)
         local = f.name
     try:
-        remoto = "/tmp/dc-batimento-rg505.json"
+        remoto = f"/tmp/dc-batimento-{nome}.json"
         base = ["-i", CHAVE, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
         subprocess.run(["scp", *base, local, f"{DECK}:{remoto}"], check=True, capture_output=True, timeout=60,
                        creationflags=SEM_JANELA)
@@ -225,6 +229,43 @@ def processar_fila() -> list[str]:
     return feitos
 
 
+def _ps(cmd: str) -> str:
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", cmd], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=60, creationflags=SEM_JANELA)
+    return r.stdout.strip()
+
+
+def encoder_sunshine(conf: str) -> str:
+    import re as _re
+    m = _re.search(r"^\s*encoder\s*=\s*(\S+)", conf, _re.M)
+    return m.group(1) if m else "automático"
+
+
+def batimento_pc() -> dict:
+    """O PC como anfitrião de streaming (2.0 Mobile §8): Sunshine de verdade (serviço e porta), placa e encoder."""
+    import socket
+    ativo = _ps("(Get-Service SunshineService -ErrorAction SilentlyContinue).Status") == "Running"
+    porta = False
+    try:
+        with socket.create_connection(("127.0.0.1", 47989), timeout=3):
+            porta = True
+    except OSError:
+        pass
+    gpus = [g for g in _ps("(Get-CimInstance Win32_VideoController).Name").splitlines() if g and "Virtual" not in g]
+    try:
+        conf = Path(r"C:\Program Files\Sunshine\config\sunshine.conf").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        conf = ""
+    import shutil as _sh
+    livre = _sh.disk_usage("C:\\").free if os.name == "nt" else 0
+    return {"id": "pc", "nome": "PC", "so": "Windows", "tipo": "anfitrião de streaming", "versao_agente": "1",
+            "armazenamento": [{"onde": "C:", "livre_gb": round(livre / 1e9), "total_gb": round(_sh.disk_usage("C:\\").total / 1e9) if os.name == "nt" else 0}],
+            "streaming": {"sunshine": ativo and porta, "servico": ativo, "porta_47989": porta, "gpus": gpus,
+                          "encoder": encoder_sunshine(conf)},
+            "problemas": ([] if ativo and porta else ["Sunshine parado: streaming do PC indisponível"]),
+            "jogos": [], "visto": time.time()}
+
+
 def log(msg: str) -> None:
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("a", encoding="utf-8") as f:
@@ -235,6 +276,10 @@ def main(argv: list[str]) -> int:
     if not ADB or not DECK:
         log("faltam os endereços em rg505_agente.json (adb e deck)")
         return 2
+    try:  # o PC também é aparelho do ecossistema (anfitrião de streaming), mesmo com o RG505 desligado
+        enviar_como(batimento_pc(), "pc")
+    except Exception as e:  # noqa: BLE001
+        log(f"batimento do PC falhou: {e}")
     if not ligado():
         log("RG505 não respondeu (desligado ou fora da rede)")
         return 0

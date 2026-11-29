@@ -130,7 +130,13 @@ def texto_dispositivos(paths, agora: float | None = None) -> str:
         arm = ", ".join(f"{a['onde']} {a['livre_gb']} GB livres" for a in d.get("armazenamento", []))
         bat = f", bateria {d['bateria']}%" if d.get("bateria") is not None else ""
         linhas.append(f"\n{d.get('nome', d['id'])} — {est}")
-        linhas.append(f"  {len(d.get('jogos', []))} jogos{bat}" + (f"\n  {arm}" if arm else ""))
+        st = d.get("streaming")
+        if st:  # anfitrião de streaming (PC): o que vale é o serviço, não o ping
+            linhas.append(f"  Streaming: {'pronto' if st.get('sunshine') else 'Sunshine parado'}"
+                          + (f" · {', '.join(st.get('gpus') or [])}" if st.get("gpus") else "")
+                          + (f" · encoder {st['encoder']}" if st.get("encoder") else "") + (f"\n  {arm}" if arm else ""))
+        else:
+            linhas.append(f"  {len(d.get('jogos', []))} jogos{bat}" + (f"\n  {arm}" if arm else ""))
     return "\n".join(linhas)
 
 

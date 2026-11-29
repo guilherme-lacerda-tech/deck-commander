@@ -59,3 +59,8 @@ def test_problemas_do_rg505():
     assert ps == ["pouco espaço no SD 7629-D7E8: 2 GB livres",
                   "Daijishō sem permissão para uma pasta: a sincronização falha e recomeça sem parar (gasta bateria)"]
     assert ag.problemas([], "") == []
+
+
+def test_encoder_do_sunshine():
+    assert ag.encoder_sunshine("x = 1\nencoder = nvenc\n") == "nvenc"
+    assert ag.encoder_sunshine("") == "automático"
