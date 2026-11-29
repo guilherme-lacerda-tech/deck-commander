@@ -1,4 +1,4 @@
-# Troca o encoder do Sunshine com cópia de segurança e volta automática (pedido do dono, 29/11/2026).
+﻿# Troca o encoder do Sunshine com cópia de segurança e volta automática (pedido do dono, 29/11/2026).
 #   sunshine-encoder.ps1 nvenc      -> testa NVENC; se o Sunshine não conseguir usar, volta sozinho para QuickSync
 #   sunshine-encoder.ps1 quicksync  -> volta para QuickSync (o que funcionava desde 23/10)
 # Pede administrador (aviso do Windows): a configuração do Sunshine fica em C:\Program Files.

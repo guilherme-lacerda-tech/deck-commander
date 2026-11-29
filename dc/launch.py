@@ -349,6 +349,12 @@ def main(argv: list[str]) -> None:
     finally:
         (paths.state / "jogo-aberto.json").unlink(missing_ok=True)
         say(f"sessão {game_id}: {int(time.time() - t0)} s")  # horas jogadas: diário e resumo semanal (2.0 §28)
+        try:  # o save que acabou de mudar vai para o RG505
+            import subprocess sem esperar a rodada de 10 min (continuar em outro aparelho)
+            subprocess.Popen(["systemd-run", "--user", "--collect", "--quiet", f"--working-directory={Path(__file__).resolve().parents[1]}",
+                              sys.executable, "-m", "dc.saves_continuo"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:  # noqa: BLE001 - nunca atrapalha o fechamento do jogo; a rodada de 10 min cobre
+            pass
         if historico_l4:
             historico_l4[0].set()
             historico_l4[1].join(timeout=3)

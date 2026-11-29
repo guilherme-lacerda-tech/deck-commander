@@ -322,6 +322,42 @@ def copiar_saves() -> str:
     return f"saves copiados: {len(arquivos)} arquivo(s), {len(r.stdout) // 1024} KB"
 
 
+EMU_DO_ITEM = {"psp": "org.ppsspp.ppssppgold", "ps1": "com.github.stenzek.duckstation", "ps2": "xyz.aethersx2.android"}
+
+
+def aplicar_saves() -> list[str]:
+    """Pedidos do Deck (dc/saves_continuo.py): grava o save no RG505 com o emulador FECHADO, guardando antes o que
+    existia em /sdcard/Download/dc-saves-antes/. Dono dos arquivos = dono da pasta (Android/data exige)."""
+    feitos = []
+    try:
+        jobs = json.loads(_ssh("cd ~/deck-commander && python3 -m dc.saves_continuo pendentes") or "[]")
+    except (RuntimeError, ValueError) as e:
+        return [f"saves contínuos: não li os pedidos ({e})"]
+    for j in jobs:
+        cat = j["item"].split("/", 1)[0]
+        if adb("shell", f"pidof {EMU_DO_ITEM.get(cat, 'nada')} || true").strip():
+            feitos.append(f"{j['item']}: emulador aberto no RG505, fica para a próxima")
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp) / "save.tgz"
+            subprocess.run(["scp", "-i", CHAVE, "-o", "BatchMode=yes", f"{DECK}:{j['pacote']}", str(local)], check=True,
+                           capture_output=True, timeout=120, creationflags=SEM_JANELA)
+            adb("push", str(local), "/data/local/tmp/dc-save.tgz")
+        ts = time.strftime("%Y%m%d-%H%M%S")
+        cmd = ("cd / && L=$(tar tzf /data/local/tmp/dc-save.tgz) && "
+               f"for f in $L; do [ -f \"/$f\" ] && mkdir -p \"/sdcard/Download/dc-saves-antes/{ts}/$(dirname $f)\" && "
+               f"cp -p \"/$f\" \"/sdcard/Download/dc-saves-antes/{ts}/$f\"; done; "
+               "tar xzf /data/local/tmp/dc-save.tgz -C / && "
+               "for f in $L; do d=$(dirname \"/$f\"); u=$(stat -c %u:%g \"$d\"); chown \"$u\" \"/$f\"; done; "
+               "rm -f /data/local/tmp/dc-save.tgz")
+        r = subprocess.run(["adb", "-s", ADB, "shell", f"su -c '{cmd}'"], capture_output=True, text=True, timeout=120,
+                           creationflags=SEM_JANELA, env=_ENV)
+        ok = r.returncode == 0
+        _ssh(f"cd ~/deck-commander && python3 -m dc.saves_continuo confirmar {_q(j['pacote'])} {'ok' if ok else 'erro'}")
+        feitos.append(f"{j['item']}: {'gravado no RG505' if ok else 'falhou: ' + (r.stderr or r.stdout).strip()[:120]}")
+    return feitos
+
+
 def log(msg: str) -> None:
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("a", encoding="utf-8") as f:
@@ -342,6 +378,8 @@ def main(argv: list[str]) -> int:
     try:
         for r in processar_fila():
             log("fila: " + r)
+        for r in aplicar_saves():
+            log("saves contínuos: " + r)
         try:
             log(copiar_saves())
         except Exception as e:  # noqa: BLE001 - cópia de save nunca derruba o resto

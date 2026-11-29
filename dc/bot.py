@@ -126,6 +126,7 @@ Aviso aqui quando o download terminar.
 /familia — Deck do irmão: status, jogos, puxar <jogo> (magnet + tradução pronta), par, chave, autorizar
 /corrigir — mande a foto de uma frase traduzida estranha com /corrigir <jogo> na legenda
 /saves <jogo> [deck|pc] — deixa os saves iguais no Deck e no PC (o mais novo vale; conflito você escolhe) · /saves auto sim|nao
+/saves continuo — saves iguais entre Deck e RG505 (PSP, PS1, PS2): comece num, termine no outro · /saves usar <save> deck|rg505
 /saves rg505 — cópias dos saves do RG505 (com histórico e na nuvem)
 /saves copias <jogo> — cópias de save (até 8 semanas) · /saves voltar <jogo> <nº> · /saves proteger <jogo> <nº> (nunca apaga)
 /transferir <jogo> — leva o jogo com tudo (emulador, config, saves) para o PC
@@ -1984,6 +1985,13 @@ class Bot:
             return ("💾 Saves automáticos: " + ("DESLIGADOS" if flag.exists() else "LIGADOS") + ". Ligados, ao fechar um jogo "
                     "que já foi sincronizado uma vez, os saves vão para a fila e o PC iguala quando estiver ligado "
                     "(só aviso se der conflito). /saves auto sim|nao")
+        if args[0].lower() in ("continuo", "contínuo", "usar"):  # continuar o jogo em outro aparelho
+            from . import saves_continuo
+            if args[0].lower() == "usar":
+                if len(args) < 3 or args[2].lower() not in ("deck", "rg505"):
+                    return "Uso: /saves usar <save> deck|rg505 (os nomes aparecem em /saves continuo)"
+                return saves_continuo.usar(self.paths, args[1], args[2].lower())
+            return saves_continuo.texto(self.paths)
         if args[0].lower() == "rg505":  # histórico dos saves do RG505 (copiados pelo agente do PC)
             from . import saves_rg505
             return saves_rg505.texto()
@@ -2495,6 +2503,16 @@ class Bot:
                         self.send(self.cfg["notify_chat"], aviso)
             except Exception as e:  # noqa: BLE001
                 self.log(f"radar de ports: {e}")
+            try:  # saves iguais entre Deck e RG505 (a cada 10 min; também roda ao fechar um jogo)
+                marca_s = self.paths.state / "saves-continuo-rodou"
+                if not marca_s.exists() or time.time() - marca_s.stat().st_mtime > 600:
+                    marca_s.write_text("ok")
+                    from . import saves_continuo
+                    for aviso in saves_continuo.sincronizar(self.paths):
+                        if self.cfg.get("notify_chat"):
+                            self.send(self.cfg["notify_chat"], aviso)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"saves contínuos: {e}")
             try:  # lista de desejos: radar (2 jogos por vez, cada um 1x por dia)
                 from . import busca, desejos
                 for aviso in desejos.radar(self.paths, busca.pesquisar):
