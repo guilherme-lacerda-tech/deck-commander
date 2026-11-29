@@ -231,7 +231,8 @@ def definir_automatica(paths, ligada: bool) -> None:
     (paths.config / "atualizacao.json").write_text(json.dumps({"automatica": ligada}), "utf-8")
 
 
-def automatico(paths, jogo_aberto=None, na_tomada=None, aplicar_fn=None, agora: float | None = None) -> str | None:
+def automatico(paths, jogo_aberto=None, na_tomada=None, aplicar_fn=None, agora: float | None = None,
+               a_frente_fn=None) -> str | None:
     """Aplica sozinho a versão nova já conhecida (avisar_se_nova): só na tomada, sem jogo aberto e no máximo uma
     tentativa a cada 6 h por versão. A troca continua passando pelos testes isolados (aplicar) — se falharem, nada
     muda. Devolve a mensagem para o Telegram, ou None se não fez nada."""
@@ -242,9 +243,14 @@ def automatico(paths, jogo_aberto=None, na_tomada=None, aplicar_fn=None, agora: 
     if viagem.ativa(paths, agora):  # 2.0 §16/§20: nada de atualização arriscada durante viagem
         return None
     st = estado(paths)
-    nova = st.get("avisado")
+    # Falha real 29/11/2026: usava o "avisado" guardado desde 26/11 e INSTALOU uma versão mais velha por cima da
+    # implantada. Agora: só o resultado da última consulta (até 26 h), conferido de novo com o GitHub antes de aplicar,
+    # e nunca sem saber qual versão está instalada.
+    nova = (st.get("nova") or {}).get("sha") if agora - st.get("conferido", 0) < 26 * 3600 else None
     local = versao_local()
-    if not nova or (local and nova.startswith(local)):
+    if not nova or not local or local == "desconhecida" or nova.startswith(local):
+        return None
+    if not (a_frente_fn or _a_frente)(local, nova):
         return None
     if st.get("auto_tentado") == nova and agora - st.get("auto_em", 0) < 6 * 3600:
         return None
