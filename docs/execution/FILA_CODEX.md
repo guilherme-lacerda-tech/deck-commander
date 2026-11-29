@@ -40,6 +40,12 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
   na biblioteca da Steam (launch-map tem console switch2).
 
 ### 2. Celular (POCO): emuladores
+- 29/11 (Claude): instalados pela Play Store RetroArch, PPSSPP, Dolphin, DuckStation, melonDS. ARMSX2 2.9.7 (PS2,
+  apk a15) e Azahar 2127.1 (3DS) baixados do GitHub oficial com sha256 conferido em
+  scratchpad/apks; o HyperOS pede confirmação NA TELA a cada `adb install` (sem confirmação = USER_RESTRICTED).
+  POCO tem MediaTek/Mali: Switch (Eden) e PS3 (aPS3e) rendem mal — não instalar sem o dono pedir.
+  FALTA: em cada emulador apontar a BIOS para /sdcard/DeckCommander/BIOS e a pasta de jogos do app Commander
+  (/sdcard/Android/data/br.deckcommander.mobile/files/jogos); testar 1 jogo.
 - O dono instala pela loja (você só abre a página): `adb shell am start -a android.intent.action.VIEW -d "market://details?id=<id>"`.
   Confirme o nome do app na tela antes de pedir para instalar. Candidatos (confira o id na loja):
   RetroArch `com.retroarch` · PPSSPP `org.ppsspp.ppsspp` · DuckStation `com.github.stenzek.duckstation` ·
