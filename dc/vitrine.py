@@ -28,7 +28,8 @@ from pathlib import Path
 UA = "DeckCommander/0.11 (+https://github.com/guilherme-lacerda-tech/deck-commander)"
 CACHE_S = 30 * 86400
 # consoles que aparecem no seletor de "mais bem avaliados" (os que o Deck abre)
-CONSOLES_TOP = ["ps2", "psp", "psx", "gc", "wii", "snes", "gba", "nds", "n64", "n3ds", "switch", "genesis", "dc", "xbox"]
+CONSOLES_TOP = ["ps2", "psp", "psx", "ps3", "gc", "wii", "wiiu", "switch", "switch2", "nes", "snes", "n64", "gb", "gbc",
+                "gba", "nds", "n3ds", "genesis", "sms", "saturn", "dc", "xbox", "x360", "pc"]  # todas com código no Wikidata
 
 
 def _norm(t: str) -> str:
