@@ -467,172 +467,147 @@ const filtrar = (jogos, busca) => {
 const opcoesJogos = (jogos) => jogos.slice(0, 150).map((j) => ({ data: j.gid, label: j.titulo + " (" + j.console + ")" }));
 
 // ---- 1. Início / Status -------------------------------------------------------------------------
+// ---- Ícones: desenhados para o painel, 24x24, traço 1.6, mesma geometria (nada de emoji) ---------------------------
+const ICONES = {
+    download: "M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14",
+    traducao: "M4 6h9M8.5 4v2M6 6c.8 3.3 3.2 6 6.5 7.5M11 6c-.8 3.3-3.2 6-6.5 7.5M13 20l3.5-8 3.5 8M14.2 17.5h4.6",
+    alerta: "M12 4.5 20.5 19h-17L12 4.5zM12 10v4M12 16.6v.1",
+    partida: "M7.5 8h9a4.5 4.5 0 0 1 4.4 5.4l-.6 3a2 2 0 0 1-3.5.8L15 15H9l-1.8 2.2a2 2 0 0 1-3.5-.8l-.6-3A4.5 4.5 0 0 1 7.5 8zM8 10.5v3M6.5 12h3M15.5 11.2v.1M17.5 13v.1",
+    aparelhos: "M3.5 7h12v10h-12zM18 9.5h2.5v7H18M7.5 20h4",
+    atualizar: "M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.5H15",
+    retro: "M12 4v8M9.5 4.5h5M12 12a5 5 0 0 0-5 5v1.5h10V17a5 5 0 0 0-5-5zM5 20.5h14",
+    cheats: "M14.5 4.5 19.5 9.5M5 19l9.5-9.5M12.5 7l4.5 4.5M5 5v2M4 6h2M17.5 16v2M16.5 17h2",
+    saves: "M5 4.5h11l3 3V19.5H5zM8 4.5V9h7V4.5M8 19.5v-5h8v5",
+    detonado: "M5 5.5A2 2 0 0 1 7 3.5h12v14H7a2 2 0 0 0-2 2zM5 19.5a2 2 0 0 0 2 2h12M9 7.5h6M9 10.5h4",
+    qualidade: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+    musica: "M9 17.5V6l10-2v11.5M9 17.5a2.5 2.5 0 1 1-2.5-2.5A2.5 2.5 0 0 1 9 17.5zM19 15.5a2.5 2.5 0 1 1-2.5-2.5 2.5 2.5 0 0 1 2.5 2.5z",
+    buscar: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20",
+    biblioteca: "M4.5 5h3v14h-3zM9.5 5h3v14h-3zM14.5 6l2.9-.8 3.6 13.5-2.9.8z",
+    transferir: "M4 8.5h13M13.5 5l3.5 3.5-3.5 3.5M20 15.5H7M10.5 12 7 15.5l3.5 3.5",
+    desinstalar: "M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l1 13h9l1-13M10 10.5v6M14 10.5v6",
+    pc: "M3.5 5h17v11h-17zM9 20h6M12 16v4",
+    conquistas: "M7.5 4.5h9v4a4.5 4.5 0 0 1-9 0zM7.5 6H4.5a3 3 0 0 0 3 4M16.5 6h3a3 3 0 0 1-3 4M12 13v3.5M8.5 20h7M9.5 16.5h5V20h-5z",
+    telegram: "M20.5 4.5 3.5 11l6 2.2M20.5 4.5 17.5 19.5l-8-6.3M20.5 4.5 9.5 13.2V18l2.8-2.6",
+    familia: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19.5a5.5 5.5 0 0 1 11 0M16 11a2.5 2.5 0 1 0 0-5M17 14a4.5 4.5 0 0 1 3.5 4.5",
+    saude: "M3.5 12h4l2-4.5 3.5 9 2-4.5h5.5",
+    resumo: "M4.5 6h15v14h-15zM4.5 10h15M8.5 4v4M15.5 4v4M8 13.5h3M8 16.5h6",
+    desejos: "M12 4.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.4l-4.6 2.4.9-5.2L4.5 10l5.2-.7z",
+    viagem: "M4.5 8h15v11h-15zM9 8V5.5h6V8M4.5 12.5h15",
+    sistema: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6",
+    voltar: "M15 5l-7 7 7 7",
+    seta: "M9.5 6l6 6-6 6",
+};
+const Ic = (nome, cor, tam) => h("svg", { viewBox: "0 0 24 24", width: tam || 20, height: tam || 20, fill: "none",
+    stroke: cor || "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round",
+    style: { flex: "none", display: "block" }, "aria-hidden": true }, h("path", { d: ICONES[nome] || ICONES.sistema }));
+
+// Estilo do painel: foco do controle = placa clara invertida (como os botões do Steam), números tabulares
+const CSS_PAINEL = `
+.dc-ev{display:flex;align-items:center;gap:12px;padding:9px 10px;margin:0 -10px;border-radius:4px;position:relative;color:${COR.texto}}
+.dc-ev .dc-t{font-size:14px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dc-ev .dc-m{font-size:12px;line-height:16px;color:${COR.apoio};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dc-ev .dc-v{font-size:13px;font-variant-numeric:tabular-nums;color:${COR.apoio};flex:none}
+.dc-ev .dc-bar{position:absolute;left:42px;right:10px;bottom:2px;height:2px;background:${COR.trilho};border-radius:1px;overflow:hidden}
+.dc-ev .dc-bar i{display:block;height:100%;background:${COR.azul}}
+.dc-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+.dc-tile{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:4px;background:rgba(255,255,255,.06);color:${COR.texto};font-size:13px;line-height:16px}
+.dc-tile span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dc-ev.gpfocus,.dc-tile.gpfocus,.dc-head.gpfocus{background:#dcdedf;color:#0e141b}
+.dc-ev.gpfocus .dc-m,.dc-ev.gpfocus .dc-v{color:#3d4450}
+.dc-ev:focus,.dc-tile:focus,.dc-head:focus{outline:none}
+.dc-head{display:flex;align-items:center;gap:8px;padding:6px 10px;margin:0 -10px;border-radius:4px;color:${COR.texto};font-size:15px;font-weight:600}
+`;
+const Estilo = () => h("style", null, CSS_PAINEL);
+
+// Linha de evento da lista "Agora": ícone, título, detalhe, valor à direita, barra de 2 px colada na base
+const Evento = (k, o) => Row(h(D.Focusable || "div", {
+    className: "dc-ev", onActivate: o.abrir || (() => {}), onClick: o.abrir || undefined,
+},
+    Ic(o.icone, o.cor || COR.apoio),
+    h("div", { style: { flex: 1, minWidth: 0 } },
+        h("div", { className: "dc-t" }, semEmoji(o.titulo)),
+        o.detalhe ? h("div", { className: "dc-m" }, semEmoji(o.detalhe)) : null),
+    o.valor !== undefined && o.valor !== null ? h("div", { className: "dc-v" }, o.valor) : null,
+    o.pct !== undefined && o.pct !== null ? h("div", { className: "dc-bar" }, h("i", { style: { width: Math.max(0, Math.min(100, o.pct)) + "%" } })) : null), k);
+
+const Tile = (k, icone, nome, abrir, destaque) => h(D.Focusable || "div", { key: k, className: "dc-tile", onActivate: abrir, onClick: abrir },
+    Ic(icone, destaque ? COR.aviso : null), h("span", null, nome));
+const Grade = (tiles, key) => Row(h("div", { className: "dc-grid" }, tiles), key);
+
 function TelaInicio({ ir }) {
     const [d, recarregar] = useDados("status", {}, 10000);
     const [diag, setDiag] = SP_REACT.useState(null);
     const [msg, ocupado, fazer] = useAcao(recarregar);
-    // painel por contexto: com jogo aberto, as telas úteis para ele vêm primeiro (o resto continua logo abaixo)
     const [ctx] = useDados("contexto", { appid: runningAppId() }, 15000);
     const modo = ctx && ctx.ok ? ctx.modo : "nenhum";
-    const UTEIS = { switch: ["detonado", "traducao", "qualidade", "atalhos", "musica"], retro: ["retro", "cheats", "detonado", "traducao", "qualidade", "musica"],
-        emulador: ["retro", "saves", "detonado", "traducao", "qualidade", "musica"], pc: ["pc", "qualidade", "musica"] };
-    const perguntas = d && d.ok && d.perguntas ? d.perguntas : 0;
-    const ITENS = {
-        retro: ["Retrô", "Botões de trás, histórico e filtros"], cheats: ["Cheats", "Vidas infinitas, escolher fase…"], saves: ["Saves", "Rever e restaurar cópias"],
-        detonado: ["Detonado", "Passo a passo em português"], qualidade: ["Qualidade e controles", "Imagem, emulador e botões"],
-        musica: ["Música", "Spotify e trilhas"], downloads: ["Downloads", "Fila e repetidos"],
-        buscar: ["Buscar jogos", "Procurar e baixar sem o celular"],
-        saude: ["Saúde dos aparelhos", "Deck, RG505 e o que precisa de atenção"], resumo: ["Resumo da semana", "O que você jogou, baixou e zerou"],
-        desejos: ["Lista de desejos", "Aviso quando aparecer fonte ou PT-BR"], viagem: ["Modo viagem", "Preparar o Deck para ficar fora"],
-        atalhos: ["Biblioteca e desempenho", "Atalhos, ports e melhorias"], transferir: ["Transferir", "Entre o Deck e o PC"],
-        desinstalar: ["Desinstalar", "Liberar espaço"], pc: ["PC", "Jogar os jogos do PC"],
-        traducao: ["Tradução", "Jogos em português"], conquistas: ["Conquistas", "RetroAchievements"],
-        telegram: ["Telegram", "Controle pelo celular"], familia: ["Família", "Jogar junto e compartilhar"] };
+    const UTEIS = { switch: ["detonado", "traducao", "qualidade", "atalhos"], retro: ["retro", "cheats", "detonado", "saves"],
+        emulador: ["retro", "saves", "detonado", "qualidade"], pc: ["pc", "qualidade", "musica"] };
+    const NOMES = { retro: "Retrô", cheats: "Cheats", saves: "Saves", detonado: "Detonado", qualidade: "Qualidade",
+        musica: "Música", buscar: "Buscar jogos", downloads: "Downloads", atalhos: "Biblioteca", transferir: "Transferir",
+        desinstalar: "Desinstalar", pc: "Jogos do PC", traducao: "Tradução", conquistas: "Conquistas", telegram: "Telegram",
+        familia: "Família", saude: "Aparelhos", resumo: "Resumo", desejos: "Desejos", viagem: "Viagem" };
+    const ICONE = { retro: "retro", cheats: "cheats", saves: "saves", detonado: "detonado", qualidade: "qualidade",
+        musica: "musica", buscar: "buscar", downloads: "download", atalhos: "biblioteca", transferir: "transferir",
+        desinstalar: "desinstalar", pc: "pc", traducao: "traducao", conquistas: "conquistas", telegram: "telegram",
+        familia: "familia", saude: "saude", resumo: "resumo", desejos: "desejos", viagem: "viagem" };
     const GRUPOS = [["Jogar", ["retro", "cheats", "saves", "detonado", "qualidade", "musica"]],
         ["Biblioteca", ["buscar", "downloads", "atalhos", "transferir", "desinstalar", "pc"]],
-        ["Conta e extras", ["traducao", "conquistas", "telegram", "familia"]],
-        ["Ecossistema", ["saude", "resumo", "desejos", "viagem"]]];
-    const item = (k) => Item(ITENS[k][0], ITENS[k][1], () => ir(k), "m" + k,
-        k === "traducao" && perguntas ? perguntas + (perguntas > 1 ? " perguntas" : " pergunta") : null);
+        ["Ecossistema", ["saude", "resumo", "desejos", "viagem", "traducao", "conquistas", "telegram", "familia"]]];
+    const perguntas = d && d.ok && d.perguntas ? d.perguntas : 0;
     const doJogo = UTEIS[modo];
-    const menu = [doJogo ? Sec((ctx && ctx.titulo) || "Este jogo", doJogo.map(item)) : null]
-        .concat(GRUPOS.map(([t, ks]) => Sec(t, ks.filter((k) => !doJogo || !doJogo.includes(k)).map(item))));
-    if (!d || !d.ok) return h("div", null, Sec("Agora", Carregando(d)), menu);
-    const ativos = d.downloads.filter((x) => !x.concluido);
-    const resumo = d.espaco.map((e) => (/interna/.test(e.onde) ? "Interno" : /SD/.test(e.onde) ? "SD" : e.onde) + " " + e.livre_gb + " GB livres")
-        .concat(d.bateria !== null && d.bateria !== undefined ? ["Bateria " + d.bateria + "%"] : []).join("  ·  ");
+    const tiles = (ks) => ks.map((k) => Tile("t" + k, ICONE[k], NOMES[k], () => ir(k), k === "traducao" && perguntas > 0));
+
+    // Lista "Agora": só o que está acontecendo de verdade, na ordem do que pede ação primeiro
+    const ev = [];
+    if (d && d.ok) {
+        if (d.safe_mode) ev.push(Evento("safe", { icone: "alerta", cor: COR.aviso, titulo: "Modo seguro ligado",
+            detalhe: "Downloads e automações parados" + (d.safe_motivo ? " · " + d.safe_motivo : "") }));
+        if (d.atualizacao) ev.push(Evento("upd", { icone: "atualizar", cor: COR.azul, titulo: "Atualização disponível",
+            detalhe: d.atualizacao.resumo, valor: ocupado ? "…" : "Atualizar", abrir: () => !ocupado && fazer("atualizar") }));
+        (d.aparelhos || []).filter((a) => a.problemas && a.problemas.length).forEach((a) => ev.push(Evento("ap" + a.id,
+            { icone: "alerta", cor: COR.aviso, titulo: a.nome, detalhe: a.problemas[0], abrir: () => ir("saude") })));
+        if (perguntas) ev.push(Evento("perg", { icone: "traducao", cor: COR.aviso, titulo: "Tradução esperando você",
+            detalhe: perguntas + (perguntas > 1 ? " perguntas" : " pergunta"), abrir: () => ir("traducao") }));
+        if (d.erro_downloads) ev.push(Evento("erdl", { icone: "alerta", cor: COR.aviso, titulo: "Downloads sem resposta", detalhe: d.erro_downloads }));
+        d.downloads.filter((x) => !x.concluido).forEach((x) => ev.push(Evento("d" + x.hash, { icone: "download", cor: COR.azul,
+            titulo: x.nome, detalhe: x.estado + (x.eta_min ? " · faltam ~" + x.eta_min + " min" : ""), valor: (x.pct || 0) + "%",
+            pct: x.pct, abrir: () => ir("downloads") })));
+        if (d.downloads_pausados_energia) ev.push(Evento("en", { icone: "download", titulo: "Downloads esperando a tomada", detalhe: d.motivo_energia }));
+        d.traducoes.forEach((t) => ev.push(Evento("tr" + t.op, { icone: "traducao", cor: COR.azul, titulo: t.titulo,
+            detalhe: "Tradução · " + t.status + (t.eta ? " · " + t.eta : ""), valor: t.pct !== null && t.pct !== undefined ? t.pct + "%" : null,
+            pct: t.pct, abrir: () => ir("traducao") })));
+        if (d.ultima_partida && d.ultima_partida.title) {
+            const u = d.ultima_partida;
+            ev.push(Evento("up", { icone: "partida", cor: u.verdict === "liso" ? COR.ok : COR.apoio, titulo: u.title,
+                detalhe: "Última partida" + (u.minutos ? " · " + Math.round(u.minutos) + " min" : "") + (u.watts_avg ? " · " + u.watts_avg + " W" : ""),
+                valor: u.fps_avg ? Math.round(u.fps_avg) + " fps" : null }));
+        }
+        const ligados = (d.aparelhos || []).filter((a) => a.online).map((a) => a.nome.replace("Anbernic ", ""));
+        const espaco = d.espaco.map((e) => (/interna/.test(e.onde) ? "Interno" : /SD/.test(e.onde) ? "SD" : e.onde) + " " + e.livre_gb + " GB").join(" · ");
+        ev.push(Evento("deck", { icone: "aparelhos", titulo: "Steam Deck" + (ligados.length ? " + " + ligados.join(", ") : ""),
+            detalhe: espaco + " livres", valor: d.bateria !== null && d.bateria !== undefined ? d.bateria + "%" : null, abrir: () => ir("saude") }));
+    }
     let diagRows = null;
     if (diag && diag !== "carregando") {
         diagRows = diag.ok
             ? [Txt(diag.problemas.length ? diag.problemas.length + (diag.problemas.length > 1 ? " pontos para ver" : " ponto para ver")
                 : "Tudo certo em " + diag.total + " verificações.", { color: diag.problemas.length ? COR.aviso : COR.ok }, "dgt")]
-                .concat(diag.problemas.map((p, i) => Txt([h("div", { key: "a", style: { color: COR.texto } }, semEmoji(p.problema)),
-                    h("div", { key: "b", style: { color: COR.apoio, fontSize: "12px" } }, semEmoji(p.detalhe + (p.acao ? " — " + p.acao : "")))], null, "dg" + i)))
+                .concat(diag.problemas.map((p, i) => Evento("dg" + i, { icone: "alerta", cor: COR.aviso, titulo: p.problema,
+                    detalhe: p.detalhe + (p.acao ? " — " + p.acao : "") })))
             : Txt(diag.erro, { color: COR.erro });
     }
-    return h("div", null,
-        d.atualizacao ? Sec("Atualização disponível",
-            Txt([h("div", { key: "a", style: { color: COR.texto } }, "Versão de " + d.atualizacao.data),
-                h("div", { key: "b", style: { color: COR.apoio, fontSize: "12px" } }, semEmoji(d.atualizacao.resumo))], null, "at"),
-            Bt(ocupado ? "Atualizando…" : "Atualizar agora", () => fazer("atualizar"), { disabled: ocupado }, "atb"),
-            Msg(msg)) : null,
-        Sec("Agora",
-            d.safe_mode ? Txt("Modo seguro ligado: downloads e automações parados. " + (d.safe_motivo || ""), { color: COR.aviso }) : null,
-            d.erro_downloads ? Txt(d.erro_downloads, { color: COR.aviso }) : null,
-            ativos.map((x) => Barra(x.pct, x.nome, x.estado + (x.eta_min ? " · faltam ~" + x.eta_min + " min" : ""), x.hash)),
-            d.downloads_pausados_energia ? Txt("Downloads esperando a tomada (" + d.motivo_energia + ")", { color: COR.apoio }) : null,
-            d.traducoes.map((t) => Barra(t.pct, "Tradução: " + t.titulo, t.status + (t.eta ? " · " + t.eta : ""), t.op)),
-            !ativos.length && !d.traducoes.length ? Txt("Nada em andamento.", { color: COR.apoio }, "nada") : null,
-            Txt(resumo, { color: COR.apoio, fontSize: "12px" }, "res")),
-        menu,
+    return h("div", null, h(Estilo),
+        doJogo ? Sec((ctx && ctx.titulo) || "Jogo aberto", Grade(tiles(doJogo), "gj")) : null,
+        Sec("Agora", !d ? Txt("Carregando…", { color: COR.apoio }) : (!d.ok ? Txt(d.erro, { color: COR.erro }) : ev), Msg(msg)),
+        GRUPOS.map(([t, ks]) => Sec(t, Grade(tiles(ks.filter((k) => !doJogo || !doJogo.includes(k))), "g" + t))),
         Sec("Sistema",
-            Bt(diag === "carregando" ? "Verificando…" : "Diagnóstico", async () => {
-                setDiag("carregando");
-                setDiag(await painel("diagnostico"));
-            }, { disabled: diag === "carregando", description: diag ? null : "Confere backup, BIOS, emuladores e serviços. Só olha, não muda nada." }),
+            Bt(diag === "carregando" ? "Verificando…" : "Diagnóstico", async () => { setDiag("carregando"); setDiag(await painel("diagnostico")); },
+                { disabled: diag === "carregando" }),
             diagRows,
-            Toggle("Modo seguro", d.safe_mode, (v) => confirmar(v ? "Ligar o modo seguro?" : "Desligar o modo seguro?",
+            d && d.ok ? Toggle("Modo seguro", d.safe_mode, (v) => confirmar(v ? "Ligar o modo seguro?" : "Desligar o modo seguro?",
                 v ? "Para os downloads e as automações (nada é apagado). Use se algo estiver dando errado."
                   : "Religa os downloads e as automações.", v ? "Ligar" : "Desligar",
-                () => fazer("safe_mode", { ligar: v })), "Pausa as automações sem apagar nada"),
-            Msg(msg)));
-}
-
-// ---- Buscar e baixar pelo painel (2.0 §35, melhoria 10): mesma busca do bot; o download é feito pelo bot -------------
-function TelaBuscar() {
-    const [texto, setTexto] = SP_REACT.useState("");
-    const [res, setRes] = SP_REACT.useState(null);
-    const [busy, setBusy] = SP_REACT.useState(false);
-    const [msg, setMsg] = SP_REACT.useState(null);
-    const buscar = async () => {
-        setBusy(true); setMsg(null); setRes(null);
-        const r = await painel("buscar", { texto });
-        setBusy(false);
-        if (r.ok) setRes(r); else setMsg({ erro: r.erro });
-    };
-    const baixar = (x) => confirmar("Baixar no Deck?", x.titulo + (x.tamanho ? " (" + x.tamanho + ")" : "") +
-        (x.pacote ? "\n\nÉ um pacote com vários jogos." : "") + "\n\nAntes de começar confiro se cabe no disco.", "Baixar",
-        async () => { const r = await painel("buscar_baixar", { i: x.i }); setMsg(r.ok ? { texto: r.texto } : { erro: r.erro }); });
-    return h("div", null,
-        Sec("Buscar jogos",
-            Campo("Nome do jogo (ex.: god psp)", texto, setTexto),
-            Bt(busy ? "Buscando… (até 30 s)" : "Buscar", buscar, { disabled: busy || texto.trim().length < 2 }),
-            Msg(msg)),
-        res ? Sec(res.resultados.length ? res.resultados.length + " resultado(s)" : "Nada encontrado",
-            res.fontes ? Txt(res.fontes, { color: COR.apoio, fontSize: "12px" }, "fontes") : null,
-            res.resultados.map((x) => Item(x.titulo, [x.console, x.tamanho, x.fonte, x.ptbr ? "PT-BR" : ""].filter(Boolean).join(" · "),
-                x.tem ? () => setMsg({ texto: "Esse já está na sua biblioteca." }) : () => baixar(x), "r" + x.i,
-                x.tem ? "Você tem" : (x.pacote ? "Pacote" : null)))) : null);
-}
-
-// ---- Telas 2.0: saúde, resumo, desejos e viagem (mesmas funções do bot) ----------------------------------------------
-const Linhas = (t, key) => Txt((t || "").split("\n").filter((l) => l.trim()).map((l, i) =>
-    h("div", { key: i, style: { color: /^(⚠️|•\s*sem|Backup: nenhum)/.test(l.trim()) ? COR.aviso : COR.texto,
-        fontSize: l.startsWith("  ") || l.startsWith("•") ? "13px" : "14px", padding: "1px 0" } }, semEmoji(l))), null, key);
-
-function TelaSaude() {
-    const [d, recarregar] = useDados("saude");
-    return h("div", null, Sec("Saúde dos aparelhos", Carregando(d), d && d.ok ? Linhas(d.texto, "s") : null,
-        Bt("Conferir de novo", recarregar)));
-}
-
-function TelaResumo() {
-    const [d] = useDados("resumo", { dias: 7 });
-    return h("div", null, Sec("Resumo da semana", Carregando(d), d && d.ok ? Linhas(d.texto, "r") : null,
-        Txt("Chega no Telegram todo domingo às 20h.", { color: COR.apoio, fontSize: "12px" })));
-}
-
-function TelaDesejos() {
-    const [d, recarregar] = useDados("desejos");
-    const [novo, setNovo] = SP_REACT.useState("");
-    const [msg, ocupado, fazer] = useAcao(recarregar);
-    return h("div", null,
-        Sec("Lista de desejos",
-            Txt("Confiro 1x por dia e aviso no Telegram quando aparecer fonte ou versão em português.", { color: COR.apoio, fontSize: "12px" }),
-            Campo("Jogo (ex.: ghost of sparta psp)", novo, setNovo),
-            Bt("Adicionar", () => { fazer("desejos_mudar", { texto: novo }); setNovo(""); }, { disabled: ocupado || novo.trim().length < 2 }),
-            Msg(msg)),
-        d && d.ok && d.itens.length ? Sec("Na lista", d.itens.map((t, i) => Item(t, "Tocar para tirar da lista",
-            () => confirmar("Tirar da lista?", t, "Tirar", () => fazer("desejos_mudar", { texto: t, tirar: true })), "d" + i))) : null);
-}
-
-function TelaViagem() {
-    const [d, recarregar] = useDados("viagem");
-    const [dias, setDias] = SP_REACT.useState("3");
-    const [jogos, setJogos] = SP_REACT.useState("");
-    const [res, setRes] = SP_REACT.useState(null);
-    const preparar = async () => { setRes({ texto: "Conferindo…" }); const r = await painel("viagem", { dias: parseInt(dias) || 3, jogos }); setRes(r); recarregar(); };
-    const fim = async () => { const r = await painel("viagem", { fim: true }); setRes(r); recarregar(); };
-    return h("div", null, Sec("Modo viagem",
-        d && d.ok && d.ativa ? Txt("Ativo: atualizações automáticas pausadas até a volta.", { color: COR.aviso }) : null,
-        Campo("Dias fora", dias, (v) => setDias(v.replace(/\D/g, "").slice(0, 2))),
-        Campo("Jogos (opcional, separados por vírgula)", jogos, setJogos),
-        Bt("Preparar o Deck", preparar),
-        d && d.ok && d.ativa ? Bt("Voltei: desligar o modo viagem", fim) : null,
-        res && res.texto ? Linhas(res.texto, "v") : null));
-}
-
-function TelaCheats() {
-    const [lista] = useDados("cheats_jogos");
-    const [gid, setGid] = SP_REACT.useState(null);
-    const [d, setD] = SP_REACT.useState(null);
-    const [marcados, setMarcados] = SP_REACT.useState(new Set());
-    const [msg, setMsg] = SP_REACT.useState(null);
-    const abrir = async (g) => {
-        setGid(g); setMsg(null); setD(null);
-        const r = await painel("cheats", { gid: g });
-        setD(r);
-        if (r.ok) setMarcados(new Set(r.cheats.filter((c) => c.ativo).map((c) => c.i)));
-    };
-    const alternar = (i) => { const n = new Set(marcados); n.has(i) ? n.delete(i) : n.add(i); setMarcados(n); };
-    const salvar = async () => { const r = await painel("cheats", { gid, ativos: [...marcados] }); setMsg(r.ok ? { texto: r.texto } : { erro: r.erro }); };
-    return h("div", null,
-        Sec("Cheats (jogos retrô)", Carregando(lista),
-            lista && lista.ok ? Lista("Jogo", lista.jogos.map((j) => ({ data: j.gid, label: j.titulo })), gid, abrir) : null,
-            Txt("Vale na próxima vez que o jogo abrir. Nomes vêm da base do RetroArch.", { color: COR.apoio, fontSize: "12px" })),
-        d ? Sec("Escolha", !d.ok ? Txt(d.erro, { color: COR.aviso }) :
-            [d.cheats.slice(0, 80).map((c) => Toggle(c.nome, marcados.has(c.i), () => alternar(c.i))),
-             Bt("Salvar", salvar), Msg(msg)]) : null);
+                () => fazer("safe_mode", { ligar: v })), "Pausa as automações sem apagar nada") : null));
 }
 
 // ---- 2. Telegram --------------------------------------------------------------------------------
@@ -1214,6 +1189,12 @@ const TELAS = { cheats: TelaCheats, saude: TelaSaude, resumo: TelaResumo, desejo
     transferir: TelaTransferir, qualidade: TelaQualidade, desinstalar: TelaDesinstalar, atalhos: AtalhosPanel, retro: TelaRetro, saves: TelaSaves,
     conquistas: TelaConquistas };
 
+const TITULOS = { buscar: "Buscar jogos", cheats: "Cheats", saude: "Aparelhos", resumo: "Resumo da semana",
+    desejos: "Lista de desejos", viagem: "Modo viagem", detonado: "Detonado", telegram: "Telegram", downloads: "Downloads",
+    traducao: "Tradução", pc: "Jogos do PC", musica: "Música", familia: "Família", transferir: "Transferir",
+    qualidade: "Qualidade e controles", desinstalar: "Desinstalar", atalhos: "Biblioteca e desempenho", retro: "Retrô",
+    saves: "Saves", conquistas: "Conquistas" };
+
 function Panel() {
     const [tela, setTela] = SP_REACT.useState(null);
     // Dentro de uma tela do painel, o botão B e a seta "←" do topo chamam o "fechar plugin" do próprio Decky
@@ -1232,7 +1213,8 @@ function Panel() {
     if (!TEM_DFL) return h(AtalhosPanel, null);  // Decky sem os componentes: só o painel antigo
     if (!tela || !TELAS[tela]) return h(TelaInicio, { ir: setTela });
     return h("div", null,
-        h(D.PanelSection, null, h(D.PanelSectionRow, null, h(D.ButtonItem, { layout: "below", onClick: () => setTela(null) }, "Voltar ao início"))),
+        h(Estilo), h(D.PanelSection, null, h(D.PanelSectionRow, null, h(D.Focusable || "div", { className: "dc-head",
+            onActivate: () => setTela(null), onClick: () => setTela(null) }, Ic("voltar"), h("span", null, TITULOS[tela] || "Início")))),
         h(TELAS[tela], null));
 }
 

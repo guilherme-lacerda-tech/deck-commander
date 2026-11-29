@@ -137,7 +137,33 @@ def status(p: Ponte, a: dict) -> dict:
     return {"safe_mode": flag.exists(), "safe_motivo": motivo, "downloads": dls, "erro_downloads": erro_dl,
             "traducoes": _traducoes_ativas(p), "perguntas": len(_perguntas(p)), "espaco": _espaco(),
             "bateria": energia.get("battery"), "downloads_pausados_energia": energia.get("state") == "PAUSE",
-            "motivo_energia": energia.get("why", ""), "atualizacao": _atualizacao(p)}
+            "motivo_energia": energia.get("why", ""), "atualizacao": _atualizacao(p),
+            "ultima_partida": _ultima_partida(p), "aparelhos": _aparelhos(p)}
+
+
+def _ultima_partida(p: Ponte) -> dict | None:
+    """Última partida medida (data/perf-last.json), para a lista "Agora" do painel."""
+    try:
+        d = json.loads((p.paths.data / "perf-last.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+    return {k: d.get(k) for k in ("title", "fps_avg", "fps_low", "minutos", "watts_avg", "verdict")}
+
+
+def _aparelhos(p: Ponte) -> list[dict]:
+    """Aparelhos além do Deck, com o que precisa de atenção (só leitura: não mexe nos alertas do bot)."""
+    try:
+        from . import universal
+        import time as _t
+        out = []
+        for d in universal.dispositivos(p.paths):
+            if d["id"] == "deck":
+                continue
+            out.append({"id": d["id"], "nome": d.get("nome", d["id"]), "online": d.get("online"),
+                        "problemas": universal.problemas_de(d, _t.time())[:2], "bateria": d.get("bateria")})
+        return out
+    except Exception:  # noqa: BLE001 - o painel abre mesmo sem esses dados
+        return []
 
 
 def _atualizacao(p: Ponte) -> dict | None:

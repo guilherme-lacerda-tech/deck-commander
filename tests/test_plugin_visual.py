@@ -27,5 +27,12 @@ def test_icone_do_plugin_e_svg_e_voltar_sem_seta_emoji():
 
 def test_menu_agrupado_em_secoes():
     t = _bloco("TelaInicio")
-    for grupo in ('"Jogar"', '"Biblioteca"', '"Conta e extras"', 'Sec("Sistema"'):
+    for grupo in ('"Jogar"', '"Biblioteca"', '"Ecossistema"', 'Sec("Sistema"', 'Sec("Agora"'):
         assert grupo in t
+
+
+def test_icones_desenhados_e_foco_do_controle():
+    """Visual 29/11: ícones SVG com o mesmo traço (não emoji) e foco do controle como placa clara do Steam."""
+    assert "const ICONES = {" in JS and "strokeWidth: 1.6" in JS
+    assert ".dc-tile.gpfocus" in JS and "font-variant-numeric:tabular-nums" in JS
+    assert '"Voltar ao início"' not in JS  # cabeçalho compacto com seta no lugar do botão grande
