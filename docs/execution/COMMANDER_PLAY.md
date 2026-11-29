@@ -41,7 +41,7 @@ PENDENTE · BLOQUEADO (depende de algo externo).
 | 2 | Aproveitar o existente | FEITO | play.py só compõe módulos existentes; nenhum banco novo |
 | 3 | Abrir pela Steam, Gaming Mode, controle | FEITO | Atalho + quiosque + Gamepad API; foco volta ao cartão. Falta: confirmar o mapeamento do controle físico (Steam Input "Gamepad") e voltar ao Play ao fechar um jogo (o Firefox fica aberto atrás; conferir) |
 | 4 | Home dinâmica | FEITO | Destaque + fileiras que mudam por dia, histórico, lista e perfil |
-| 5 | Categorias inteligentes | PARCIAL | Feitas: continue jogando, minha lista, recomendados, porque você jogou, nos seus aparelhos, nunca abertos, esquecidos, em português, melhores do console, jogue sem baixar (PC), zerados. Pendentes: as que dependem de DNA/duração (lineares, curtos, fim de semana, poucos puzzles…), coleções por linguagem natural |
+| 5 | Categorias inteligentes | PARCIAL | Feitas (29/11 também por gênero: porradaria e espadas, história, terror, relaxar): continue jogando, minha lista, recomendados, porque você jogou, nos seus aparelhos, nunca abertos, esquecidos, em português, melhores do console, jogue sem baixar (PC), zerados. Pendentes: as que dependem de DNA/duração (lineares, curtos, fim de semana, poucos puzzles…), coleções por linguagem natural |
 | 6 | Catálogo completo, separado de arquivos | PARCIAL | Catálogo = biblioteca universal + catálogo-extra + descoberta Wikidata; adicionar à lista nunca baixa. Falta paginação do catálogo grande e filtros por disponibilidade |
 | 7 | Página do jogo | PARCIAL | Capa, fundo, sinopse PT, ano, dev, publicadora, franquia, gêneros, plataformas, modos, onde está, estado, avaliação. Pendentes: duração (fonte autorizada), trailers, capturas, edições, desempenho medido, horas |
 | 8 | Ações | PARCIAL | Jogar/Continuar, streaming (jogos do PC), baixar do RG505/PC, onde baixar, instalar no RG505, lista/estados, favoritar, avaliar. Pendentes: escolher edição/dispositivo, traduzir, liberar espaço, saves, detonado, franquia |
@@ -49,12 +49,12 @@ PENDENTE · BLOQUEADO (depende de algo externo).
 | 10 | Biblioteca universal sem espelhar | FEITO (regra) | Catálogo compartilhado; arquivos só por pedido; falta seletor de vários destinos na página |
 | 11 | Minha lista | PARCIAL | Estados novos (próximo, quero de novo, sem interesse, arquivado) + aba Minha lista. Pendentes: ordenar prioridades, listas próprias |
 | 12 | Avaliações | FEITO (registro) | Não gostei/Gostei/Adorei + motivos dos dois lados, editável; sem interesse ≠ não gostei. Uso nas recomendações: §15 |
-| 13 | DNA dos jogos | PENDENTE | Plano: gêneros/modos do Wikidata (fonte) + classificação pela IA local com origem e confiança |
+| 13 | DNA dos jogos | PARCIAL | Camada 1 feita (29/11): gêneros/modos/ano/franquia do Wikidata por jogo em data/play-dna.json, coletados pelo bot (6 a cada 30 min, sem jogo aberto). Falta: camada estimada pela IA local (linearidade, puzzles, exploração…) com origem e confiança |
 | 14 | Perfil gamer | PARCIAL | perfil-gamer.json com as preferências iniciais (editável pela API /v1/play/perfil). Falta tela e aprendizado |
 | 15 | Recomendações explicadas | PARCIAL | "Porque você gosta de hack and slash", "Porque você jogou X". Falta usar avaliações e grau de descoberta |
-| 16 | Descoberta rápida (Tinder) | PENDENTE | |
-| 17 | O que jogar agora? | BASE | universal.o_que_jogar existe; falta a tela com tempo/dispositivo/intenção |
-| 18 | Franquias e maratonas | BASE | descobrir.franquia (ordem de lançamento, Wikidata) existe; falta página |
+| 16 | Descoberta rápida (Tinder) | FEITO | Aba Descobrir: um jogo por vez, quero/talvez/sem interesse/ver mais/desfazer, Y e X no controle; nada baixa |
+| 17 | O que jogar agora? | FEITO | Aba Agora?: tempo + intenção; só instalado/streaming; motivo em cada sugestão. Falta: bateria e rede no cálculo |
+| 18 | Franquias e maratonas | PARCIAL | Página do jogo mostra a franquia em ordem de lançamento e os parecidos. Falta: página própria da franquia e maratona |
 | 19 | Comparador de edições | BASE | descobrir.versoes existe; falta tela |
 | 20 | Commander Premiere (radar) | BASE | Radares de tradução, ports e desejos existem e avisam no Telegram; falta a área no Play |
 | 21 | Trailers | PENDENTE | Precisa de fonte autorizada (ex.: vídeos oficiais da Steam para jogos de PC); autoplay desligável |
