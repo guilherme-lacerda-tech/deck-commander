@@ -149,6 +149,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/multiplayer [jogo] — jogos que você e seu irmão podem jogar em rede; com o nome, confere tudo antes de convidar
 /desempenho <jogo> — o que aprendi do jogo: qualidade, consumo, FPS das últimas partidas e se o emulador novo piorou
 /emuladores — versão de cada emulador, atualização esperando, fixados · /emulador fixar|liberar|voltar <nome>
 /franquia <nome> — jogos da série em ordem de lançamento, com o que você tem e zerou
@@ -727,6 +728,17 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd == "/multiplayer":  # preparar partida com o irmão (2.0 §30)
+            from . import familia_servico as F, multiplayer as M, netplay
+            meus = M.meus_jogos(P)
+            try:
+                online = F.online(P)
+                cat = F.catalogo_do_par(P)["jogos"] if online else F.catalogo_guardado(P)["jogos"]
+            except (ValueError, RuntimeError):
+                online, cat = None, F.catalogo_guardado(P)["jogos"]
+            if not args:
+                return M.lista(meus, cat)
+            return M.preparar(P, " ".join(args), online, cat, netplay.ip_tailscale(), meus)
         if cmd == "/desempenho":  # Smart Performance: o que foi aprendido do jogo (2.0 §12)
             from . import desempenho
             from .remove import find
