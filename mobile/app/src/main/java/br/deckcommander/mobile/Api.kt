@@ -28,8 +28,8 @@ class Api(private val ctx: Context) {
     class Erro(val codigo: Int, msg: String) : Exception(msg)
 
     companion object {
-        // IP do Deck no Tailscale: funciona mesmo com o "Use Tailscale DNS" desligado (AdGuard no celular)
-        const val PADRAO = "http://100.116.132.122:8766"
+        // vazio: o dono digita o IP do Deck no Tailscale (funciona com o "Use Tailscale DNS" desligado)
+        const val PADRAO = ""
 
         /** Só o Deck pela rede Tailscale (100.64.0.0/10, *.ts.net, steamdeck) ou o próprio aparelho. */
         fun enderecoPermitido(url: String): Boolean {
@@ -42,7 +42,7 @@ class Api(private val ctx: Context) {
 
     private fun chamar(metodo: String, rota: String, corpo: JSONObject? = null): JSONObject {
         if (!enderecoPermitido(servidor)) {
-            throw Erro(0, "Use o endereço do Deck no Tailscale (ex.: http://100.116.132.122:8766)")
+            throw Erro(0, "Use o endereço do Deck no Tailscale (ex.: http://100.x.x.x:8766; o IP aparece no app do Tailscale)")
         }
         val c = URL(servidor + rota).openConnection() as HttpURLConnection
         c.requestMethod = metodo

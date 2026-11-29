@@ -87,7 +87,7 @@ fun Pareamento(api: Api, pronto: () -> Unit) {
         Text("Deck Commander", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Texto)
         Text("Para ligar este celular: no Telegram, mande /parear poco ao bot e digite o código aqui. " +
             "O celular precisa estar no Tailscale.", color = Apoio)
-        OutlinedTextField(servidor, { servidor = it }, label = { Text("Endereço do Deck") }, singleLine = true,
+        OutlinedTextField(servidor, { servidor = it }, label = { Text("Endereço do Deck") }, placeholder = { Text("http://100.x.x.x:8766") }, singleLine = true,
             modifier = Modifier.fillMaxWidth())
         OutlinedTextField(codigo, { codigo = it.filter(Char::isDigit).take(6) }, label = { Text("Código de 6 dígitos") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
