@@ -1,0 +1,131 @@
+/* Commander Play — tela de TV/handheld, escura, navegada por controle. Tokens em :root. */
+:root {
+  --fundo: #0a0d12;
+  --fundo-2: #121821;
+  --fundo-3: #1b2330;
+  --texto: #eef2f6;
+  --apoio: #9aa6b4;
+  --tenue: #5f6b7a;
+  --acento: #4cc2ff;
+  --ok: #6fcf7a;
+  --aviso: #f0b44c;
+  --erro: #ef6f6c;
+  --foco: #ffffff;
+  --raio: 10px;
+  --capa-l: clamp(128px, 11.2vw, 220px);
+  --margem: clamp(24px, 3.4vw, 64px);
+  --fonte: "Noto Sans", "Cantarell", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--fundo); color: var(--texto); font-family: var(--fonte); }
+body { overflow-x: hidden; font-size: clamp(14px, 1.15vw, 22px); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+/* topo */
+.topo { position: fixed; inset: 0 0 auto 0; z-index: 20; display: flex; align-items: center; gap: 2em;
+  padding: 14px var(--margem); background: linear-gradient(var(--fundo) 30%, transparent); }
+.marca { font-size: 1.15em; letter-spacing: .02em; color: var(--apoio); }
+.marca b { color: var(--texto); font-weight: 700; }
+.abas { display: flex; gap: .3em; }
+.aba { background: none; border: 0; padding: .35em .9em; border-radius: 999px; color: var(--apoio); cursor: pointer; }
+.aba.ativa { color: var(--texto); background: var(--fundo-3); }
+.dicas { margin-left: auto; color: var(--tenue); font-size: .78em; display: flex; gap: .45em; align-items: center; }
+.bt { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; padding: 0 .35em; border-radius: 999px;
+  background: var(--fundo-3); color: var(--texto); font-size: .8em; font-weight: 700; }
+
+.tela { padding-top: 64px; padding-bottom: 48px; }
+
+/* destaque */
+.destaque { position: relative; min-height: 46vh; display: flex; align-items: flex-end;
+  padding: 0 var(--margem) 2.2em; margin-top: -64px; padding-top: 96px; overflow: hidden; }
+.destaque .fundo { position: absolute; inset: 0; background-size: cover; background-position: center 30%;
+  opacity: 0; transition: opacity .5s; }
+.destaque .fundo.ok { opacity: .55; }
+.destaque::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, var(--fundo) 8%, rgba(10,13,18,.55) 50%, transparent),
+              linear-gradient(0deg, var(--fundo), transparent 45%); }
+.destaque .conteudo { position: relative; z-index: 1; max-width: min(48em, 62vw); }
+.destaque h1 { font-size: 2.3em; line-height: 1.05; margin: .15em 0 .3em; font-weight: 800; letter-spacing: -.01em; }
+.rotulo-sobre { color: var(--acento); font-size: .8em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.meta { color: var(--apoio); display: flex; flex-wrap: wrap; gap: .3em .9em; font-size: .9em; }
+.sinopse { color: #cdd5de; line-height: 1.5; margin: .7em 0 1em; display: -webkit-box; -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.botoes { display: flex; flex-wrap: wrap; gap: .6em; }
+.btn { border: 0; border-radius: var(--raio); padding: .62em 1.25em; background: var(--fundo-3); color: var(--texto);
+  font-weight: 600; cursor: pointer; display: inline-flex; gap: .5em; align-items: center; }
+.btn.principal { background: var(--texto); color: #0a0d12; }
+.btn.marcado { box-shadow: inset 0 0 0 2px var(--acento); }
+.btn:disabled { opacity: .45; }
+
+/* fileiras */
+.fileira { margin: 1.1em 0 .4em; }
+.fileira h2 { margin: 0 var(--margem) .1em; font-size: 1.08em; font-weight: 700; }
+.fileira .motivo { margin: 0 var(--margem) .5em; color: var(--tenue); font-size: .8em; }
+.trilho { display: flex; gap: 14px; overflow-x: auto; scroll-behavior: smooth; padding: 10px var(--margem) 14px;
+  scrollbar-width: none; }
+.trilho::-webkit-scrollbar { display: none; }
+.cartao { flex: 0 0 var(--capa-l); border: 0; padding: 0; background: none; text-align: left; cursor: pointer;
+  transition: transform .14s ease-out; }
+.cartao .capa { width: 100%; aspect-ratio: 2 / 3; border-radius: var(--raio); background: var(--fundo-2);
+  overflow: hidden; position: relative; }
+.cartao .capa img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s; }
+.cartao .capa img.ok { opacity: 1; }
+.cartao .sem-capa { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: .7em;
+  font-weight: 700; line-height: 1.15; background: linear-gradient(160deg, var(--fundo-3), var(--fundo-2)); }
+.cartao .nome { margin-top: .45em; font-size: .86em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cartao .sub { color: var(--tenue); font-size: .74em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.selo { position: absolute; top: .45em; left: .45em; background: rgba(10,13,18,.82); color: var(--texto);
+  font-size: .68em; font-weight: 700; padding: .2em .55em; border-radius: 999px; }
+.vazio, .carregando, .falha { margin: 0 var(--margem); color: var(--tenue); font-size: .85em; padding: .6em 0; }
+.falha { color: var(--aviso); }
+
+/* foco por controle: nítido e calmo */
+.f:focus { outline: none; }
+.cartao:focus { transform: scale(1.06); }
+.cartao:focus .capa { box-shadow: 0 0 0 3px var(--foco), 0 10px 30px rgba(0,0,0,.6); }
+.btn:focus, .aba:focus, .campo:focus, .chip:focus, .item:focus { box-shadow: 0 0 0 3px var(--foco); }
+
+/* página do jogo */
+.pagina { position: fixed; inset: 0; z-index: 30; overflow-y: auto; background: var(--fundo); }
+.pagina .fundo { position: fixed; inset: 0; background-size: cover; background-position: center; opacity: .22;
+  filter: blur(2px); }
+.pagina::before { content: ""; position: fixed; inset: 0; background: linear-gradient(90deg, var(--fundo) 25%, rgba(10,13,18,.7)); }
+.pagina .corpo { position: relative; z-index: 1; display: grid; grid-template-columns: var(--capa-l-g, clamp(180px, 17vw, 320px)) 1fr;
+  gap: 2.2em; padding: 64px var(--margem) 48px; align-items: start; }
+.pagina .poster { width: 100%; aspect-ratio: 2/3; border-radius: var(--raio); background: var(--fundo-2); object-fit: cover;
+  box-shadow: 0 16px 40px rgba(0,0,0,.55); }
+.pagina h1 { font-size: 2em; margin: 0 0 .25em; line-height: 1.1; }
+.pagina .sinopse { -webkit-line-clamp: unset; max-width: 52em; }
+.pagina .fonte { color: var(--tenue); font-size: .75em; }
+.ficha { display: grid; grid-template-columns: max-content 1fr; gap: .3em 1.2em; margin: 1.2em 0; font-size: .9em; max-width: 52em; }
+.ficha dt { color: var(--tenue); }
+.ficha dd { margin: 0; }
+.estado-atual { color: var(--acento); font-weight: 600; margin: .4em 0 .8em; }
+.secao { margin-top: 1.6em; }
+.secao h3 { font-size: .95em; margin: 0 0 .6em; color: var(--apoio); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: .45em; }
+.chip { border: 0; border-radius: 999px; padding: .4em .9em; background: var(--fundo-3); color: var(--texto); cursor: pointer; font-size: .85em; }
+.chip.on { background: var(--acento); color: #04121c; font-weight: 700; }
+.chip.neg.on { background: var(--erro); color: #1c0606; }
+.lista-fontes { display: flex; flex-direction: column; gap: .4em; max-width: 52em; }
+.item { border: 0; text-align: left; background: var(--fundo-2); border-radius: var(--raio); padding: .7em 1em; cursor: pointer; }
+.item .sub { color: var(--tenue); font-size: .8em; }
+
+.busca { padding: 1em var(--margem) 0; max-width: 60em; }
+.campo { width: 100%; font: inherit; font-size: 1.2em; padding: .7em 1em; border-radius: var(--raio); border: 0;
+  background: var(--fundo-3); color: var(--texto); }
+.apoio { color: var(--tenue); font-size: .8em; }
+
+.aviso { position: fixed; z-index: 50; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--fundo-3);
+  border-radius: var(--raio); padding: .8em 1.3em; box-shadow: 0 10px 30px rgba(0,0,0,.5); max-width: 70vw; }
+.aviso.erro { box-shadow: inset 0 0 0 2px var(--erro), 0 10px 30px rgba(0,0,0,.5); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+@media (max-width: 720px) {
+  .dicas { display: none; }
+  .pagina .corpo { grid-template-columns: 1fr; }
+  .pagina .poster { max-width: 200px; }
+  .destaque .conteudo { max-width: 100%; }
+}

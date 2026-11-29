@@ -1,0 +1,523 @@
+"""Commander Play — a vitrine principal do ecossistema ("abrir é como abrir a Netflix"; pedido do dono 29/11/2026).
+
+Arquitetura (decisão registrada em docs/execution/COMMANDER_PLAY.md):
+- frontend web em dc/play/ (HTML/CSS/JS sem build), servido pela Commander API (dc/api.py) em /play/;
+- no Deck, um atalho da Steam ("Commander Play") abre o Firefox em quiosque com perfil próprio, em Gaming Mode;
+  a navegação é por controle (Gamepad API). PC/TV/celular usam o mesmo frontend com o token de pareamento;
+- ESTE módulo é só composição do que já existe: biblioteca universal e estados (dc/universal.py), vitrine
+  (dc/vitrine.py: capa, resumo, RG505/PC), descoberta (dc/descobrir.py: melhores, parecidos, franquia; Wikidata),
+  busca e downloads do bot (dc/busca.py + fila do painel), cópia RG505<->Deck, streaming do PC (dc/pc_remoto.py).
+  Nada de banco paralelo: lista/estados/avaliações ficam em estados-jogos.json (o "passaporte" de cada jogo).
+
+Regras: catálogo ≠ arquivos (adicionar à lista nunca baixa nada); só aparece a ação que funciona de verdade neste
+aparelho; informação ausente fica ausente (nada inventado); fonte externa fora do ar não trava a tela.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+import re
+import time
+import urllib.parse
+from datetime import datetime
+from pathlib import Path
+
+from . import universal as U
+from . import vitrine as V
+from .arquivo_json import gravar, ler
+
+# estados do "Minha lista" (§11) — os de universal.ESTADOS + os novos daqui
+ESTADOS_PLAY = {"quero": "Quero jogar", "proximo": "Próximo jogo", "jogando": "Jogando", "pausado": "Pausado",
+                "zerado": "Zerado", "rejogar": "Quero jogar de novo", "abandonado": "Abandonado",
+                "sem_interesse": "Sem interesse"}
+AVALIACOES = {"nao_gostei": "Não gostei", "gostei": "Gostei", "adorei": "Adorei"}
+MOTIVOS = ["combate", "história", "espadas", "chefes", "dificuldade", "linearidade", "evolução de personagem",
+           "gráficos", "música", "exploração", "puzzles", "multiplayer", "duração", "controles", "desempenho"]
+PERFIL_INICIAL = {  # §14: ponto de partida, editável; não é regra absoluta
+    "gosta": ["campanha linear", "combate intenso", "espadas", "hack and slash", "evolução de personagem",
+              "batalhas épicas", "chefes marcantes", "português"],
+    "evita": ["exploração excessiva", "excesso de puzzles"],
+    "generos": ["hack and slash", "acao e aventura", "beat em up"],
+    "descoberta": 30,  # % de jogos fora do perfil habitual nas recomendações (§15)
+}
+FILEIRAS_REDE = {"recomendados", "porque_jogou", "melhores_a", "melhores_b", "classicos"}
+
+
+# ------------------------------------------------------------------------------------------------- base
+def _launch_map(paths) -> dict:
+    return ler(paths.data / "launch-map.json", {})
+
+
+def _gid_por_rom(paths) -> dict[str, str]:
+    return {e.get("rom", ""): g for g, e in _launch_map(paths).items() if not e.get("removed")}
+
+
+def perfil(paths) -> dict:
+    p = dict(PERFIL_INICIAL)
+    p.update(ler(paths.data / "perfil-gamer.json", {}))
+    return p
+
+
+def salvar_perfil(paths, mudancas: dict) -> dict:
+    p = perfil(paths)
+    for k in ("gosta", "evita", "generos"):
+        if isinstance(mudancas.get(k), list):
+            p[k] = [str(x)[:60] for x in mudancas[k]][:30]
+    if isinstance(mudancas.get("descoberta"), (int, float)):
+        p["descoberta"] = max(0, min(100, int(mudancas["descoberta"])))
+    gravar(paths.data / "perfil-gamer.json", p)
+    return p
+
+
+def _item_lib(x: dict, gids: dict, est: dict) -> dict:
+    """Linha da biblioteca universal -> cartão do Play."""
+    e = est.get(x["chave"], {})
+    deck = x["aparelhos"].get("deck")
+    onde = sorted(x["aparelhos"])
+    info = " + ".join(U.NOMES_DISPOSITIVO.get(a, a).replace("Steam ", "").replace("Anbernic ", "") for a in onde) or "Só no catálogo"
+    return {"ref": "lib:" + x["chave"], "titulo": V.nome_bonito(x["titulo"]), "console": x["console"],
+            "gid": gids.get(deck) if deck else None, "estado": e.get("estado") or x.get("estado"),
+            "favorito": bool(e.get("favorito")), "info": info, "ultima": x.get("ultima")}
+
+
+def _rotulo(c: str | None) -> str:
+    from .bot import rotulo
+    return rotulo(c) if c else ""
+
+
+def _com_rotulo(itens: list[dict]) -> list[dict]:
+    for x in itens:
+        x["console_nome"] = _rotulo(x.get("console"))
+    return itens
+
+
+def _norm(t: str) -> str:
+    return V._norm(V.nome_bonito(t))
+
+
+# ------------------------------------------------------------------------------------------------- home (§4/§5)
+def home(paths, agora: float | None = None, rng: random.Random | None = None) -> dict:
+    """Destaque + fileiras. As locais vêm prontas; as que dependem da internet vêm com "lazy" e o frontend pede
+    cada uma em /v1/play/fileira (a tela nunca espera o Wikidata)."""
+    agora = agora or time.time()
+    dia = datetime.fromtimestamp(agora).astimezone().timetuple().tm_yday
+    rng = rng or random.Random(dia)  # muda a cada dia, estável durante o dia (não "pula" a cada volta à tela)
+    est = U.estados(paths)
+    gids = _gid_por_rom(paths)
+    bib = U.biblioteca(paths)
+    itens = [_item_lib(x, gids, est) for x in bib]
+    fora = {i["ref"] for i in itens if i["estado"] == "sem_interesse"}
+    vivos = [i for i in itens if i["ref"] not in fora]
+    no_deck = [i for i in vivos if i["gid"]]
+
+    fileiras = []
+
+    def add(fid, titulo, lista, motivo="", lazy=False):
+        if lazy or lista:
+            fileiras.append({"id": fid, "titulo": titulo, "motivo": motivo, "lazy": lazy,
+                             "itens": _com_rotulo(lista[:40]) if not lazy else []})
+
+    continuar = sorted([i for i in no_deck if i["ultima"] and i["estado"] not in ("zerado", "abandonado")],
+                       key=lambda i: -i["ultima"])
+    add("continuar", "Continue jogando", continuar)
+    ordem = {"proximo": 0, "quero": 1, "rejogar": 2}
+    minha = sorted([i for i in vivos if i["estado"] in ordem or i["favorito"]],
+                   key=lambda i: (ordem.get(i["estado"], 3), i["titulo"]))
+    add("minha_lista", "Minha lista", minha)
+    add("recomendados", "Recomendados para você", [], "Pelo seu perfil: " + ", ".join(perfil(paths)["generos"][:2]), lazy=True)
+    if continuar:
+        add("porque_jogou", f"Porque você jogou {continuar[0]['titulo']}", [], "Jogos parecidos (Wikidata)", lazy=True)
+    aparelhos = _com_rotulo(V.aparelhos(paths))
+    add("aparelhos", "Nos seus aparelhos", aparelhos, "Estão no RG505 ou no PC; tocar traz para o Deck")
+    nunca = [i for i in no_deck if not i["ultima"] and i["estado"] not in ("zerado",)]
+    rng.shuffle(nunca)
+    add("nunca", "Você nunca abriu", nunca)
+    esquecidos = [i for i in no_deck if i["ultima"] and agora - i["ultima"] > 60 * 86400 and i["estado"] not in ("zerado", "abandonado")]
+    add("esquecidos", "Esquecidos na biblioteca", sorted(esquecidos, key=lambda i: i["ultima"]))
+    pt = [i for i in no_deck if re.search(r"pt-?br|\bbr\b|portugu|dub", V._norm(i["titulo"]) + " " + i["ref"].lower())]
+    add("pt", "Em português", pt)
+    if any(i["console"] == "pc" for i in vivos):
+        add("streaming", "Jogue sem baixar (PC por streaming)", [i for i in vivos if i["console"] == "pc"])
+    consoles = sorted({i["console"] for i in no_deck if i["console"] in V.CONSOLES_TOP}) or ["ps2", "psp"]
+    rng.shuffle(consoles)
+    for fid, c in zip(("melhores_a", "melhores_b"), consoles[:2]):
+        add(fid, f"Os melhores do {_rotulo(c)}", [], "Mais bem avaliados (Metacritic via Wikidata)", lazy=True)
+    zerados = [i for i in vivos if i["estado"] == "zerado"]
+    add("zerados", "Você zerou", zerados)
+
+    destaque = (continuar[:1] or [i for i in minha if i["estado"] == "proximo"][:1] or minha[:1]
+                or (rng.sample(no_deck, 1) if no_deck else []))
+    return {"destaque": _com_rotulo(destaque)[0] if destaque else None, "fileiras": fileiras,
+            "consoles_melhores": dict(zip(("melhores_a", "melhores_b"), consoles[:2]))}
+
+
+def _de_descoberta(paths, jogos: list[dict], console: str | None, motivo_fn=None) -> list[dict]:
+    """Nomes do Wikidata -> cartões, tirando o que você já tem e o que marcou sem interesse."""
+    bib = U.biblioteca(paths)
+    est = U.estados(paths)
+    tem = {_norm(x["titulo"]) for x in bib if x["aparelhos"]}
+    rejeitados = {_norm(x["titulo"]) for x in bib if est.get(x["chave"], {}).get("estado") == "sem_interesse"}
+    out = []
+    for j in jogos:
+        n = _norm(j["nome"])
+        if n in rejeitados:
+            continue
+        info = (f"Nota {j['nota']}" if j.get("nota") else "") + (f" · {j['ano']}" if j.get("ano") else "")
+        if motivo_fn:
+            info = motivo_fn(j) or info
+        out.append({"ref": "busca:" + j["nome"] + (f" {console}" if console else ""), "titulo": j["nome"],
+                    "console": console, "info": ("Você tem · " if n in tem else "") + info.strip(" ·"), "tem": n in tem})
+    return out
+
+
+def fileira(paths, fid: str, abrir=None) -> dict:
+    """Fileiras que dependem da internet (Wikidata), cada uma com cache de 7 dias em dc/descobrir.py."""
+    from . import descobrir as D
+    h = home(paths)
+    if fid == "recomendados":
+        p = perfil(paths)
+        no_deck = {e.get("console") for e in _launch_map(paths).values() if not e.get("removed")}
+        consoles = [c for c in ("ps2", "psp", "gc", "psx") if c in no_deck] or ["ps2", "psp"]
+        itens = []
+        for g in p["generos"][:2]:
+            gen = D.GENEROS.get(V._norm(g))
+            for c in consoles[:2]:
+                try:
+                    js = D.melhores(paths, c, gen, limite=20, abrir=abrir)
+                except OSError:
+                    continue
+                itens += _de_descoberta(paths, js, c, lambda j, g=g, gen=gen: f"Porque você gosta de {gen[0] if gen else g}")
+        vistos, out = set(), []
+        for x in itens:
+            if not x["tem"] and _norm(x["titulo"]) not in vistos:
+                vistos.add(_norm(x["titulo"]))
+                out.append(x)
+        random.Random(time.strftime("%Y%j")).shuffle(out)
+        return {"id": fid, "itens": _com_rotulo(out[:30])}
+    if fid == "porque_jogou":
+        cont = next((f for f in h["fileiras"] if f["id"] == "continuar"), None)
+        if not cont or not cont["itens"]:
+            return {"id": fid, "itens": []}
+        base = cont["itens"][0]
+        _, js = D.parecidos(paths, base["titulo"], abrir=abrir)
+        return {"id": fid, "itens": _com_rotulo(_de_descoberta(paths, js, None, lambda j: j.get("motivo", "")))}
+    if fid in ("melhores_a", "melhores_b"):
+        c = h["consoles_melhores"].get(fid)
+        js = D.melhores(paths, c, None, limite=40, abrir=abrir)
+        return {"id": fid, "itens": _com_rotulo(_de_descoberta(paths, js, c))}
+    return {"id": fid, "itens": []}
+
+
+# ------------------------------------------------------------------------------------------------- página (§7/§8)
+def _wikidata(qid: str, abrir=None) -> dict:
+    """Ano, desenvolvedora, publicadora, gêneros, franquia, plataformas e modos — só o que o Wikidata tem."""
+    import urllib.parse
+    url = ("https://www.wikidata.org/w/api.php?" +
+           urllib.parse.urlencode({"action": "wbgetentities", "ids": qid, "props": "claims", "format": "json"}))
+    ent = json.loads(V._get(url, abrir))["entities"][qid]["claims"]
+
+    def ids(p):
+        return [c["mainsnak"]["datavalue"]["value"]["id"] for c in ent.get(p, [])
+                if c["mainsnak"].get("datavalue", {}).get("type") == "wikibase-entityid"][:6]
+    anos = [c["mainsnak"]["datavalue"]["value"]["time"][1:5] for c in ent.get("P577", []) if c["mainsnak"].get("datavalue")]
+    campos = {"desenvolvedora": ids("P178"), "publicadora": ids("P123"), "generos": ids("P136"),
+              "franquia": ids("P179"), "plataformas": ids("P400"), "modos": ids("P404")}
+    todos = sorted({i for v in campos.values() for i in v})[:50]
+    nomes = {}
+    if todos:
+        url = ("https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(
+            {"action": "wbgetentities", "ids": "|".join(todos), "props": "labels", "languages": "pt-br|pt|en", "format": "json"}))
+        for k, v in json.loads(V._get(url, abrir)).get("entities", {}).items():
+            lb = v.get("labels", {})
+            nomes[k] = (lb.get("pt-br") or lb.get("pt") or lb.get("en") or {}).get("value", k)
+    out = {k: [nomes.get(i, i) for i in v] for k, v in campos.items()}
+    out["ano"] = min(anos) if anos else None
+    out["fonte"] = "Wikidata"
+    return out
+
+
+def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, fetch=None) -> dict:
+    """Página do jogo: dados do catálogo + onde está + ações reais deste aparelho + seu estado/avaliação."""
+    d = V.detalhes(paths, ref, titulo, console, abrir=abrir, fetch=fetch, com_capa=False)  # imagem vai por URL
+    chave = ref[4:] if ref.startswith("lib:") else None
+    bib = U.biblioteca(paths)
+    x = next((b for b in bib if b["chave"] == chave), None) if chave else None
+    if x is None:
+        alvo = _norm(titulo)
+        x = next((b for b in bib if _norm(b["titulo"]) == alvo and (not console or b["console"] == console)), None)
+    est = U.estados(paths).get(x["chave"], {}) if x else {}
+    gids = _gid_por_rom(paths)
+    gid = gids.get(x["aparelhos"].get("deck")) if x and "deck" in x["aparelhos"] else None
+    acoes = []
+    if gid:
+        acoes.append({"id": "jogar", "rotulo": "Jogar por streaming" if (console or x["console"]) == "pc" else
+                      ("Continuar" if x.get("ultima") else "Jogar"), "principal": True})
+    elif ref.startswith("rg505:") or (x and "rg505" in x["aparelhos"] and not gid):
+        acoes.append({"id": "trazer_rg505", "rotulo": "Baixar no Deck (do RG505)", "principal": True})
+    elif ref.startswith("pc:"):
+        acoes.append({"id": "trazer_pc", "rotulo": "Baixar no Deck (do PC)", "principal": True})
+    else:
+        acoes.append({"id": "onde_baixar", "rotulo": "Onde baixar", "principal": True})
+    if gid and x and "rg505" not in x["aparelhos"] and (x["console"] not in U.IMPOSSIVEL_RG505):
+        acoes.append({"id": "instalar_rg505", "rotulo": "Instalar no RG505"})
+    ficha = None
+    qid = (d.get("sobre") or {}).get("qid")
+    if qid:
+        arq = V._cache(paths, "wd|" + qid)
+        try:
+            c = json.loads(arq.read_text("utf-8"))
+            if time.time() - c["em"] > V.CACHE_S:
+                raise ValueError
+            ficha = c["ficha"]
+        except (OSError, ValueError, KeyError):
+            try:
+                ficha = _wikidata(qid, abrir)
+                arq.write_text(json.dumps({"em": time.time(), "ficha": ficha}, ensure_ascii=False), "utf-8")
+            except (OSError, ValueError, KeyError):
+                ficha = None
+    return {"ok": True, "ref": ref, "titulo": V.nome_bonito(titulo), "console": console or (x and x["console"]),
+            "console_nome": _rotulo(console or (x and x["console"])), "sobre": d.get("sobre"), "ficha": ficha,
+            "onde": d.get("onde"), "gid": gid, "acoes": acoes, "estado": est.get("estado"),
+            "favorito": bool(est.get("favorito")), "avaliacao": est.get("avaliacao"),
+            "gostei": est.get("gostei", []), "nao_gostei": est.get("nao_gostei", []),
+            "estados": ESTADOS_PLAY, "avaliacoes": AVALIACOES, "motivos": MOTIVOS,
+            "horas": None}
+
+
+# ------------------------------------------------------------------------------------------------- ações
+def _chave_para(paths, ref: str, titulo: str, console: str | None) -> str:
+    """Jogo fora da biblioteca vai para o catálogo (só metadado, nada baixado) para poder ter estado/lista."""
+    if ref.startswith("lib:"):
+        return ref[4:]
+    alvo = _norm(titulo)
+    x = next((b for b in U.biblioteca(paths) if _norm(b["titulo"]) == alvo and (not console or b["console"] == console)), None)
+    if x:
+        return x["chave"]
+    nome = re.sub(rf"\s+{re.escape(console)}$", "", titulo) if console else titulo
+    U.so_catalogo(paths, nome, console)
+    from . import dedup
+    return dedup.match_key(nome, console)
+
+
+def marcar(paths, ref: str, titulo: str, console: str | None, estado: str | None = None,
+           avaliacao: dict | None = None, favorito: bool | None = None) -> str:
+    chave = _chave_para(paths, ref, titulo, console)
+    est = U.estados(paths)
+    e = dict(est.get(chave, {}), titulo=V.nome_bonito(titulo), em=time.time())
+    msg = ""
+    if estado == "limpar":
+        e.pop("estado", None)
+        msg = "Tirei da lista."
+    elif estado:
+        if estado not in ESTADOS_PLAY:
+            raise ValueError("estado desconhecido")
+        e["estado"] = estado
+        msg = {"sem_interesse": "Não vou mais te recomendar este jogo (dá para desfazer na página dele)."}.get(
+            estado, f"{V.nome_bonito(titulo)}: {ESTADOS_PLAY[estado]}.")
+    if favorito is not None:
+        e["favorito"] = bool(favorito)
+        msg = msg or ("Nos favoritos." if favorito else "Fora dos favoritos.")
+    if avaliacao is not None:
+        nota = avaliacao.get("nota")
+        if nota and nota not in AVALIACOES:
+            raise ValueError("avaliação desconhecida")
+        if nota:
+            e["avaliacao"] = nota
+        elif "nota" in avaliacao:
+            e.pop("avaliacao", None)
+        for k in ("gostei", "nao_gostei"):
+            if isinstance(avaliacao.get(k), list):
+                e[k] = [m for m in avaliacao[k] if m in MOTIVOS]
+        msg = msg or "Avaliação guardada: ela entra nas próximas recomendações."
+    est[chave] = e
+    gravar(U._estados_path(paths), est)
+    return msg
+
+
+def abrir_jogo(gid: str, popen=None) -> bool:
+    """Abre pelo atalho do Steam (mesmo caminho do v08_comandos._abrir): sessão, saves e retorno ficam iguais."""
+    import glob
+    import subprocess
+
+    from . import vdf
+    for sc in glob.glob(str(Path.home() / ".local/share/Steam/userdata/*/config/shortcuts.vdf")):
+        for s in vdf.read_shortcuts(Path(sc)):
+            if s.get("LaunchOptions") == gid:
+                aid = int(s["appid"]) & 0xFFFFFFFF
+                (popen or subprocess.Popen)(["steam", f"steam://rungameid/{vdf.shortcut_gameid64(aid)}"],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                return True
+    return False
+
+
+def acao(paths, corpo: dict) -> dict:
+    a = str(corpo.get("acao", ""))
+    ref, titulo, console = str(corpo.get("ref", "")), str(corpo.get("titulo", "")), corpo.get("console") or None
+    if a == "jogar":
+        from .ops import game_running
+        if game_running():
+            return {"ok": False, "erro": "Já tem um jogo aberto. Feche-o antes de abrir outro."}
+        gid = str(corpo.get("gid", ""))
+        if not gid or gid not in _launch_map(paths):
+            return {"ok": False, "erro": "Esse jogo não está instalado no Deck."}
+        if not abrir_jogo(gid):
+            return {"ok": False, "erro": "Não achei o atalho dele na Steam (rode /sync)."}
+        return {"ok": True, "texto": "Abrindo…"}
+    if a in ("trazer_rg505", "trazer_pc"):
+        r = ref if ref.startswith(("rg505:", "pc:")) else None
+        if not r:
+            x = next((b for b in U.biblioteca(paths) if b["chave"] == ref[4:]), None) if ref.startswith("lib:") else None
+            if not x or "rg505" not in x["aparelhos"]:
+                return {"ok": False, "erro": "Não achei esse jogo no RG505."}
+            r = "rg505:" + x["titulo"]
+        return {"ok": True, "texto": V.baixar(paths, r)}
+    if a == "instalar_rg505":
+        msg, _ = U.pedir_instalacao(paths, "rg505", titulo)
+        return {"ok": msg.startswith("Na fila"), "texto": msg}
+    if a == "onde_baixar":
+        from types import SimpleNamespace
+
+        from . import painel
+        termo = V.termo_busca(ref) if ref.startswith("busca:") else (titulo + (f" {console}" if console else ""))
+        return painel.buscar(SimpleNamespace(paths=paths), {"texto": termo})
+    if a == "baixar_fonte":
+        from types import SimpleNamespace
+
+        from . import painel
+        return painel.buscar_baixar(SimpleNamespace(paths=paths), {"i": corpo.get("i")})
+    if a == "marcar":
+        try:
+            return {"ok": True, "texto": marcar(paths, ref, titulo, console, estado=corpo.get("estado"),
+                                                avaliacao=corpo.get("avaliacao"), favorito=corpo.get("favorito"))}
+        except ValueError as e:
+            return {"ok": False, "erro": str(e)}
+    return {"ok": False, "erro": "ação desconhecida"}
+
+
+# ------------------------------------------------------------------------------------------------- imagens
+def imagem(paths, titulo: str, tipo: str = "capa", gid: str | None = None, fetch=None) -> Path | None:
+    """Arquivo da capa (2:3) ou do fundo (hero). Ordem: arte que o Deck já tem (offline) -> cache -> SteamGridDB."""
+    if tipo not in ("capa", "fundo"):
+        raise ValueError("tipo de imagem desconhecido")
+    if gid and not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,120}", gid):
+        gid = None  # vem da URL: nunca vira caminho fora de data/art
+    if gid:
+        for f in (paths.data / "art" / gid).glob(("imgp" if tipo == "capa" else "img_hero") + ".*"):
+            return f
+    pasta = paths.state / "play-imagens"
+    pasta.mkdir(parents=True, exist_ok=True)
+    base = hashlib.sha1(f"{V.nome_bonito(titulo)}|{tipo}".encode()).hexdigest()[:20]
+    for f in pasta.glob(base + ".*"):
+        if f.suffix == ".nada":
+            if time.time() - f.stat().st_mtime < 86400:
+                return None
+            f.unlink()
+            break
+        return f
+    from . import artwork
+    if fetch is None:
+        key = artwork.read_key(paths.secrets)
+        if not key:
+            return None
+        fetch = artwork.make_fetch(key)
+    try:
+        termo = artwork.search_term(V.nome_bonito(titulo))
+        achados = artwork._api(fetch, "search/autocomplete/" + urllib.parse.quote(termo))
+        jg = artwork.best_match(achados, termo) if achados else None
+        itens = (artwork._api(fetch, f"grids/game/{jg['id']}", {"dimensions": "600x900"}) if tipo == "capa"
+                 else artwork._api(fetch, f"heroes/game/{jg['id']}")) if jg else []
+        if not itens:
+            raise LookupError
+        url = itens[0].get("thumb") or itens[0]["url"]
+        dados = fetch(url, {})
+    except (OSError, ValueError, RuntimeError, KeyError, LookupError):
+        (pasta / (base + ".nada")).write_bytes(b"")
+        return None
+    ext = Path(url.split("?")[0]).suffix.lower() or ".jpg"
+    alvo = pasta / (base + ext)
+    alvo.write_bytes(dados)
+    _limitar_cache(pasta, 400 * 1024 * 1024)
+    return alvo
+
+
+def _limitar_cache(pasta: Path, limite: int) -> None:
+    """Cache de imagens limitado (§33): passa do limite, apaga as mais antigas."""
+    arqs = sorted((f for f in pasta.iterdir() if f.is_file()), key=lambda f: f.stat().st_mtime)
+    total = sum(f.stat().st_size for f in arqs)
+    while arqs and total > limite:
+        f = arqs.pop(0)
+        total -= f.stat().st_size
+        f.unlink(missing_ok=True)
+
+
+def buscar(paths, q: str) -> dict:
+    """Pesquisa (§1, fase 1): sua biblioteca/catálogo primeiro; o resto vira "Procurar nas fontes" na página."""
+    est = U.estados(paths)
+    gids = _gid_por_rom(paths)
+    itens = [_item_lib(x, gids, est) for x in U.achar(U.biblioteca(paths), q)][:40]
+    return {"ok": True, "itens": _com_rotulo(itens),
+            "sugestao": {"ref": "busca:" + q, "titulo": q, "console": None, "info": "Procurar fora da biblioteca"}}
+
+
+# ------------------------------------------------------------------------------------------------- atalho na Steam
+FIREFOX_PREFS = {  # perfil só do Commander Play: sem boas-vindas, sem telemetria, sem restaurar abas, controle ligado
+    "browser.aboutwelcome.enabled": False, "browser.shell.checkDefaultBrowser": False,
+    "browser.startup.homepage_override.mstone": "ignore", "startup.homepage_welcome_url": "",
+    "datareporting.policy.dataSubmissionEnabled": False, "toolkit.telemetry.reportingpolicy.firstRun": False,
+    "toolkit.telemetry.enabled": False, "datareporting.healthreport.uploadEnabled": False,
+    "browser.sessionstore.resume_from_crash": False, "browser.sessionstore.max_resumed_crashes": 0,
+    "browser.tabs.warnOnClose": False, "dom.gamepad.enabled": True, "full-screen-api.warning.timeout": 0,
+    "app.update.auto": False, "signon.rememberSignons": False, "ui.systemUsesDarkTheme": 1,
+    "media.autoplay.default": 1, "browser.translations.automaticallyPopup": False,
+}
+LANCADOR = "commander-play"
+
+
+def script_lancador(raiz: Path, porta: int) -> str:
+    prefs = "\n".join(f"user_pref({json.dumps(k)}, {json.dumps(v)});" for k, v in FIREFOX_PREFS.items())
+    return f"""#!/bin/bash
+# Commander Play: abre a vitrine em tela cheia (Firefox em quiosque, perfil só dele). Gerado por dc/play.py.
+P="$HOME/.var/app/org.mozilla.firefox/dc-commander-play"
+mkdir -p "$P"
+cat > "$P/user.js" <<'PREFS'
+{prefs}
+PREFS
+# a API sobe com o Deck; se acabou de ligar, espera até 20 s por ela
+for i in $(seq 1 20); do curl -s -o /dev/null http://127.0.0.1:{porta}/v1/saude && break; sleep 1; done
+exec /usr/bin/flatpak run org.mozilla.firefox --no-remote --profile "$P" --kiosk "http://127.0.0.1:{porta}/play/"
+"""
+
+
+def instalar_atalho(paths, linhas: list[str], home: Path | None = None) -> Path:
+    """Escreve o lançador e pede ao plugin do Decky o atalho "Commander Play" na Steam (uma vez)."""
+    from . import api, plugin_bridge
+    home = home or Path.home()
+    alvo = home / ".local/share/deck-commander/bin" / LANCADOR
+    alvo.parent.mkdir(parents=True, exist_ok=True)
+    alvo.write_text(script_lancador(Path(__file__).resolve().parents[1], api.PORTA), "utf-8")
+    alvo.chmod(0o755)
+    if LANCADOR in plugin_bridge.known(paths) or LANCADOR in plugin_bridge.pending(paths):
+        linhas.append("Commander Play: lançador atualizado")
+        return alvo
+    n = plugin_bridge.enqueue(paths, [{"AppName": "Commander Play", "exe": f'"{alvo}"', "StartDir": f'"{alvo.parent}/"',
+                                       "LaunchOptions": LANCADOR}], with_art=False)
+    linhas.append("Commander Play: atalho pedido ao plugin da Steam" if n else "Commander Play: atalho já na fila")
+    return alvo
+
+
+def main(argv: list[str]) -> int:
+    from .paths import get_paths
+    paths = get_paths().ensure()
+    if argv[:1] == ["instalar"]:
+        linhas: list[str] = []
+        instalar_atalho(paths, linhas)
+        print("\n".join(linhas))
+        return 0
+    print(json.dumps(home(paths), ensure_ascii=False)[:2000])
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    raise SystemExit(main(sys.argv[1:]))

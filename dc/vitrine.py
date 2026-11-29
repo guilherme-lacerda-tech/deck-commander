@@ -143,7 +143,8 @@ def sobre(titulo: str, abrir=None) -> dict | None:
                     texto = r["extract"]
                     return {"texto": texto[:900] + ("…" if len(texto) > 900 else ""),
                             "fonte": "Wikipédia" if lang == "pt" else "Wikipédia (inglês)",
-                            "url": (r.get("content_urls") or {}).get("desktop", {}).get("page")}
+                            "url": (r.get("content_urls") or {}).get("desktop", {}).get("page"),
+                            "qid": r.get("wikibase_item")}
         except (OSError, ValueError, KeyError):
             continue
     return None
@@ -175,9 +176,9 @@ def capa(paths, titulo: str, fetch=None) -> str | None:
 
 
 def detalhes(paths, ref: str, titulo: str, console: str | None = None, abrir=None, fetch=None,
-             agora: float | None = None) -> dict:
+             agora: float | None = None, com_capa: bool = True) -> dict:
     agora = agora or time.time()
-    arq = _cache(paths, f"{titulo}|{console}")
+    arq = _cache(paths, f"{titulo}|{console}|{int(com_capa)}")
     try:
         c = json.loads(arq.read_text("utf-8"))
         if agora - c["em"] < CACHE_S:
@@ -185,7 +186,7 @@ def detalhes(paths, ref: str, titulo: str, console: str | None = None, abrir=Non
         else:
             raise ValueError
     except (OSError, ValueError, KeyError):
-        info = {"sobre": sobre(titulo, abrir), "capa": capa(paths, titulo, fetch)}
+        info = {"sobre": sobre(titulo, abrir), "capa": capa(paths, titulo, fetch) if com_capa else None}
         em = agora if (info["sobre"] or info["capa"]) else agora - CACHE_S + 86400  # nada achado: tenta de novo amanhã
         arq.write_text(json.dumps({"em": em, "info": info}, ensure_ascii=False), "utf-8")
     from . import universal as U

@@ -220,6 +220,8 @@ def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
             return 200, {"mensagem": V.baixar(paths, str(corpo.get("ref", "")))}
         except ValueError as e:
             return 409, {"erro": str(e)}
+    if rota.startswith("/v1/play/"):  # Commander Play (dc/play.py)
+        return _play(paths, metodo, rota[len("/v1/play/"):], q, corpo)
     if metodo == "POST" and rota == "/v1/marcar":
         x = next((x for x in U.biblioteca(paths) if x["chave"] == corpo.get("chave")), None)
         if not x:
@@ -227,6 +229,46 @@ def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
         msg, _ = U.marcar(paths, x["titulo"], str(corpo.get("estado", "")))
         return 200, {"mensagem": msg}
     return 404, {"erro": "rota desconhecida"}
+
+
+def _play(paths, metodo, sub, q, corpo):
+    from . import play
+    if metodo == "GET" and sub == "home":
+        return 200, play.home(paths)
+    if metodo == "GET" and sub == "fileira":
+        try:
+            return 200, play.fileira(paths, q.get("id", ""))
+        except OSError as e:
+            return 503, {"erro": f"fonte fora do ar ({e})"}
+    if metodo == "GET" and sub == "jogo":
+        if not q.get("titulo"):
+            return 400, {"erro": "falta o título"}
+        return 200, play.jogo(paths, q.get("ref", ""), q["titulo"], q.get("console") or None)
+    if metodo == "GET" and sub == "buscar":
+        return 200, play.buscar(paths, q.get("q", ""))
+    if metodo == "GET" and sub == "perfil":
+        return 200, play.perfil(paths)
+    if metodo == "POST" and sub == "perfil":
+        return 200, play.salvar_perfil(paths, corpo)
+    if metodo == "POST" and sub == "acao":
+        r = play.acao(paths, corpo)
+        return (200 if r.get("ok") else 409), r
+    return 404, {"erro": "rota desconhecida"}
+
+
+PLAY_DIR = __import__("pathlib").Path(__file__).resolve().parent / "play"
+TIPOS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+         ".woff2": "font/woff2"}
+
+
+def arquivo_play(caminho: str):
+    """/play/<arquivo> -> Path dentro de dc/play (nunca fora dela)."""
+    nome = urllib.parse.unquote(caminho[len("/play"):].split("?")[0]).lstrip("/") or "index.html"
+    alvo = (PLAY_DIR / nome).resolve()
+    if PLAY_DIR.resolve() not in alvo.parents or not alvo.is_file() or alvo.suffix not in TIPOS:
+        return None
+    return alvo
 
 
 # ---------------- arquivo do jogo para outro aparelho (2.0 Mobile §15: instalação sob demanda) ---------------------
@@ -308,7 +350,7 @@ def servir(paths, porta: int = PORTA) -> None:
                         raise ValueError
                 except ValueError:
                     return self._responder(400, {"erro": "JSON inválido"})
-            disp = autenticar(paths, self.headers.get("Authorization"))
+            disp = autenticar(paths, self.headers.get("Authorization")) or self._local()
             if len(idem) > 2000:
                 idem.clear()
             try:
@@ -317,9 +359,39 @@ def servir(paths, porta: int = PORTA) -> None:
                 codigo, dados = 500, {"erro": type(e).__name__}
             self._responder(codigo, dados)
 
+        def _local(self):
+            """O próprio Deck (Commander Play aberto no Firefox do Deck): 127.0.0.1 + cabeçalho próprio. Um site de
+            fora não consegue mandar esse cabeçalho para cá (o navegador exige CORS, que esta API não responde)."""
+            if self.client_address[0] == "127.0.0.1" and self.headers.get("X-DC-Local") == "1":
+                return "deck"
+            return None
+
+        def _bytes(self, codigo, tipo, dados, cache="no-cache"):
+            self.send_response(codigo)
+            self.send_header("Content-Type", tipo)
+            self.send_header("Content-Length", str(len(dados)))
+            self.send_header("Cache-Control", cache)
+            self.end_headers()
+            self.wfile.write(dados)
+
         def do_GET(self):  # noqa: N802
             if self.path.startswith("/v1/arquivo"):
                 return self._arquivo()
+            if self.path == "/play" or self.path.startswith("/play/"):
+                f = arquivo_play(self.path)
+                if not f:
+                    return self._responder(404, {"erro": "não existe"})
+                return self._bytes(200, TIPOS[f.suffix], f.read_bytes())
+            if self.path.startswith("/v1/play/imagem"):  # capa/fundo: metadado público dentro da sua rede
+                from . import play
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()}
+                try:
+                    f = play.imagem(paths, q.get("titulo", "")[:200], q.get("tipo", "capa"), q.get("gid") or None)
+                except (ValueError, OSError):
+                    f = None
+                if not f:
+                    return self._bytes(404, "text/plain", b"")
+                return self._bytes(200, TIPOS.get(f.suffix.lower(), "image/jpeg"), f.read_bytes(), "max-age=604800")
             self._tratar("GET")
 
         def _arquivo(self):

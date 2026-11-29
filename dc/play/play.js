@@ -1,0 +1,361 @@
+/* Commander Play — frontend (sem build). Fala só com a Commander API do próprio aparelho.
+   Navegação: setas/direcional/analógico movem o foco pela geometria da tela; A abre; B volta; Y = Minha lista;
+   LB/RB trocam de aba. Ao voltar de uma página, o foco volta exatamente para o cartão de onde você saiu. */
+"use strict";
+
+const LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
+let TOKEN = null;
+try { TOKEN = localStorage.getItem("dc-token"); } catch (e) { TOKEN = null; }
+
+async function api(caminho, corpo) {
+  const h = { "Content-Type": "application/json" };
+  if (LOCAL) h["X-DC-Local"] = "1";
+  if (TOKEN) h["Authorization"] = "Bearer " + TOKEN;
+  const r = await fetch(caminho, corpo ? { method: "POST", headers: h, body: JSON.stringify(corpo) } : { headers: h });
+  let d = {};
+  try { d = await r.json(); } catch (e) { d = { erro: "resposta inválida" }; }
+  if (!r.ok && !d.erro) d.erro = "erro " + r.status;
+  return d;
+}
+
+const $ = (s, el) => (el || document).querySelector(s);
+const el = (tag, attrs, ...filhos) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "dados") Object.assign(e.dataset, v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const f of filhos.flat()) if (f !== null && f !== undefined && f !== false) e.append(f.nodeType ? f : String(f));
+  return e;
+};
+const imgUrl = (x, tipo) => "/v1/play/imagem?" + new URLSearchParams({ titulo: x.titulo, tipo: tipo || "capa", gid: x.gid || "" });
+
+function aviso(texto, erro) {
+  const a = $("#aviso");
+  a.textContent = texto; a.className = "aviso" + (erro ? " erro" : ""); a.hidden = false;
+  clearTimeout(aviso.t); aviso.t = setTimeout(() => { a.hidden = true; }, erro ? 6000 : 3500);
+}
+
+// ---------------------------------------------------------------------------------------------- cartões e fileiras
+function cartao(x) {
+  const capa = el("div", { class: "capa" }, el("div", { class: "sem-capa" }, x.titulo));
+  const img = el("img", { alt: "", loading: "lazy", decoding: "async" });
+  img.addEventListener("load", () => { img.classList.add("ok"); capa.querySelector(".sem-capa")?.remove(); });
+  img.addEventListener("error", () => img.remove());
+  img.src = imgUrl(x);
+  capa.append(img);
+  const selo = x.estado === "proximo" ? "Próximo" : x.tem ? "Você tem" : x.favorito ? "Favorito" : null;
+  if (selo) capa.append(el("span", { class: "selo" }, selo));
+  return el("button", { class: "cartao f", onclick: () => abrirPagina(x), dados: { titulo: x.titulo } },
+    capa, el("div", { class: "nome" }, x.titulo),
+    el("div", { class: "sub" }, [x.console_nome, x.info].filter(Boolean).join(" · ")));
+}
+
+function montarFileira(f, alvo) {
+  const trilho = el("div", { class: "trilho" });
+  const sec = el("section", { class: "fileira", id: "fil-" + f.id }, el("h2", null, f.titulo),
+    f.motivo ? el("p", { class: "motivo" }, f.motivo) : null, trilho);
+  const preencher = (itens) => {
+    trilho.replaceChildren(...itens.map(cartao));
+    if (!itens.length) trilho.replaceWith(el("p", { class: "vazio" }, "Nada aqui por enquanto."));
+  };
+  if (f.lazy) {
+    trilho.append(el("p", { class: "carregando" }, "Carregando…"));
+    sec.dataset.lazy = f.id;
+  } else preencher(f.itens);
+  sec._preencher = preencher;
+  alvo.append(sec);
+  return sec;
+}
+
+// fileiras que dependem da internet: só quando chegam perto da tela (nada de carregar o catálogo inteiro)
+const observador = new IntersectionObserver((ents) => {
+  for (const e of ents) {
+    if (!e.isIntersecting) continue;
+    const sec = e.target; observador.unobserve(sec);
+    api("/v1/play/fileira?id=" + encodeURIComponent(sec.dataset.lazy)).then((d) => {
+      if (d.erro) { sec.querySelector(".trilho").replaceWith(el("p", { class: "falha" }, "Fonte fora do ar agora: " + d.erro)); return; }
+      sec._preencher(d.itens || []);
+    });
+  }
+}, { rootMargin: "600px 0px" });
+
+// ---------------------------------------------------------------------------------------------- início
+let HOME = null;
+async function carregarInicio() {
+  const fil = $("#fileiras");
+  fil.replaceChildren(el("p", { class: "carregando" }, "Carregando sua biblioteca…"));
+  HOME = await api("/v1/play/home");
+  if (HOME.erro) { fil.replaceChildren(el("p", { class: "falha" }, "Não consegui falar com o Deck Commander: " + HOME.erro)); return; }
+  fil.replaceChildren();
+  for (const f of HOME.fileiras) {
+    const s = montarFileira(f, fil);
+    if (f.lazy) observador.observe(s);
+  }
+  montarDestaque(HOME.destaque);
+  focarPrimeiro();
+}
+
+async function montarDestaque(x) {
+  const d = $("#destaque");
+  if (!x) { d.replaceChildren(); d.style.minHeight = "0"; return; }
+  const fundo = el("div", { class: "fundo" });
+  const img = new Image();
+  img.onload = () => { fundo.style.backgroundImage = `url("${img.src}")`; fundo.classList.add("ok"); };
+  img.src = imgUrl(x, "fundo");
+  const sin = el("p", { class: "sinopse" }, "");
+  const meta = el("div", { class: "meta" }, x.console_nome, x.info);
+  d.replaceChildren(fundo, el("div", { class: "conteudo" },
+    el("div", { class: "rotulo-sobre" }, x.ultima ? "Continue jogando" : "Destaque"),
+    el("h1", null, x.titulo), meta, sin,
+    el("div", { class: "botoes" },
+      x.gid ? el("button", { class: "btn principal f", onclick: () => jogar(x) }, x.ultima ? "Continuar" : "Jogar") : null,
+      el("button", { class: "btn f", onclick: () => abrirPagina(x) }, "Ver detalhes"))));
+  const j = await api("/v1/play/jogo?" + new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" }));
+  if (j.sobre) sin.textContent = j.sobre.texto;
+}
+
+async function jogar(x) {
+  const r = await api("/v1/play/acao", { acao: "jogar", gid: x.gid, ref: x.ref, titulo: x.titulo });
+  aviso(r.ok ? "Abrindo " + x.titulo + "…" : r.erro, !r.ok);
+}
+
+// ---------------------------------------------------------------------------------------------- minha lista
+async function carregarLista() {
+  const alvo = $("#lista-fileiras");
+  if (!HOME) HOME = await api("/v1/play/home");
+  alvo.replaceChildren();
+  const todas = (HOME.fileiras || []);
+  const pegar = (id) => (todas.find((f) => f.id === id) || { itens: [] }).itens;
+  const minha = pegar("minha_lista");
+  const grupos = [["Próximos", minha.filter((x) => x.estado === "proximo")],
+    ["Quero jogar", minha.filter((x) => x.estado === "quero")],
+    ["Quero jogar de novo", minha.filter((x) => x.estado === "rejogar")],
+    ["Favoritos", minha.filter((x) => x.favorito)],
+    ["Jogando", pegar("continuar")], ["Zerados", pegar("zerados")]];
+  for (const [t, itens] of grupos) if (itens.length) montarFileira({ id: "l-" + t, titulo: t, itens }, alvo);
+  if (!alvo.children.length) alvo.append(el("p", { class: "vazio" }, "Sua lista está vazia. Abra um jogo e aperte Y (ou “Quero jogar”)."));
+  focarPrimeiro();
+}
+
+// ---------------------------------------------------------------------------------------------- busca
+let tBusca;
+$("#q").addEventListener("input", () => {
+  clearTimeout(tBusca);
+  tBusca = setTimeout(async () => {
+    const q = $("#q").value.trim();
+    const alvo = $("#busca-res");
+    if (q.length < 2) { alvo.replaceChildren(); return; }
+    const d = await api("/v1/play/buscar?q=" + encodeURIComponent(q));
+    alvo.replaceChildren();
+    montarFileira({ id: "busca", titulo: d.itens?.length ? "Na sua biblioteca" : "Nada na sua biblioteca", itens: d.itens || [] }, alvo);
+    if (d.sugestao) montarFileira({ id: "busca-fora", titulo: "Fora da biblioteca", motivo: "Abre a página e mostra onde baixar",
+      itens: [Object.assign({ console_nome: "" }, d.sugestao)] }, alvo);
+  }, 350);
+});
+
+// ---------------------------------------------------------------------------------------------- página do jogo
+let VOLTA = null;
+async function abrirPagina(x) {
+  VOLTA = { foco: document.activeElement, scroll: window.scrollY };
+  const p = $("#pagina");
+  p.hidden = false; p.scrollTop = 0;
+  p.replaceChildren(el("div", { class: "corpo" }, el("div"), el("p", { class: "carregando" }, "Carregando " + x.titulo + "…")));
+  const j = await api("/v1/play/jogo?" + new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" }));
+  if (p.hidden) return;
+  if (j.erro) { p.replaceChildren(el("div", { class: "corpo" }, el("div"), el("p", { class: "falha" }, j.erro))); return; }
+  renderPagina(Object.assign({}, x, j));
+}
+
+function fecharPagina() {
+  const p = $("#pagina");
+  if (p.hidden) return false;
+  p.hidden = true; p.replaceChildren();
+  if (VOLTA) { window.scrollTo(0, VOLTA.scroll); if (VOLTA.foco && document.contains(VOLTA.foco)) VOLTA.foco.focus({ preventScroll: true }); }
+  return true;
+}
+
+function renderPagina(j) {
+  const p = $("#pagina");
+  const fundo = el("div", { class: "fundo" });
+  const bg = new Image(); bg.onload = () => { fundo.style.backgroundImage = `url("${bg.src}")`; }; bg.src = imgUrl(j, "fundo");
+  const poster = el("img", { class: "poster", alt: "", src: imgUrl(j) });
+  poster.addEventListener("error", () => { poster.removeAttribute("src"); });
+  const f = j.ficha || {};
+  const meta = [j.console_nome, f.ano, (f.generos || []).slice(0, 3).join(", ")].filter(Boolean);
+  const linhas = [["Desenvolvedora", f.desenvolvedora], ["Publicadora", f.publicadora], ["Franquia", f.franquia],
+    ["Plataformas", f.plataformas], ["Modos", f.modos], ["Onde está", j.onde && j.onde.length ? j.onde : ["em nenhum aparelho"]]]
+    .filter(([, v]) => v && v.length);
+  const fazer = async (corpo, depois) => {
+    const r = await api("/v1/play/acao", Object.assign({ ref: j.ref, titulo: j.titulo, console: j.console, gid: j.gid }, corpo));
+    if (r.resultados) return depois && depois(r);
+    aviso(r.texto || r.erro || "ok", !r.ok);
+    if (r.ok && depois) depois(r);
+  };
+  const recarregar = () => { HOME = null; abrirPaginaSemVolta(j); };
+  const acoes = j.acoes.map((a) => el("button", { class: "btn f" + (a.principal ? " principal" : ""),
+    onclick: () => a.id === "jogar" ? jogar(j) : fazer({ acao: a.id }, a.id === "onde_baixar" ? mostrarFontes : null) }, a.rotulo));
+  const est = (e) => el("button", { class: "btn f" + (j.estado === e ? " marcado" : ""),
+    onclick: () => fazer({ acao: "marcar", estado: j.estado === e ? "limpar" : e }, recarregar) }, j.estados[e]);
+  const fontes = el("div", { class: "secao", id: "fontes" });
+  function mostrarFontes(r) {
+    fontes.replaceChildren(el("h3", null, r.resultados.length ? "Onde baixar" : "Nenhuma fonte encontrou este jogo"),
+      r.fontes ? el("p", { class: "apoio" }, r.fontes) : null,
+      el("div", { class: "lista-fontes" }, r.resultados.slice(0, 15).map((x) => el("button", { class: "item f",
+        onclick: () => x.tem ? aviso("Esse você já tem.") : fazer({ acao: "baixar_fonte", i: x.i }) },
+        el("div", null, x.titulo), el("div", { class: "sub" }, [x.console, x.tamanho, x.fonte, x.ptbr ? "PT-BR" : ""].filter(Boolean).join(" · "))))));
+    fontes.querySelector(".f")?.focus();
+  }
+  // avaliação (§12): gostei/adorei/não gostei + motivos dos dois lados
+  const av = { nota: j.avaliacao || null, gostei: new Set(j.gostei || []), nao_gostei: new Set(j.nao_gostei || []) };
+  const salvarAv = () => fazer({ acao: "marcar", avaliacao: { nota: av.nota, gostei: [...av.gostei], nao_gostei: [...av.nao_gostei] } });
+  const notas = el("div", { class: "chips" }, Object.entries(j.avaliacoes).map(([k, t]) => el("button", {
+    class: "chip f" + (av.nota === k ? " on" : ""), onclick: (ev) => { av.nota = av.nota === k ? null : k;
+      [...notas.children].forEach((c) => c.classList.toggle("on", c === ev.currentTarget && av.nota === k)); salvarAv(); } }, t)));
+  const motivos = (lado, neg) => el("div", { class: "chips" }, j.motivos.map((m) => el("button", {
+    class: "chip f" + (neg ? " neg" : "") + (av[lado].has(m) ? " on" : ""),
+    onclick: (ev) => { av[lado].has(m) ? av[lado].delete(m) : av[lado].add(m); ev.currentTarget.classList.toggle("on"); salvarAv(); } }, m)));
+
+  p.replaceChildren(fundo, el("div", { class: "corpo" },
+    el("div", null, poster),
+    el("div", null,
+      el("h1", null, j.titulo),
+      el("div", { class: "meta" }, meta.map((m) => el("span", null, m))),
+      j.estado ? el("div", { class: "estado-atual" }, j.estados[j.estado] + (j.favorito ? " · Favorito" : "")) : null,
+      j.sobre ? el("p", { class: "sinopse" }, j.sobre.texto) : el("p", { class: "apoio" }, "Ainda não achei uma sinopse confiável deste jogo."),
+      j.sobre ? el("div", { class: "fonte" }, "Sinopse: " + j.sobre.fonte) : null,
+      el("div", { class: "botoes", style: "margin-top:1.2em" }, acoes,
+        el("button", { class: "btn f" + (j.favorito ? " marcado" : ""), onclick: () => fazer({ acao: "marcar", favorito: !j.favorito }, recarregar) }, j.favorito ? "Favorito ✓" : "Favoritar")),
+      el("div", { class: "secao" }, el("h3", null, "Minha lista"),
+        el("div", { class: "botoes" }, ["quero", "proximo", "jogando", "zerado", "rejogar", "abandonado", "sem_interesse"].map(est))),
+      fontes,
+      el("div", { class: "secao" }, el("h3", null, "O que você achou?"), notas),
+      el("div", { class: "secao" }, el("h3", null, "Gostei de…"), motivos("gostei", false)),
+      el("div", { class: "secao" }, el("h3", null, "Não gostei de…"), motivos("nao_gostei", true)),
+      linhas.length ? el("dl", { class: "ficha" }, linhas.map(([k, v]) => [el("dt", null, k), el("dd", null, [].concat(v).join(", "))])) : null,
+      f.fonte ? el("div", { class: "fonte" }, "Ficha técnica: " + f.fonte) : null)));
+  (p.querySelector(".btn.principal") || p.querySelector(".f"))?.focus();
+}
+
+async function abrirPaginaSemVolta(x) {
+  const volta = VOLTA;
+  await abrirPagina(x);
+  VOLTA = volta;
+}
+
+// ---------------------------------------------------------------------------------------------- abas
+function irAba(nome) {
+  fecharPagina();
+  for (const t of document.querySelectorAll(".tela")) t.hidden = t.id !== nome;
+  for (const b of document.querySelectorAll(".aba")) b.classList.toggle("ativa", b.dataset.aba === nome);
+  window.scrollTo(0, 0);
+  if (nome === "inicio" && !$("#fileiras").children.length) carregarInicio();
+  else if (nome === "lista") carregarLista();
+  else if (nome === "buscar") $("#q").focus();
+  else focarPrimeiro();
+}
+for (const b of document.querySelectorAll(".aba")) b.addEventListener("click", () => irAba(b.dataset.aba));
+const ABAS = ["inicio", "lista", "buscar"];
+const abaAtual = () => ABAS.find((a) => !document.getElementById(a).hidden) || "inicio";
+
+// ---------------------------------------------------------------------------------------------- navegação espacial
+function focaveis() {
+  const raiz = $("#pagina").hidden ? document : $("#pagina");
+  return [...raiz.querySelectorAll(".f")].filter((e) => e.offsetParent !== null && !e.disabled &&
+    ($("#pagina").hidden ? !e.closest("#pagina") && !e.closest(".tela[hidden]") : true));
+}
+function focarPrimeiro() {
+  const raiz = $("#pagina").hidden ? document.getElementById(abaAtual()) : $("#pagina");
+  (raiz.querySelector(".btn.principal") || raiz.querySelector(".cartao") || raiz.querySelector(".f") || $(".aba.ativa"))?.focus();
+}
+function mover(dir) {
+  const atual = document.activeElement;
+  const lista = focaveis();
+  if (!atual || !lista.includes(atual)) { focarPrimeiro(); return; }
+  const a = atual.getBoundingClientRect();
+  const ac = { x: a.left + a.width / 2, y: a.top + a.height / 2 };
+  let melhor = null, mp = Infinity;
+  for (const e of lista) {
+    if (e === atual) continue;
+    const r = e.getBoundingClientRect();
+    const c = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    const dx = c.x - ac.x, dy = c.y - ac.y;
+    let principal, lateral;
+    if (dir === "dir") { if (r.left < a.right - 4) continue; principal = dx; lateral = Math.abs(dy); }
+    else if (dir === "esq") { if (r.right > a.left + 4) continue; principal = -dx; lateral = Math.abs(dy); }
+    else if (dir === "baixo") { if (r.top < a.bottom - 4) continue; principal = dy; lateral = Math.abs(dx); }
+    else { if (r.bottom > a.top + 4) continue; principal = -dy; lateral = Math.abs(dx); }
+    // mesma fileira ganha nas laterais; entre fileiras, o mais perto na horizontal
+    const p = principal + lateral * (dir === "dir" || dir === "esq" ? 4 : 0.6);
+    if (p < mp) { mp = p; melhor = e; }
+  }
+  if (!melhor) return;
+  melhor.focus({ preventScroll: true });
+  melhor.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  if (melhor.classList.contains("cartao")) {
+    const sec = melhor.closest(".fileira");
+    const r = sec.getBoundingClientRect();
+    if (r.top < 70 || r.bottom > innerHeight) window.scrollBy({ top: r.top - innerHeight * 0.38, behavior: "smooth" });
+  }
+}
+function voltar() {
+  if (fecharPagina()) return;
+  if (abaAtual() !== "inicio") irAba("inicio");
+}
+function acaoY() {
+  const a = document.activeElement;
+  if (!a || !a.classList.contains("cartao")) return;
+  const titulo = a.dataset.titulo;
+  const x = acharItem(titulo);
+  if (!x) return;
+  api("/v1/play/acao", { acao: "marcar", estado: "quero", ref: x.ref, titulo: x.titulo, console: x.console }).then((r) => {
+    aviso(r.ok ? x.titulo + " entrou na sua lista." : r.erro, !r.ok); HOME = null; });
+}
+function acharItem(titulo) {
+  for (const f of (HOME && HOME.fileiras) || []) for (const x of f.itens) if (x.titulo === titulo) return x;
+  return null;
+}
+
+document.addEventListener("keydown", (e) => {
+  const map = { ArrowRight: "dir", ArrowLeft: "esq", ArrowDown: "baixo", ArrowUp: "cima" };
+  const campo = e.target.tagName === "INPUT";
+  if (map[e.key] && !(campo && (e.key === "ArrowLeft" || e.key === "ArrowRight"))) { e.preventDefault(); mover(map[e.key]); }
+  else if (e.key === "Escape" || e.key === "Backspace" && !campo) { e.preventDefault(); voltar(); }
+});
+
+// controle (Gamepad API): A=0 B=1 X=2 Y=3 LB=4 RB=5, direcional 12-15, analógico esquerdo
+const REP = { atraso: 380, passo: 120 };
+const estado = {};
+function botao(id, ativo, fn, repetir) {
+  const s = estado[id] || (estado[id] = { ativo: false, t: 0, n: 0 });
+  const agora = performance.now();
+  if (ativo && !s.ativo) { fn(); s.t = agora + REP.atraso; }
+  else if (ativo && repetir && agora > s.t) { fn(); s.t = agora + REP.passo; }
+  s.ativo = ativo;
+}
+function laco() {
+  for (const g of navigator.getGamepads ? navigator.getGamepads() : []) {
+    if (!g) continue;
+    const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed);
+    const ax = g.axes[0] || 0, ay = g.axes[1] || 0;
+    botao("dir", b(15) || ax > 0.55, () => mover("dir"), true);
+    botao("esq", b(14) || ax < -0.55, () => mover("esq"), true);
+    botao("baixo", b(13) || ay > 0.55, () => mover("baixo"), true);
+    botao("cima", b(12) || ay < -0.55, () => mover("cima"), true);
+    botao("a", b(0), () => document.activeElement && document.activeElement.click());
+    botao("b", b(1), voltar);
+    botao("y", b(3), acaoY);
+    botao("lb", b(4), () => irAba(ABAS[(ABAS.indexOf(abaAtual()) + ABAS.length - 1) % ABAS.length]));
+    botao("rb", b(5), () => irAba(ABAS[(ABAS.indexOf(abaAtual()) + 1) % ABAS.length]));
+    break;
+  }
+  requestAnimationFrame(laco);
+}
+requestAnimationFrame(laco);
+// enquanto um jogo está na frente, a página fica em segundo plano: nada de trabalho à toa
+document.addEventListener("visibilitychange", () => { if (!document.hidden && abaAtual() === "inicio" && !HOME) carregarInicio(); });
+
+irAba("inicio");

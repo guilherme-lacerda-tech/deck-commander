@@ -286,6 +286,11 @@ def depois(log=print) -> None:
             passo()
         except Exception as e:  # noqa: BLE001 — um passo que falha não impede os outros
             linhas.append(f"AVISO: {type(e).__name__}: {e}")
+    try:  # Commander Play: lançador + atalho na Steam (abre a vitrine em tela cheia no Gaming Mode)
+        from . import play
+        play.instalar_atalho(paths, linhas)
+    except Exception as e:  # noqa: BLE001
+        linhas.append(f"AVISO: Commander Play: {e}")
     try:  # serviços que chegaram numa versão nova: liga sem esperar reinstalar (API do app, 2.0 Mobile)
         subprocess.run(["systemctl", "--user", "enable", "--now", "deck-commander-api.service"], capture_output=True, timeout=30)
         subprocess.run(["systemctl", "--user", "restart", "deck-commander-api.service"], capture_output=True, timeout=30)
