@@ -30,7 +30,7 @@ from .arquivo_json import gravar, ler
 # estados do "Minha lista" (§11) — os de universal.ESTADOS + os novos daqui
 ESTADOS_PLAY = {"quero": "Quero jogar", "proximo": "Próximo jogo", "jogando": "Jogando", "pausado": "Pausado",
                 "zerado": "Zerado", "rejogar": "Quero jogar de novo", "abandonado": "Abandonado",
-                "sem_interesse": "Sem interesse"}
+                "sem_interesse": "Sem interesse", "arquivado": "Arquivado"}
 AVALIACOES = {"nao_gostei": "Não gostei", "gostei": "Gostei", "adorei": "Adorei"}
 MOTIVOS = ["combate", "história", "espadas", "chefes", "dificuldade", "linearidade", "evolução de personagem",
            "gráficos", "música", "exploração", "puzzles", "multiplayer", "duração", "controles", "desempenho"]
@@ -107,7 +107,7 @@ def home(paths, agora: float | None = None, rng: random.Random | None = None) ->
     gids = _gid_por_rom(paths)
     bib = U.biblioteca(paths)
     itens = [_item_lib(x, gids, est) for x in bib]
-    fora = {i["ref"] for i in itens if i["estado"] == "sem_interesse"}
+    fora = {i["ref"] for i in itens if i["estado"] in ("sem_interesse", "arquivado")}  # arquivado: ex. jogos de teste
     vivos = [i for i in itens if i["ref"] not in fora]
     no_deck = [i for i in vivos if i["gid"]]
 
@@ -157,7 +157,7 @@ def _de_descoberta(paths, jogos: list[dict], console: str | None, motivo_fn=None
     bib = U.biblioteca(paths)
     est = U.estados(paths)
     tem = {_norm(x["titulo"]) for x in bib if x["aparelhos"]}
-    rejeitados = {_norm(x["titulo"]) for x in bib if est.get(x["chave"], {}).get("estado") == "sem_interesse"}
+    rejeitados = {_norm(x["titulo"]) for x in bib if est.get(x["chave"], {}).get("estado") in ("sem_interesse", "arquivado")}
     out = []
     for j in jogos:
         n = _norm(j["nome"])

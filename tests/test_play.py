@@ -151,3 +151,11 @@ def test_atalho_na_steam_uma_vez_e_script_seguro(paths, tmp_path):
     assert plugin_bridge.pending(paths) == ["commander-play"]
     play.instalar_atalho(paths, linhas, home=tmp_path / "home")
     assert plugin_bridge.pending(paths) == ["commander-play"] and linhas[-1] == "Commander Play: lançador atualizado"
+
+
+def test_arquivado_some_da_home(paths):
+    """Os jogos de teste foram arquivados (pedido do dono): não podem aparecer em Continue jogando."""
+    ch = next(x["chave"] for x in U.biblioteca(paths) if x["titulo"] == "Devil May Cry 3")
+    play.marcar(paths, "lib:" + ch, "Devil May Cry 3", "ps2", estado="arquivado")
+    h = play.home(paths)
+    assert all(x["titulo"] != "Devil May Cry 3" for f in h["fileiras"] for x in f["itens"])

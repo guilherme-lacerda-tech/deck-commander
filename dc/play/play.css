@@ -50,6 +50,7 @@ button { font: inherit; color: inherit; }
 .destaque h1 { font-size: 2.3em; line-height: 1.05; margin: .15em 0 .3em; font-weight: 800; letter-spacing: -.01em; }
 .rotulo-sobre { color: var(--acento); font-size: .8em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .meta { color: var(--apoio); display: flex; flex-wrap: wrap; gap: .3em .9em; font-size: .9em; }
+.meta span + span::before { content: "·"; margin-right: .9em; color: var(--tenue); }
 .sinopse { color: #cdd5de; line-height: 1.5; margin: .7em 0 1em; display: -webkit-box; -webkit-line-clamp: 3;
   -webkit-box-orient: vertical; overflow: hidden; }
 .botoes { display: flex; flex-wrap: wrap; gap: .6em; }
@@ -66,7 +67,7 @@ button { font: inherit; color: inherit; }
 .trilho { display: flex; gap: 14px; overflow-x: auto; scroll-behavior: smooth; padding: 10px var(--margem) 14px;
   scrollbar-width: none; }
 .trilho::-webkit-scrollbar { display: none; }
-.cartao { flex: 0 0 var(--capa-l); border: 0; padding: 0; background: none; text-align: left; cursor: pointer;
+.cartao { flex: 0 0 var(--capa-l); width: var(--capa-l); min-width: 0; border: 0; padding: 0; background: none; text-align: left; cursor: pointer;
   transition: transform .14s ease-out; }
 .cartao .capa { width: 100%; aspect-ratio: 2 / 3; border-radius: var(--raio); background: var(--fundo-2);
   overflow: hidden; position: relative; }

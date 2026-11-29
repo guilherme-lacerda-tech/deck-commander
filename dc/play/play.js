@@ -107,7 +107,7 @@ async function montarDestaque(x) {
   img.onload = () => { fundo.style.backgroundImage = `url("${img.src}")`; fundo.classList.add("ok"); };
   img.src = imgUrl(x, "fundo");
   const sin = el("p", { class: "sinopse" }, "");
-  const meta = el("div", { class: "meta" }, x.console_nome, x.info);
+  const meta = el("div", { class: "meta" }, [x.console_nome, x.info].filter(Boolean).map((m) => el("span", null, m)));
   d.replaceChildren(fundo, el("div", { class: "conteudo" },
     el("div", { class: "rotulo-sobre" }, x.ultima ? "Continue jogando" : "Destaque"),
     el("h1", null, x.titulo), meta, sin,
