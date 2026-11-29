@@ -387,3 +387,12 @@ def test_agente_do_pc_estima_dna_com_json_da_ia():
     assert r["chave"] == "k" and r["espadas"] == 3
     assert pedidos[0]["format"] == "json" and "Devil May Cry 3" in pedidos[0]["prompt"]
     assert ag.estimar_dna({"chave": "k", "titulo": "x"}, perguntar=lambda c: "não é json") is None
+
+
+
+def test_ia_do_pc_espera_quando_a_placa_esta_ocupada():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ag", Path(__file__).resolve().parents[1] / "tools/pc/rg505_agente.py")
+    ag = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ag)
+    assert ag.gpu_ocupada("87 %") and not ag.gpu_ocupada("3 %") and not ag.gpu_ocupada("")

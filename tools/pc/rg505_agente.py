@@ -370,8 +370,22 @@ def estimar_dna(jogo: dict, perguntar=None) -> dict | None:
     return dict(d, chave=jogo["chave"]) if isinstance(d, dict) else None
 
 
+def gpu_ocupada(saida: str | None = None) -> bool:
+    """PC jogando ou transmitindo (Sunshine): a IA espera. Lê o uso da NVIDIA; sem nvidia-smi, não atrapalha nada."""
+    if saida is None:
+        try:
+            saida = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                                   capture_output=True, text=True, timeout=10, creationflags=SEM_JANELA).stdout
+        except (OSError, subprocess.SubprocessError):
+            return False
+    usos = [int(x) for x in re.findall(r"\d+", saida or "")]
+    return bool(usos) and max(usos) >= 30
+
+
 def dna_ia(n: int = 8) -> str:
     """Pega no Deck os jogos sem DNA estimado, estima aqui (GPU do PC) e devolve. Nada pessoal vai para a IA."""
+    if gpu_ocupada():
+        return "PC ocupado (jogo ou streaming): fica para a próxima"
     try:
         pend = json.loads(_ssh(f"cd ~/deck-commander && python3 -m dc.play dna-pendentes {n}", timeout=120) or "[]")
     except (RuntimeError, ValueError) as e:
