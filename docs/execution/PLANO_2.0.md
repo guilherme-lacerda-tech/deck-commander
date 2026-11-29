@@ -42,6 +42,20 @@ sistema em 28/11, saves conferidos (falha anterior: passo de shaders sem tela; c
 | Fila com prioridade: /fila, /prioriza, /pausar, /retomar, /cancelar (melhoria 8) | HARDWARE_VALIDATED (/fila real no Deck) | dc/fila.py |
 | Bot único: aposentar o bot antigo do RG505 (Codex/rg505-commander) | PENDING | status e instalação já no bot principal; faltam busca de tradução/comunidade e acordar o PC |
 
+## Fases 3–5 — feito em 28/11 (noite), aguardando o Deck ligar para implantar
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Modo silencioso: jogo aberto limita downloads e põe IA/tradução/qBittorrent em prioridade baixa; testes/backup esperam (§22) | UNIT_TESTED | dc/silencioso.py; validar no Deck com jogo aberto |
+| Diário e resumo semanal: duração de sessão no launch.log, /resumo, domingo 20h (melhoria 6, §28) | UNIT_TESTED | dc/diario.py |
+| Doctor: /saude de todos os aparelhos, problemas do RG505 pelo agente, alertas sem repetir e "resolvido" (§13, §34) | UNIT_TESTED | |
+| Lista de desejos com radar 1x/dia (§29) | UNIT_TESTED | dc/desejos.py |
+| Modo viagem: /viagem <dias> [jogos], pausa atualizações automáticas (§20) | UNIT_TESTED | dc/viagem.py |
+| Buscar e baixar pelo painel do Decky (melhoria 10) | INTEGRATION_TESTED | tela "Buscar jogos"; validar no Deck |
+| /parecidos (Wikidata: franquia, estúdio, gêneros, com motivo) (melhoria 5, §9) | INTEGRATION_TESTED (Wikidata real a partir do PC) | DMC3 → DMC 1/2/4, Onimusha, Sekiro, Bayonetta |
+| /franquia em ordem de lançamento (§25) | INTEGRATION_TESTED (Wikidata real) | Wikidata incompleto: o bot avisa |
+| Time Machine: retenção por idade + /saves proteger (§14) | UNIT_TESTED | 2 falhas de projeto pegas pelos testes antigos e corrigidas antes de implantar |
+
 ## 2.0 Mobile (pedido em docs/specs/DECK-COMMANDER-2.0-MOBILE-PEDIDO.md)
 
 | Item | Estado | Evidência |
