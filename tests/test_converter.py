@@ -58,3 +58,11 @@ def test_nunca_com_jogo_aberto_nem_sem_espaco(tmp_path, monkeypatch):
     monkeypatch.setattr(C, "FOLGA", 10**18)
     avisos = C.rodar(p, [raiz], jogo_aberto=lambda: False, run=lambda *a, **k: R(), cli=cli)
     assert "sem espaço" in avisos[0] and nup.exists()
+
+
+
+def test_duas_conversoes_ao_mesmo_tempo_nao_se_atropelam(tmp_path, monkeypatch):
+    p, raiz, pasta, nup, cli = _cenario(tmp_path)
+    monkeypatch.setattr(C, "_travar", lambda paths: None)  # outra conversão já segura a trava
+    assert C.rodar(p, [raiz], jogo_aberto=lambda: False, run=lambda *a, **k: R(1), cli=cli) == []
+    assert nup.exists()

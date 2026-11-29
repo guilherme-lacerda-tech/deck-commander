@@ -95,6 +95,30 @@ def rodar(paths, raizes: list[Path] | None = None, jogo_aberto=None, run=subproc
     pend = pendentes(raizes)
     if not pend:
         return []
+    trava = _travar(paths)
+    if trava is None:  # outra conversão rodando (bot + pedido manual): falha real 29/11/2026, uma apagava a da outra
+        return []
+    try:
+        return _rodar(paths, pend, run, cli)
+    finally:
+        trava.close()
+
+
+def _travar(paths):
+    """Uma conversão por vez entre processos (flock). None se já há outra rodando."""
+    f = open(paths.state / "converter.lock", "a+")  # noqa: SIM115 — fica aberto enquanto converte
+    try:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except ImportError:  # Windows (testes no PC): sem flock
+        pass
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
+def _rodar(paths, pend, run, cli) -> list[str]:
     est = ler(_estado(paths), {})
     avisos = []
     for console, f in pend:
