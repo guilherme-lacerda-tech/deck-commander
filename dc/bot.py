@@ -150,6 +150,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/verificar <jogo> — confere se o arquivo é a cópia original (listas No-Intro/Redump) · /dats baixar <console>
 /cheats <jogo> — cheats do jogo (retrô) com nome em português · /cheats <jogo> ligar 1 3 · /cheats <jogo> nenhum
 /comparar <jogo> — versões do jogo por plataforma: nota de cada versão e onde roda bem (com a origem da informação)
 /portsnovos — projetos de port populares que ainda não estão no catálogo (radar diário, não verificados)
@@ -770,6 +771,26 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd in ("/verificar", "/dats"):  # conferência por No-Intro/Redump (OE-11-27)
+            from . import dat
+            from .remove import find
+            if cmd == "/dats" or args[:1] == ["dats"]:
+                resto = args[1:] if cmd == "/verificar" else args
+                if resto[:1] == ["baixar"] and len(resto) > 1:
+                    try:
+                        return dat.baixar_redump(P, resto[1].lower())
+                    except Exception as e:  # noqa: BLE001
+                        return f"Não consegui baixar a lista agora ({type(e).__name__})."
+                return "Uso: /dats baixar <console> (ps2, psx, psp, gc, wii, dc, saturn, segacd)"
+            nome = " ".join(args)
+            ids = find(self._map(), nome) if nome else []
+            if len(ids) != 1:
+                return "Uso: /verificar <jogo>" if not nome else ("Não achei esse jogo." if not ids else
+                       "Qual deles? " + ", ".join(self._map()[g]["title"] for g in ids[:6]))
+            e = self._map()[ids[0]]
+            r = dat.verificar(P, e.get("rom", ""))
+            marca = {"original": "✅ Original", "nao_esta": "⚠️ Não está nas listas", "sem_dat": "ℹ️ Sem lista"}.get(r["situacao"], "❌")
+            return f"{e['title']}: {marca} — {r['detalhe']}"
         if cmd == "/cheats":  # cheats da base do RetroArch, pelo nome exato do jogo
             from . import cheats_servico as CS
             from .remove import find
