@@ -239,7 +239,7 @@ async function carregarPerfil() {
       el("button", { class: "chip f", onclick: () => ajustar(0.5), "aria-label": "mais " + nome }, "+"));
   };
   const desc = d.perfil.descoberta;
-  c.replaceChildren(
+  c.replaceChildren(...[
     el("h2", null, "Seu perfil"),
     el("p", { class: "apoio" }, `Aprendido de ${d.avaliados} avaliação(ões) suas e do que você marca. ` +
       `${d.com_dna_ia} jogos já têm características estimadas pela IA local; ${d.com_generos} têm gêneros do Wikidata. ` +
@@ -249,7 +249,7 @@ async function carregarPerfil() {
     manual ? el("div", { class: "botoes", style: "margin-top:.8em" }, el("button", { class: "btn f", onclick: () => salvar({ pesos_manuais: null }) }, "Voltar ao aprendido")) : null,
     el("h3", null, "Quanto arriscar fora do seu gosto nas recomendações?"),
     el("div", { class: "chips" }, [[10, "Pouco"], [30, "Médio"], [60, "Muito"]].map(([v, t]) =>
-      el("button", { class: "chip f" + (desc === v ? " on" : ""), onclick: () => salvar({ descoberta: v }) }, t))));
+      el("button", { class: "chip f" + (desc === v ? " on" : ""), onclick: () => salvar({ descoberta: v }) }, t)))].filter(Boolean));
   c.querySelector(".chip")?.focus();
 }
 
