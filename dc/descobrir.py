@@ -265,3 +265,50 @@ def parecidos(paths, nome: str, console: str | None = None, limite: int = 10, ab
     pasta.mkdir(parents=True, exist_ok=True)
     arq.write_text(json.dumps({"at": agora, "qid": qid, "jogos": unicos}, ensure_ascii=False), "utf-8")
     return qid, unicos
+
+
+# ---------------- franquia em ordem de lançamento (2.0 §25) ---------------------------------------------------------
+# Fato oficial: data de lançamento (P577) dos jogos da série (P179). Ordem narrativa NÃO é inventada.
+
+def _achar_serie(nome: str, abrir=None) -> str | None:
+    url = "https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(
+        {"action": "wbsearchentities", "search": nome, "language": "en", "type": "item", "limit": 8, "format": "json"})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with (abrir or urllib.request.urlopen)(req, timeout=30) as r:
+        cands = [c["id"] for c in json.loads(r.read(2 * 1024 * 1024)).get("search", [])]
+    if not cands:
+        return None
+    valores = " ".join(f"wd:{q}" for q in cands)
+    # a série é o item que tem jogos apontando para ele em P179; se o nome achar um JOGO, usa a série dele
+    linhas = _baixar(f"""SELECT ?c ?serie WHERE {{ VALUES ?c {{ {valores} }}
+      {{ ?x wdt:P179 ?c . ?x wdt:P31 wd:Q7889 . BIND(?c AS ?serie) }} UNION {{ ?c wdt:P179 ?serie . ?c wdt:P31 wd:Q7889 . }} }}""", abrir)
+    achados = {b["c"]["value"].rsplit("/", 1)[-1]: b["serie"]["value"].rsplit("/", 1)[-1] for b in linhas}
+    return next((achados[q] for q in cands if q in achados), None)
+
+
+def franquia(paths, nome: str, abrir=None, agora: float | None = None) -> tuple[str | None, list[dict]]:
+    """(qid_da_série, [{"nome", "ano", "plataformas"}]) em ordem de lançamento."""
+    agora = time.time() if agora is None else agora
+    pasta = paths.state / "descobrir-cache"
+    arq = pasta / ("fr-" + hashlib.sha1(nome.casefold().encode()).hexdigest()[:16] + ".json")
+    try:
+        dados = json.loads(arq.read_text("utf-8"))
+        if agora - dados["at"] < CACHE_DIAS * 86400:
+            return dados["qid"], dados["jogos"]
+    except (OSError, ValueError, KeyError):
+        pass
+    serie = _achar_serie(SIGLAS.get(_norm(nome), nome), abrir)
+    if not serie:
+        return None, []
+    linhas = _baixar(f"""SELECT ?jogo ?nome (MIN(YEAR(?d)) AS ?ano) (GROUP_CONCAT(DISTINCT ?pn; separator=", ") AS ?plats) WHERE {{
+      ?jogo wdt:P179 wd:{serie} ; wdt:P31 wd:Q7889 .
+      OPTIONAL {{ ?jogo wdt:P577 ?d . }}
+      OPTIONAL {{ ?jogo wdt:P400 ?pl . ?pl rdfs:label ?pn . FILTER(LANG(?pn) = "en") }}
+      ?jogo rdfs:label ?nome . FILTER(LANG(?nome) = "en")
+    }} GROUP BY ?jogo ?nome ORDER BY ?ano""", abrir)
+    jogos = [{"nome": b["nome"]["value"], "ano": int(b["ano"]["value"]) if b.get("ano") else None,
+              "plataformas": b.get("plats", {}).get("value", "")} for b in linhas]
+    jogos.sort(key=lambda j: (j["ano"] is None, j["ano"] or 0, j["nome"]))
+    pasta.mkdir(parents=True, exist_ok=True)
+    arq.write_text(json.dumps({"at": agora, "qid": serie, "jogos": jogos}, ensure_ascii=False), "utf-8")
+    return serie, jogos

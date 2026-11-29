@@ -148,6 +148,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/franquia <nome> — jogos da série em ordem de lançamento, com o que você tem e zerou
 /parecidos <jogo> [plataforma] — jogos parecidos (gênero, franquia, estúdio) · ou escreva "jogo parecido com DMC3"
 /viagem <dias> [jogos] — prepara o Deck para viajar (espaço, backup, saves, jogos sem internet) e pausa atualizações · /viagem fim
 /desejo <jogo> — lista de desejos: confiro 1x por dia e aviso quando aparecer fonte ou PT-BR · /desejos mostra · /desejo tirar <nome>
@@ -723,6 +724,34 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd in ("/franquia", "/serie"):
+            from . import descobrir, universal
+            nome = " ".join(args)
+            if not nome:
+                return "Uso: /franquia <nome> — ex.: /franquia god of war"
+            try:
+                qid, js = descobrir.franquia(P, nome)
+            except Exception as e:  # noqa: BLE001
+                return f"Não consegui consultar agora ({type(e).__name__})."
+            if not js:
+                return f"Não achei a série \"{nome}\" no Wikidata. Tente o nome em inglês."
+            bib = universal.biblioteca(P)
+            linhas = [f"{nome.title()}: {len(js)} jogo(s), em ordem de lançamento (Wikidata):"]
+            proximo = None
+            for j in js:
+                meus = universal.achar(bib, j["nome"])
+                marca = ""
+                if meus:
+                    est = meus[0].get("estado")
+                    marca = " ✅ zerado" if est == "zerado" else " 🎮 você tem"
+                elif proximo is None:
+                    proximo = j["nome"]
+                plats = f" — {j['plataformas'][:60]}" if j["plataformas"] else ""
+                linhas.append(f"{j['ano'] or '?'} · {j['nome']}{plats}{marca}")
+            linhas.append("Fonte: Wikidata, que às vezes não tem todos os jogos nem todas as plataformas. A ordem da história não aparece: o Wikidata não informa de forma confiável.")
+            if proximo:
+                self.next_buttons = [(f"🔎 {proximo[:30]}", f"/busca {proximo[:50]}")]
+            return "\n".join(linhas)
         if cmd in ("/parecidos", "/parecido"):
             from . import descobrir, universal
             if not args:

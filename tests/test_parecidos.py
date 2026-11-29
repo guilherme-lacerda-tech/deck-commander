@@ -48,3 +48,21 @@ def test_parecidos_com_motivo_e_cache(tmp_path, monkeypatch):
 def test_frase_parecido():
     from dc import universal
     assert universal.intencao("quero um jogo parecido com DMC3") == "/parecidos dmc3"
+
+
+def test_franquia_em_ordem_de_lancamento(tmp_path, monkeypatch):
+    monkeypatch.setattr(descobrir, "_baixar", _BAIXAR_REAL)
+    p = get_paths(tmp_path).ensure()
+
+    def abrir(req, timeout):
+        u = req.full_url
+        if "wbsearchentities" in u:
+            return R(json.dumps({"search": [{"id": "Q390137"}]}).encode())
+        if "UNION" in u:
+            return R(json.dumps({"results": {"bindings": [{"c": {"value": "x/Q390137"}, "serie": {"value": "x/Q390137"}}]}}).encode())
+        b = [{"nome": {"value": "God of War III"}, "ano": {"value": "2010"}, "plats": {"value": "PlayStation 3"}},
+             {"nome": {"value": "God of War"}, "ano": {"value": "2005"}},
+             {"nome": {"value": "God of War: Blade"}}]
+        return R(json.dumps({"results": {"bindings": b}}).encode())
+    qid, js = descobrir.franquia(p, "god of war", abrir=abrir)
+    assert qid == "Q390137" and [j["nome"] for j in js] == ["God of War", "God of War III", "God of War: Blade"]
