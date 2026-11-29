@@ -27,6 +27,8 @@ from . import universal as U
 from .arquivo_json import gravar, ler
 
 PORTA = 8766
+CELULAR = {"psp", "psx", "ps2", "gba", "gb", "gbc", "nes", "snes", "n64", "nds", "genesis", "sms", "mastersystem",
+           "n3ds", "3ds", "gc", "wii", "dc"}  # consoles que emuladores Android rodam (a compatibilidade real é por jogo)
 VERSAO_API = 1
 MAX_CORPO = 4 * 1024 * 1024
 CODIGO_VALIDADE = 10 * 60
@@ -105,13 +107,25 @@ def _jogo_publico(x: dict, aparelhos: list[dict]) -> dict:
         console = {"mastersystem": "sms", "3ds": "n3ds"}.get(x["console"], x["console"])
         if did == "rg505" and console in U.IMPOSSIVEL_RG505:
             por[did] = "incompativel"
+        elif any(d.get("id") == did and d.get("tipo") == "celular" for d in aparelhos):
+            # celular: emulação local dos consoles que o Android roda; o arquivo vem do Deck (sob demanda)
+            por[did] = ("disponivel_para_instalar" if console in CELULAR and "deck" in x["aparelhos"]
+                        else "incompativel" if console in ("switch2", "x360", "ps3", "pc") else "compatibilidade_desconhecida")
         elif did in ("deck", "rg505"):
             nivel, _ = D.compatibilidade(did, console)
             por[did] = {"bom": "disponivel_para_instalar", "varia": "disponivel_para_instalar",
                         "nao": "compatibilidade_duvidosa"}.get(nivel, "compatibilidade_desconhecida")
         else:
             por[did] = "compatibilidade_desconhecida"
-    return {"chave": x["chave"], "titulo": x["titulo"], "console": x["console"],
+    tamanho = None
+    if "deck" in x["aparelhos"]:
+        try:
+            from pathlib import Path as _P
+            f = _P(x["aparelhos"]["deck"])
+            tamanho = f.stat().st_size if f.is_file() else None
+        except OSError:
+            pass
+    return {"chave": x["chave"], "titulo": x["titulo"], "console": x["console"], "tamanho": tamanho,
             "console_nome": U.CONSOLES.get(x["console"], x["console"]), "estado": x.get("estado"),
             "favorito": x.get("favorito", False), "ultima": x.get("ultima"), "aparelhos": por,
             "streaming": "nao_configurado"}
@@ -175,6 +189,39 @@ def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
     return 404, {"erro": "rota desconhecida"}
 
 
+# ---------------- arquivo do jogo para outro aparelho (2.0 Mobile §15: instalação sob demanda) ---------------------
+# Só jogos que estão no Deck, só um arquivo (jogo em pasta/vários discos ainda não), nunca um caminho vindo do pedido:
+# o caminho sai da biblioteca pela chave. Aceita Range para retomar download interrompido.
+TAMANHO_MAX = 8 * 1024**3
+
+
+def arquivo_do_jogo(paths, chave: str):
+    """(Path, nome) ou (None, motivo)."""
+    from pathlib import Path as _P
+    x = next((x for x in U.biblioteca(paths) if x["chave"] == chave), None)
+    if not x or "deck" not in x["aparelhos"]:
+        return None, "esse jogo não está no Deck"
+    f = _P(x["aparelhos"]["deck"])
+    if not f.is_file():
+        return None, "o jogo é uma pasta ou vários arquivos: mandar para o celular ainda não é possível"
+    if f.stat().st_size > TAMANHO_MAX:
+        return None, "arquivo grande demais para mandar ao celular"
+    return f, f.name
+
+
+def intervalo(cabecalho: str | None, tamanho: int) -> tuple[int, int] | None:
+    """Range "bytes=ini-[fim]" -> (ini, fim) inclusivo; None se não pediu ou é inválido."""
+    import re as _re
+    m = _re.match(r"^bytes=(\d+)-(\d*)$", (cabecalho or "").strip())
+    if not m:
+        return None
+    ini = int(m.group(1))
+    fim = int(m.group(2)) if m.group(2) else tamanho - 1
+    if ini >= tamanho or fim < ini:
+        return None
+    return ini, min(fim, tamanho - 1)
+
+
 # ---------------- servidor -----------------------------------------------------------------------------------------
 
 def enderecos() -> list[str]:
@@ -231,7 +278,41 @@ def servir(paths, porta: int = PORTA) -> None:
             self._responder(codigo, dados)
 
         def do_GET(self):  # noqa: N802
+            if self.path.startswith("/v1/arquivo"):
+                return self._arquivo()
             self._tratar("GET")
+
+        def _arquivo(self):
+            disp = autenticar(paths, self.headers.get("Authorization"))
+            if not disp:
+                return self._responder(401, {"erro": "não autenticado"})
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            f, nome = arquivo_do_jogo(paths, (q.get("chave") or [""])[0])
+            if not f:
+                return self._responder(404, {"erro": nome})
+            tam = f.stat().st_size
+            r = intervalo(self.headers.get("Range"), tam)
+            ini, fim = r if r else (0, tam - 1)
+            self.send_response(206 if r else 200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(nome))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(fim - ini + 1))
+            if r:
+                self.send_header("Content-Range", f"bytes {ini}-{fim}/{tam}")
+            self.end_headers()
+            with f.open("rb") as fh:
+                fh.seek(ini)
+                falta = fim - ini + 1
+                while falta > 0:
+                    bloco = fh.read(min(1024 * 1024, falta))
+                    if not bloco:
+                        break
+                    try:
+                        self.wfile.write(bloco)
+                    except (BrokenPipeError, ConnectionResetError):
+                        return  # o celular parou (Wi-Fi caiu): ele retoma pelo Range
+                    falta -= len(bloco)
 
         def do_POST(self):  # noqa: N802
             self._tratar("POST")

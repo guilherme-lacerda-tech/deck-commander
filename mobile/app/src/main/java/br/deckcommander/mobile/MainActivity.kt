@@ -67,7 +67,7 @@ private fun batimento(ctx: Context): JSONObject {
         .put("bateria", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
         .put("armazenamento", JSONArray().put(JSONObject().put("onde", "Interno")
             .put("livre_gb", st.availableBytes / 1_000_000_000).put("total_gb", st.totalBytes / 1_000_000_000)))
-        .put("jogos", JSONArray())  // instalação sob demanda no celular ainda não existe: nada instalado aqui
+        .put("jogos", Locais(ctx, Api(ctx)).paraBatimento())  // só o que está de verdade neste celular
 }
 
 @Composable
@@ -229,7 +229,7 @@ fun PaginaJogo(api: Api, j: Jogo, voltar: () -> Unit) {
                 }
             }
         }
-        item { Text("Este celular: instalar aqui e jogar por streaming chegam nas próximas versões.", color = Apoio, fontSize = 12.sp) }
+        item { NesteCelular(api, j) { msg = it } }
         item { Text("Marcar como", fontWeight = FontWeight.Bold, color = Texto) }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,6 +239,34 @@ fun PaginaJogo(api: Api, j: Jogo, voltar: () -> Unit) {
             }
         }
         if (msg.isNotEmpty()) item { Text(msg, color = Azul) }
+    }
+}
+
+@Composable
+fun NesteCelular(api: Api, j: Jogo, avisar: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val locais = remember { Locais(ctx, api) }
+    var vez by remember { mutableIntStateOf(0) }
+    val arquivo = remember(vez) { locais.arquivo(j.chave) }
+    val baixando = remember(vez) { locais.baixando(j.chave) }
+    val pode = j.aparelhos.values.any { it == "instalado" } && j.aparelhos["deck"] == "instalado"
+    Column(Modifier.fillMaxWidth().background(Cartao, RoundedCornerShape(8.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Neste celular", color = Texto, fontWeight = FontWeight.Bold)
+        when {
+            arquivo != null -> {
+                Text("Instalado · ${"%.1f".format(arquivo.length() / 1e9)} GB", color = Apoio, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { locais.abrir(j.chave)?.let { ctx.startActivity(it) } }) { Text("Jogar") }
+                    OutlinedButton(onClick = { avisar(locais.liberar(j.chave)); vez++ }) { Text("Liberar espaço") }
+                }
+            }
+            baixando -> Text("Baixando… o Android avisa quando terminar.", color = Apoio, fontSize = 12.sp)
+            pode && j.tamanho != null -> Button(onClick = { avisar(locais.baixar(j)); vez++ }) {
+                Text("Baixar neste celular (${"%.1f".format(j.tamanho / 1e9)} GB)")
+            }
+            else -> Text("Para baixar aqui, o jogo precisa estar no Deck como um arquivo só.", color = Apoio, fontSize = 12.sp)
+        }
     }
 }
 

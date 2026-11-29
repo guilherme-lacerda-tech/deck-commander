@@ -98,3 +98,50 @@ def test_servidor_real_em_127(paths, monkeypatch):
 def test_nunca_escuta_em_todas_as_interfaces(monkeypatch):
     monkeypatch.setattr(api.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": 0, "stdout": "0.0.0.0\n"})())
     assert api.enderecos() == ["127.0.0.1"]
+
+
+def test_intervalo_range():
+    assert api.intervalo("bytes=10-", 100) == (10, 99)
+    assert api.intervalo("bytes=10-19", 100) == (10, 19)
+    assert api.intervalo("bytes=200-", 100) is None and api.intervalo(None, 100) is None
+
+
+def test_baixar_arquivo_com_retomada(paths, monkeypatch, tmp_path):
+    rom = tmp_path / "Okami.iso"
+    rom.write_bytes(bytes(range(256)) * 10)
+    bat = {"id": "deck", "nome": "Steam Deck", "visto": time.time(), "jogos": [
+        {"titulo": "Okami", "console": "ps2", "caminho": str(rom)}]}
+    U.gravar_batimento(paths, bat)
+    monkeypatch.setattr(U, "batimento_deck", lambda p: dict(bat, visto=time.time()))  # o servidor regrava o do Deck
+    chave = next(x["chave"] for x in U.biblioteca(paths) if x["titulo"] == "Okami")
+    monkeypatch.setattr(api, "enderecos", lambda: ["127.0.0.1"])
+    threading.Thread(target=api.servir, args=(paths, 18767), daemon=True).start()
+    import http.client
+    import urllib.parse
+    t = _token(paths)
+    for _ in range(50):
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", 18767, timeout=3); c.request("GET", "/v1/saude"); c.getresponse().read(); break
+        except OSError:
+            time.sleep(0.1)
+
+    def get(rota, h=None):
+        c = http.client.HTTPConnection("127.0.0.1", 18767, timeout=5)
+        c.request("GET", rota, headers=h or {})
+        r = c.getresponse()
+        return r.status, r.read(), dict(r.getheaders())
+    rota = "/v1/arquivo?chave=" + urllib.parse.quote(chave)
+    assert get(rota)[0] == 401  # sem token, nada
+    st, corpo, h = get(rota, {"Authorization": f"Bearer {t}"})
+    assert st == 200 and corpo == rom.read_bytes()
+    st, corpo, h = get(rota, {"Authorization": f"Bearer {t}", "Range": "bytes=2500-"})
+    assert st == 206 and corpo == rom.read_bytes()[2500:] and h["Content-Range"] == "bytes 2500-2559/2560"
+    assert get("/v1/arquivo?chave=xx", {"Authorization": f"Bearer {t}"})[0] == 404
+
+
+def test_celular_ve_o_que_pode_instalar_sem_copiar_nada(paths):
+    U.gravar_batimento(paths, {"id": "poco", "nome": "POCO", "tipo": "celular", "visto": time.time(), "jogos": []})
+    jogos = {j["titulo"]: j for j in api.rotear(paths, "GET", "/v1/biblioteca", None, "poco")[1]["jogos"]}
+    assert jogos["Okami"]["aparelhos"]["poco"] == "disponivel_para_instalar"
+    assert jogos["Zelda"]["aparelhos"]["poco"] == "compatibilidade_desconhecida"  # Switch no celular: não promete
+    assert jogos["Anguna"]["aparelhos"]["poco"] == "compatibilidade_desconhecida"  # não está no Deck: não tem de onde vir

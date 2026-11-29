@@ -102,14 +102,15 @@ data class Aparelho(val id: String, val nome: String, val online: Boolean, val b
 }
 
 data class Jogo(val chave: String, val titulo: String, val console: String, val estado: String?, val favorito: Boolean,
-                val aparelhos: Map<String, String>) {
+                val aparelhos: Map<String, String>, val tamanho: Long? = null) {
     companion object {
         fun lista(a: JSONArray) = (0 until a.length()).map { de(a.getJSONObject(it)) }
         fun de(o: JSONObject): Jogo {
             val ap = o.optJSONObject("aparelhos") ?: JSONObject()
             return Jogo(o.getString("chave"), o.getString("titulo"), o.optString("console_nome", o.optString("console")),
                 if (o.isNull("estado")) null else o.optString("estado"), o.optBoolean("favorito"),
-                ap.keys().asSequence().associateWith { ap.getString(it) })
+                ap.keys().asSequence().associateWith { ap.getString(it) },
+                if (o.isNull("tamanho")) null else o.optLong("tamanho"))
         }
     }
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Só a pasta de jogos do app é compartilhada com o emulador escolhido, e só o arquivo aberto. -->
+<paths>
+    <external-files-path name="jogos" path="jogos/" />
+</paths>
