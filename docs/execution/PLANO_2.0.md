@@ -58,6 +58,18 @@ sistema em 28/11, saves conferidos (falha anterior: passo de shaders sem tela; c
 
 Correção achada na validação: a detecção de "jogo aberto" contava o rclone dos saves (caminho com "DuckStation") como jogo; agora ignora ferramentas de arquivo (dc/ops.py, tests/test_jogo_aberto.py).
 
+## Madrugada de 29/11 — implantado no Deck (1284 testes no próprio Deck, revisão 16/16)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Update Guardian dos emuladores: /emuladores, /emulador fixar/liberar/voltar, histórico de versões; volta de versão não finge em instalação system (PCSX2) (§16) | HARDWARE_VALIDATED (/emuladores real: 8 emuladores, atualização do PCSX2 esperando) | dc/emuladores.py |
+| Smart Performance: versão do emulador por partida, aviso de regressão, /desempenho (§12) | HARDWARE_VALIDATED (/desempenho real do DMC3: partida de 29/11, 64 fps, pior 1% 59, 11,3 W, liso) | dc/desempenho.py |
+| Coleções no Steam pelos estados marcados (§26) | UNIT_TESTED | aparecem quando o dono marcar algum jogo |
+| /multiplayer (§30) | UNIT_TESTED | BLOCKED_EXTERNAL para validação: Deck do irmão |
+| Telas do painel: Saúde, Resumo, Desejos, Viagem (§35) | UNIT_TESTED | |
+| Radar de ports novos (§19), /comparar (§11), radar de traduções a cada 30 dias (§18), perfis dono/convidado (§33) | UNIT_TESTED (radar e /comparar também contra GitHub/Wikidata reais a partir do PC) | |
+| Matriz de 529 requisitos reconciliada com evidência por linha (§39) | COMPLETE | docs/execution/RECONCILIACAO_2.0.md: 52 PENDING, 21 IN_PROGRESS, 121 IMPLEMENTED, 252 UNIT_TESTED, 51 INTEGRATION_TESTED, 3 E2E, 20 HARDWARE_VALIDATED, 9 BLOCKED_EXTERNAL |
+
 ## 2.0 Mobile (pedido em docs/specs/DECK-COMMANDER-2.0-MOBILE-PEDIDO.md)
 
 | Item | Estado | Evidência |
