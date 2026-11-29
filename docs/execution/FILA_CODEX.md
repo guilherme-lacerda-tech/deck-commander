@@ -43,7 +43,10 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
 - 29/11 (Claude): instalados pela Play Store RetroArch, PPSSPP, Dolphin, DuckStation, melonDS. ARMSX2 2.9.7 (PS2,
   apk a15) e Azahar 2127.1 (3DS) baixados do GitHub oficial com sha256 conferido em
   scratchpad/apks; o HyperOS pede confirmação NA TELA a cada `adb install` (sem confirmação = USER_RESTRICTED).
-  POCO tem MediaTek/Mali: Switch (Eden) e PS3 (aPS3e) rendem mal — não instalar sem o dono pedir.
+  ATUALIZAÇÃO: ARMSX2, Azahar e Eden v0.2.1 'standard' (site oficial eden-emu.dev, sem hash publicado; sha256 local
+  befbf70b1a05715811fe092ef9cf71e6f1c1672008a6c5caa31d633e99615668) INSTALADOS. Para instalar por adb no HyperOS use
+  tools/pc/adb_instalar_hyperos.py (instala e toca no aviso "Instalar"). PS3 não instalado (MediaTek/Mali).
+  Eden: instalar prod.keys e firmware pelo menu do Eden a partir de /sdcard/DeckCommander/Switch.
   FALTA: em cada emulador apontar a BIOS para /sdcard/DeckCommander/BIOS e a pasta de jogos do app Commander
   (/sdcard/Android/data/br.deckcommander.mobile/files/jogos); testar 1 jogo.
 - O dono instala pela loja (você só abre a página): `adb shell am start -a android.intent.action.VIEW -d "market://details?id=<id>"`.
