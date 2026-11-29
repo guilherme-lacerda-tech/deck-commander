@@ -149,6 +149,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/emuladores — versão de cada emulador, atualização esperando, fixados · /emulador fixar|liberar|voltar <nome>
 /franquia <nome> — jogos da série em ordem de lançamento, com o que você tem e zerou
 /parecidos <jogo> [plataforma] — jogos parecidos (gênero, franquia, estúdio) · ou escreva "jogo parecido com DMC3"
 /viagem <dias> [jogos] — prepara o Deck para viajar (espaço, backup, saves, jogos sem internet) e pausa atualizações · /viagem fim
@@ -725,6 +726,21 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd in ("/emuladores", "/emulador"):  # Update Guardian 2.0 (2.0 §16)
+            from . import emuladores, guardiao
+            g = guardiao.Guardiao(Path.home(), P.data / "guardiao")
+            if cmd == "/emuladores" or not args:
+                return emuladores.texto(estado=g.estado)
+            acao, nome = args[0].lower(), " ".join(args[1:])
+            if not nome:
+                return "Uso: /emulador fixar|liberar|voltar <nome> (veja os nomes em /emuladores)"
+            if acao in ("fixar", "liberar"):
+                return emuladores.fixar(nome, acao == "fixar")
+            if acao == "voltar":
+                if ops.game_running():
+                    return "Feche o jogo antes de trocar a versão do emulador."
+                return emuladores.voltar(nome, g)
+            return "Uso: /emulador fixar|liberar|voltar <nome>"
         if cmd in ("/franquia", "/serie"):
             from . import descobrir, universal
             nome = " ".join(args)

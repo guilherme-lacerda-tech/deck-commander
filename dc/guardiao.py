@@ -83,7 +83,8 @@ class Guardiao:
         self.estado[nome] = {
             "versao": versao_atual,
             "copia": str(destino),
-            "quando": self.agora()
+            "quando": self.agora(),
+            "anteriores": self.estado.get(nome, {}).get("anteriores", []),
         }
         self._salvar_estado()
         return destino
@@ -148,10 +149,18 @@ class Guardiao:
         emul = EMULADORES[nome]
         if emul["tipo"] != "flatpak":
             return False
-        res = self.run(["flatpak", "update", "-y", "--user", f"--commit={commit_antigo}", emul["id"]], timeout=1800)
+        # instalação "system" (PCSX2 no Deck do dono) precisa de root: com --user o comando falhava sempre
+        inst = "user"
+        try:
+            r = self.run(["flatpak", "info", "--show-location", emul["id"]], capture_output=True, text=True, timeout=30)
+            if "/var/lib/flatpak" in (r.stdout or ""):
+                return False
+        except Exception:  # noqa: BLE001
+            pass
+        res = self.run(["flatpak", "update", "-y", f"--{inst}", f"--commit={commit_antigo}", emul["id"]], timeout=1800)
         if res.returncode == 0:
             try:
-                self.run(["flatpak", "mask", "--user", emul["id"]], timeout=30)
+                self.run(["flatpak", "mask", f"--{inst}", emul["id"]], timeout=30)
             except:
                 pass
         return res.returncode == 0
@@ -172,6 +181,11 @@ class Guardiao:
                     self.copiar(nome)
                 continue
 
+            # Versão mudou: guarda a anterior no histórico (Update Guardian 2.0: /emulador voltar usa isto)
+            ant = estado.setdefault("anteriores", [])
+            if not ant or ant[-1]["versao"] != estado["versao"]:
+                ant.append({"versao": estado["versao"], "ate": self.agora()})
+                del ant[:-5]
             # Versão mudou, testar (2 vezes: uma falha passageira não pode desfazer configuração nem versão)
             ok, msg = self.testar(nome)
             if not ok:
