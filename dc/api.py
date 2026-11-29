@@ -284,6 +284,9 @@ def arquivo_play(caminho: str):
 # Só jogos que estão no Deck, só um arquivo (jogo em pasta/vários discos ainda não), nunca um caminho vindo do pedido:
 # o caminho sai da biblioteca pela chave. Aceita Range para retomar download interrompido.
 TAMANHO_MAX = 8 * 1024**3
+# índices de jogo em vários arquivos: o arquivo em si quase não tem dados (falha real 29/11/2026: .cue de 0 MB
+# aparecia como "baixar no celular" e iria sem os .bin)
+INDICES = {".cue", ".m3u", ".gdi", ".ccd", ".toc", ".mds"}
 
 
 def arquivo_do_jogo(paths, chave: str):
@@ -293,7 +296,7 @@ def arquivo_do_jogo(paths, chave: str):
     if not x or "deck" not in x["aparelhos"]:
         return None, "esse jogo não está no Deck"
     f = _P(x["aparelhos"]["deck"])
-    if not f.is_file():
+    if not f.is_file() or f.suffix.lower() in INDICES:
         return None, "o jogo é uma pasta ou vários arquivos: mandar para o celular ainda não é possível"
     if f.stat().st_size > TAMANHO_MAX:
         return None, "arquivo grande demais para mandar ao celular"
@@ -304,7 +307,7 @@ def arquivo_do_jogo_info(caminho: str) -> tuple[bool, str]:
     """Mesmas regras de arquivo_do_jogo, a partir do caminho no Deck (para a página do Play saber se oferece)."""
     from pathlib import Path as _P
     f = _P(caminho)
-    if not f.is_file():
+    if not f.is_file() or f.suffix.lower() in INDICES:
         return False, "pasta ou vários arquivos"
     if f.stat().st_size > TAMANHO_MAX:
         return False, "grande demais"

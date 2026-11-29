@@ -262,3 +262,12 @@ def test_baixar_em_rg505_sem_estar_no_deck_encaminha_e_mostra_fontes(paths, monk
     from dc.arquivo_json import ler
     assert ler(paths.data / "encaminhar.json", [])[0]["destinos"] == ["rg505"]
     assert not (paths.data / "dispositivos" / "rg505-fila.json").exists()  # nada copiado antes de baixar
+
+
+
+def test_cue_nao_vai_pro_celular(tmp_path):
+    """Falha real 29/11/2026: o .cue (índice de 0 MB) aparecia como 'baixar no celular' sem os .bin."""
+    cue = tmp_path / "SOTN.cue"
+    cue.write_text('FILE "SOTN.bin" BINARY', "utf-8")
+    (tmp_path / "SOTN.bin").write_bytes(b"x" * 10)
+    assert not play._vai_pro_celular({"aparelhos": {"deck": str(cue)}, "console": "psx"})
