@@ -149,6 +149,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/portsnovos — projetos de port populares que ainda não estão no catálogo (radar diário, não verificados)
 /multiplayer [jogo] — jogos que você e seu irmão podem jogar em rede; com o nome, confere tudo antes de convidar
 /desempenho <jogo> — o que aprendi do jogo: qualidade, consumo, FPS das últimas partidas e se o emulador novo piorou
 /emuladores — versão de cada emulador, atualização esperando, fixados · /emulador fixar|liberar|voltar <nome>
@@ -728,6 +729,9 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd == "/portsnovos":
+            from . import ports_radar
+            return ports_radar.texto(P)
         if cmd == "/multiplayer":  # preparar partida com o irmão (2.0 §30)
             from . import familia_servico as F, multiplayer as M, netplay
             meus = M.meus_jogos(P)
@@ -2349,6 +2353,13 @@ class Bot:
                             self.send(self.cfg["notify_chat"], aviso)
             except Exception as e:  # noqa: BLE001
                 self.log(f"ports nativos: {e}")
+            try:  # radar de ports novos (1 consulta por dia no GitHub; só avisa projeto novo, nada instala)
+                from . import ports_radar
+                for aviso in ports_radar.rodar(self.paths):
+                    if self.cfg.get("notify_chat"):
+                        self.send(self.cfg["notify_chat"], aviso)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"radar de ports: {e}")
             try:  # lista de desejos: radar (2 jogos por vez, cada um 1x por dia)
                 from . import busca, desejos
                 for aviso in desejos.radar(self.paths, busca.pesquisar):
