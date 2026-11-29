@@ -610,6 +610,104 @@ function TelaInicio({ ir }) {
                 () => fazer("safe_mode", { ligar: v })), "Pausa as automações sem apagar nada") : null));
 }
 
+// ---- Buscar e baixar pelo painel (2.0 §35, melhoria 10): mesma busca do bot; o download é feito pelo bot -------------
+function TelaBuscar() {
+    const [texto, setTexto] = SP_REACT.useState("");
+    const [res, setRes] = SP_REACT.useState(null);
+    const [busy, setBusy] = SP_REACT.useState(false);
+    const [msg, setMsg] = SP_REACT.useState(null);
+    const buscar = async () => {
+        setBusy(true); setMsg(null); setRes(null);
+        const r = await painel("buscar", { texto });
+        setBusy(false);
+        if (r.ok) setRes(r); else setMsg({ erro: r.erro });
+    };
+    const baixar = (x) => confirmar("Baixar no Deck?", x.titulo + (x.tamanho ? " (" + x.tamanho + ")" : "") +
+        (x.pacote ? "\n\nÉ um pacote com vários jogos." : "") + "\n\nAntes de começar confiro se cabe no disco.", "Baixar",
+        async () => { const r = await painel("buscar_baixar", { i: x.i }); setMsg(r.ok ? { texto: r.texto } : { erro: r.erro }); });
+    return h("div", null,
+        Sec("Buscar jogos",
+            Campo("Nome do jogo (ex.: god psp)", texto, setTexto),
+            Bt(busy ? "Buscando… (até 30 s)" : "Buscar", buscar, { disabled: busy || texto.trim().length < 2 }),
+            Msg(msg)),
+        res ? Sec(res.resultados.length ? res.resultados.length + " resultado(s)" : "Nada encontrado",
+            res.fontes ? Txt(res.fontes, { color: COR.apoio, fontSize: "12px" }, "fontes") : null,
+            res.resultados.map((x) => Item(x.titulo, [x.console, x.tamanho, x.fonte, x.ptbr ? "PT-BR" : ""].filter(Boolean).join(" · "),
+                x.tem ? () => setMsg({ texto: "Esse já está na sua biblioteca." }) : () => baixar(x), "r" + x.i,
+                x.tem ? "Você tem" : (x.pacote ? "Pacote" : null)))) : null);
+}
+
+// ---- Telas 2.0: saúde, resumo, desejos e viagem (mesmas funções do bot) ----------------------------------------------
+const Linhas = (t, key) => Txt((t || "").split("\n").filter((l) => l.trim()).map((l, i) =>
+    h("div", { key: i, style: { color: /^(⚠️|•\s*sem|Backup: nenhum)/.test(l.trim()) ? COR.aviso : COR.texto,
+        fontSize: l.startsWith("  ") || l.startsWith("•") ? "13px" : "14px", padding: "1px 0" } }, semEmoji(l))), null, key);
+
+function TelaSaude() {
+    const [d, recarregar] = useDados("saude");
+    return h("div", null, Sec("Saúde dos aparelhos", Carregando(d), d && d.ok ? Linhas(d.texto, "s") : null,
+        Bt("Conferir de novo", recarregar)));
+}
+
+function TelaResumo() {
+    const [d] = useDados("resumo", { dias: 7 });
+    return h("div", null, Sec("Resumo da semana", Carregando(d), d && d.ok ? Linhas(d.texto, "r") : null,
+        Txt("Chega no Telegram todo domingo às 20h.", { color: COR.apoio, fontSize: "12px" })));
+}
+
+function TelaDesejos() {
+    const [d, recarregar] = useDados("desejos");
+    const [novo, setNovo] = SP_REACT.useState("");
+    const [msg, ocupado, fazer] = useAcao(recarregar);
+    return h("div", null,
+        Sec("Lista de desejos",
+            Txt("Confiro 1x por dia e aviso no Telegram quando aparecer fonte ou versão em português.", { color: COR.apoio, fontSize: "12px" }),
+            Campo("Jogo (ex.: ghost of sparta psp)", novo, setNovo),
+            Bt("Adicionar", () => { fazer("desejos_mudar", { texto: novo }); setNovo(""); }, { disabled: ocupado || novo.trim().length < 2 }),
+            Msg(msg)),
+        d && d.ok && d.itens.length ? Sec("Na lista", d.itens.map((t, i) => Item(t, "Tocar para tirar da lista",
+            () => confirmar("Tirar da lista?", t, "Tirar", () => fazer("desejos_mudar", { texto: t, tirar: true })), "d" + i))) : null);
+}
+
+function TelaViagem() {
+    const [d, recarregar] = useDados("viagem");
+    const [dias, setDias] = SP_REACT.useState("3");
+    const [jogos, setJogos] = SP_REACT.useState("");
+    const [res, setRes] = SP_REACT.useState(null);
+    const preparar = async () => { setRes({ texto: "Conferindo…" }); const r = await painel("viagem", { dias: parseInt(dias) || 3, jogos }); setRes(r); recarregar(); };
+    const fim = async () => { const r = await painel("viagem", { fim: true }); setRes(r); recarregar(); };
+    return h("div", null, Sec("Modo viagem",
+        d && d.ok && d.ativa ? Txt("Ativo: atualizações automáticas pausadas até a volta.", { color: COR.aviso }) : null,
+        Campo("Dias fora", dias, (v) => setDias(v.replace(/\D/g, "").slice(0, 2))),
+        Campo("Jogos (opcional, separados por vírgula)", jogos, setJogos),
+        Bt("Preparar o Deck", preparar),
+        d && d.ok && d.ativa ? Bt("Voltei: desligar o modo viagem", fim) : null,
+        res && res.texto ? Linhas(res.texto, "v") : null));
+}
+
+function TelaCheats() {
+    const [lista] = useDados("cheats_jogos");
+    const [gid, setGid] = SP_REACT.useState(null);
+    const [d, setD] = SP_REACT.useState(null);
+    const [marcados, setMarcados] = SP_REACT.useState(new Set());
+    const [msg, setMsg] = SP_REACT.useState(null);
+    const abrir = async (g) => {
+        setGid(g); setMsg(null); setD(null);
+        const r = await painel("cheats", { gid: g });
+        setD(r);
+        if (r.ok) setMarcados(new Set(r.cheats.filter((c) => c.ativo).map((c) => c.i)));
+    };
+    const alternar = (i) => { const n = new Set(marcados); n.has(i) ? n.delete(i) : n.add(i); setMarcados(n); };
+    const salvar = async () => { const r = await painel("cheats", { gid, ativos: [...marcados] }); setMsg(r.ok ? { texto: r.texto } : { erro: r.erro }); };
+    return h("div", null,
+        Sec("Cheats (jogos retrô)", Carregando(lista),
+            lista && lista.ok ? Lista("Jogo", lista.jogos.map((j) => ({ data: j.gid, label: j.titulo })), gid, abrir) : null,
+            Txt("Vale na próxima vez que o jogo abrir. Nomes vêm da base do RetroArch.", { color: COR.apoio, fontSize: "12px" })),
+        d ? Sec("Escolha", !d.ok ? Txt(d.erro, { color: COR.aviso }) :
+            [d.cheats.slice(0, 80).map((c) => Toggle(c.nome, marcados.has(c.i), () => alternar(c.i))),
+             Bt("Salvar", salvar), Msg(msg)]) : null);
+}
+
+
 // ---- 2. Telegram --------------------------------------------------------------------------------
 function TelaTelegram() {
     const [d, recarregar] = useDados("telegram");
