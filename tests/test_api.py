@@ -169,3 +169,10 @@ def test_streaming_anfitriao_e_preparar(paths, monkeypatch):
     assert api.rotear(paths, "POST", "/v1/streaming/preparar", {}, "poco")[1]["pronto"]
     monkeypatch.setattr(pc_remoto, "esperar_pronto", lambda cfg, limite=None: None)
     assert api.rotear(paths, "POST", "/v1/streaming/preparar", {}, "poco")[0] == 504
+
+
+
+def test_jogo_publico_manda_a_extensao_do_arquivo_do_deck(paths):
+    """Falha real 29/11/2026: o celular salvava "Anguna" sem .gba e o emulador não reconhecia."""
+    j = next(j for j in api.rotear(paths, "GET", "/v1/biblioteca", None, "poco")[1]["jogos"] if j["titulo"] == "Okami")
+    assert j["extensao"] == ".iso"

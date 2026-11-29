@@ -128,6 +128,8 @@ def _jogo_publico(x: dict, aparelhos: list[dict]) -> dict:
     return {"chave": x["chave"], "titulo": x["titulo"], "console": x["console"], "tamanho": tamanho,
             "console_nome": U.CONSOLES.get(x["console"], x["console"]), "estado": x.get("estado"),
             "favorito": x.get("favorito", False), "ultima": x.get("ultima"), "aparelhos": por,
+            # extensão do arquivo no Deck: o celular salva com ela para o emulador reconhecer (falha real 29/11: "Anguna" sem .gba)
+            "extensao": __import__("pathlib").Path(x["aparelhos"].get("deck", "")).suffix.lower() if "deck" in x["aparelhos"] else "",
             "streaming": "nao_configurado"}
 
 

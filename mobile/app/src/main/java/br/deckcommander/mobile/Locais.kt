@@ -66,8 +66,8 @@ class Locais(private val ctx: Context, private val api: Api) {
 
     // mesma extensão do arquivo no Deck: emulador do Android reconhece o jogo por ela (falha real 29/11/2026:
     // o Sonic chegou sem ".sms")
-    private fun extensao(j: Jogo): String = j.aparelhos["deck"]?.substringAfterLast('/')?.substringAfterLast('.', "")
-        ?.takeIf { it.isNotEmpty() && it.length <= 5 && it.all(Char::isLetterOrDigit) }?.let { ".$it" } ?: ""
+    // extensão do arquivo no Deck (vem da API): o emulador reconhece o jogo por ela
+    private fun extensao(j: Jogo): String = j.extensao.takeIf { it.length in 2..6 && it.drop(1).all(Char::isLetterOrDigit) } ?: ""
 
     private fun situacaoDownload(id: Long): String {
         val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
