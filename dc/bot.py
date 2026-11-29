@@ -149,6 +149,7 @@ Aviso aqui quando o download terminar.
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
+/desempenho <jogo> — o que aprendi do jogo: qualidade, consumo, FPS das últimas partidas e se o emulador novo piorou
 /emuladores — versão de cada emulador, atualização esperando, fixados · /emulador fixar|liberar|voltar <nome>
 /franquia <nome> — jogos da série em ordem de lançamento, com o que você tem e zerou
 /parecidos <jogo> [plataforma] — jogos parecidos (gênero, franquia, estúdio) · ou escreva "jogo parecido com DMC3"
@@ -726,6 +727,16 @@ class Bot:
                 return msg + "\n" + "\n".join(f"• {c['titulo']} ({U.CONSOLES.get(c['console'], c['console'])})" for c in cands) + \
                     "\nMande de novo com o nome completo."
             return msg
+        if cmd == "/desempenho":  # Smart Performance: o que foi aprendido do jogo (2.0 §12)
+            from . import desempenho
+            from .remove import find
+            nome = " ".join(args)
+            ids = find(self._map(), nome) if nome else []
+            if len(ids) != 1:
+                return "Uso: /desempenho <jogo>" if not nome else ("Não achei esse jogo." if not ids else
+                       "Qual deles? " + ", ".join(self._map()[g]["title"] for g in ids[:6]))
+            e = self._map()[ids[0]]
+            return desempenho.texto(P, ids[0], e.get("title", ids[0]), e.get("console"))
         if cmd in ("/emuladores", "/emulador"):  # Update Guardian 2.0 (2.0 §16)
             from . import emuladores, guardiao
             g = guardiao.Guardiao(Path.home(), P.data / "guardiao")

@@ -600,6 +600,11 @@ def finish_session(paths, game_id: str, console: str, title: str, log_dir, t0: f
     if fps_avg:
         data["verdict"] = verdict(fps_avg, stats.get("fps_low", fps_avg), stats.get("slow_share", 0), target)
         data["target"] = target
+    try:  # versão do emulador na partida: aponta regressão depois de atualizar (2.0 §12)
+        from .desempenho import versao_emulador
+        data["emulador"] = versao_emulador(paths, console)
+    except Exception:  # noqa: BLE001
+        pass
     record_session(paths.state, game_id, data)
     last = paths.data / "perf-last.json"
     tmp = last.with_name(last.name + ".tmp")
