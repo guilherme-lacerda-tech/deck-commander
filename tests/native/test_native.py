@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from dc.arquivo_json import gravar
 from dc.native import cache, catalogo, evidencias, fila, qualidade, recursos
 from dc.native.comparacao import Medicao, comparar
 from dc.native.edicoes import Edicao
@@ -57,6 +58,17 @@ def test_edicao_remaster_mantem_baseline_e_exige_native_certificada(paths):
         catalogo.mudar_estado(paths, variante["id"], estado)
     with pytest.raises(ValueError, match="Native Edition certificada"):
         catalogo.mudar_estado(paths, variante["id"], EstadoProjeto.CERTIFICADO, permitido_certificar=True)
+
+
+def test_cadastro_anterior_migra_revisao_sem_perder_baseline(paths):
+    gravar(paths.state / catalogo.ARQUIVO, {
+        "legado": {"id": "legado", "titulo": "Jogo", "edicao": "PS2", "origem": "comunidade",
+                   "metodo": "recompilação", "estado": "EM_ENGENHARIA"},
+    })
+    projeto = catalogo.obter(paths, "legado")
+    assert projeto["revisao"] == "PS2"
+    assert projeto["edicao"] == Edicao.NATIVE
+    assert projeto["baseline_nativa"] == "legado"
 
 
 def test_fila_respeita_dependencias_do_mesmo_grafo(paths):
