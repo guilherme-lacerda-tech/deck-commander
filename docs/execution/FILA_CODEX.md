@@ -62,6 +62,52 @@ commit + `python tools/implantar.py deck@<tailscale do Deck>` (o dono autorizou 
 Pode ler o RG505 por `adb` (só leitura: `ls`, `find`, `stat`, `pull` para pasta temporária); escrever nele só pelo
 agente do PC, nunca à mão.
 
+## 🚀 NATIVE ENGINE / PORT LAB (pedido do dono 29/11, 23h45 — o projeto GRANDE do Codex, logo depois dos saves)
+Diretriz completa do dono: `docs/native-engine/DIRETRIZ_DO_DONO.md` (LEIA INTEIRA antes de começar; é a fonte de
+verdade do escopo, critérios e proibições). Resumo do pedido: "sem mexer no que existe e funciona, gaste todos os
+tokens estruturando e começando esse projeto; é um módulo dentro do Commander Play que vai revolucionar o projeto".
+
+**Regra de ouro desta fase: NADA do que existe muda.** Tudo novo vive em `dc/native/` (pacote Python), `docs/native-engine/`,
+`tests/native/` e, se precisar, `tools/native/`. A única ligação permitida com o resto é LER (biblioteca, ports_nativos,
+gpu_ocupada do agente do PC). Integração ao Play/Telegram (Fase F) fica para depois, revisada pelo Claude.
+A suíte inteira (`python -m pytest -q -p no:cacheprovider`) tem que continuar passando a cada commit.
+
+Fatos já medidos (29/11): PC = Acer Nitro V15, RTX 3050 Laptop 6 GB (driver 621.01), 32 GB RAM, Windows 11 + WSL2
+Ubuntu (parado), Ollama em `C:/Users/guilh/AppData/Local/Programs/Ollama` (modelos: `ollama list`). Deck = Steam Deck
+(Zen 2 / RDNA 2), SteamOS. GPU do PC é usada pelo dono para jogos/streaming: o laboratório NUNCA roda pesado com o dono
+usando o PC (use a mesma ideia de `gpu_ocupada()` de `tools/pc/rg505_agente.py`). Perfil de laboratório: opt-in,
+DESLIGADO por padrão (o dono liga depois); sem mexer em plano de energia, sem overclock.
+
+Ordem de trabalho (cada passo = commits pequenos com testes; registre tudo em `docs/native-engine/DIARIO.md`):
+- **N-A Inventário e arquitetura** (`docs/native-engine/ARQUITETURA.md`): inventário real do PC (CPU, GPU, VRAM, RAM,
+  disco livre, WSL, toolchains: gcc/clang/cmake/ninja no WSL, Python, Ollama + modelos) e do Deck (só leitura por ssh);
+  mapa do que o Deck Commander já tem e será REUSADO (ports_nativos, ports_radar, fila, paths, contracts, quality,
+  backup/quarantine, isolamento de testes); módulos da diretriz §5 → onde cada um entra; riscos; licenças das
+  ferramentas candidatas (N64Recomp, XenonRecomp, RPCS3, shadPS4, Ghidra, LLVM, SDL, Vulkan) com link e licença
+  verificados na fonte (não de memória). Decisões em `docs/native-engine/DECISOES.md`, bloqueios em `BLOQUEIOS.md`.
+- **N-B Esqueleto que funciona** (`dc/native/`): (1) estados da diretriz §9 como enum + transições válidas;
+  (2) fila persistente de tarefas por jogo/edição/etapa: JSON atômico (reuse `dc/arquivo_json.py`), idempotente, lease +
+  heartbeat, retry limitado, cancelar/pausar/retomar, detecção de "sem progresso"; (3) monitor de recursos (CPU, RAM,
+  GPU/VRAM via nvidia-smi, temperatura quando houver, disco) que decide quantos workers e se pode rodar agora;
+  (4) armazenamento de evidências por jogo (`<state>/native/<jogo>/evidencias/` com hash, comando, saída, data);
+  (5) Quality Gate mínimo: CERTIFICADO só com todas as evidências exigidas presentes (teste mostra que sem evidência
+  não certifica); (6) CLI `python -m dc.native status|pedir|tarefas|pausar|retomar|cancelar`. Testes de tudo.
+- **N-C Piloto de ponta a ponta com jogo 100% aberto** (código E dados com licença livre que permite build e uso;
+  registre licença e link): escolha um pequeno (critério: compila em Linux x86-64 com CMake/SDL, tem controle).
+  Pipeline: baixar SÓ o código/dados livres do repositório oficial → build reproduzível no WSL (dependências fixadas,
+  hashes, SBOM simples) → artefato + manifesto → validação automática que dá para fazer sem tela (inicia, sai, roda
+  modo demo/benchmark se o jogo tiver) → evidências. NÃO instale no Deck: deixe o artefato e o passo-a-passo de
+  instalação/rollback prontos; o Claude revisa e instala.
+- **N-D God of War: Ascension — pesquisa** (`docs/native-engine/gow-ascension.md`): estado atual no RPCS3 (página de
+  compatibilidade, data), projetos de recompilação PS3 existentes (nome, licença, últimos commits, maturidade,
+  evidências reais), o que seria preciso (PPU/SPU/RSX), gargalos conhecidos no Deck, plano de experimentos e o que
+  exige do dono (o disco/arquivos dele — NUNCA baixe o jogo). Mesmo formato para escolher 1 candidato PS4 (shadPS4).
+- Depois disso, siga a diretriz (Fases D→G) enquanto houver tokens, sempre com o ciclo da §15.
+
+Proibições extras: nunca baixar jogo/ISO/ROM/firmware/chaves; nunca rodar binário baixado fora de ambiente isolado
+(WSL/container); nunca código vazado ou contorno de DRM; nada de "60 FPS" sem medição real no Deck; nenhuma
+porcentagem inventada de progresso.
+
 ## DEPOIS: PORT COM UM CLIQUE (pedido do dono 29/11)
 Hoje a aba Ports (`dc/ports_nativos.py`, catálogo `config/ports-nativos.json`) só ACOMPANHA. O dono quer: na página
 do port, um botão "Instalar" que (1) confere se o jogo base está na biblioteca e com a versão que o port aceita
