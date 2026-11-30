@@ -82,7 +82,8 @@ usando o PC (use a mesma ideia de `gpu_ocupada()` de `tools/pc/rg505_agente.py`)
 DESLIGADO por padrão (o dono liga depois); sem mexer em plano de energia, sem overclock.
 
 Ordem de trabalho (cada passo = commits pequenos com testes; registre tudo em `docs/native-engine/DIARIO.md`):
-- **N-A Inventário e arquitetura** (`docs/native-engine/ARQUITETURA.md`): inventário real do PC (CPU, GPU, VRAM, RAM,
+- **N-A — inventário FEITO pelo Claude (30/11): `docs/native-engine/INVENTARIO.md`; WSL já tem gcc/clang/cmake/ninja/SDL2 e 24 GB. Falta a ARQUITETURA e as licenças:**
+  **N-A Inventário e arquitetura** (`docs/native-engine/ARQUITETURA.md`): inventário real do PC (CPU, GPU, VRAM, RAM,
   disco livre, WSL, toolchains: gcc/clang/cmake/ninja no WSL, Python, Ollama + modelos) e do Deck (só leitura por ssh);
   mapa do que o Deck Commander já tem e será REUSADO (ports_nativos, ports_radar, fila, paths, contracts, quality,
   backup/quarantine, isolamento de testes); módulos da diretriz §5 → onde cada um entra; riscos; licenças das
