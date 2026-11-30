@@ -88,6 +88,32 @@ para testar no Deck no mínimo UM jogo igual ao da comunidade e UM jogo novo."
    Resultado honesto em `docs/native-engine/DMC_GOW_PS2.md`: estado, bloqueios, próximos experimentos. Não
    prometa jogo rodando sem evidência. God of War: Ascension (PS3) continua na pesquisa N-D.
 
+## 🧱 CODEX — ETAPA 3 EM DIANTE (30/11, para as 10 h até o dono chegar; faça em ordem, sem parar entre itens)
+Regras de sempre: só na branch codex/native-engine-30-11 em C:\dev\dc-codex, sem push, sem Deck, sem rodar jogo,
+testes + ruff a cada commit, diário em docs/native-engine/DIARIO_CODEX.md. Se o limite acabar, pare num commit limpo.
+3. **Instalador de port pelo Commander** (`dc/native/instalar.py`): generaliza `tools/native/instalar_soh.sh` — instala
+   um pacote com MANIFESTO (sha256) em `~/Applications/<port>-commander/` ao lado de qualquer versão oficial, cria o
+   atalho Steam pelo `plugin_bridge` com artes (reusar `dc/artwork.py`), registra no dc/native, rollback =
+   desinstalar (apaga só a pasta dele e o atalho). Nunca escreve sobre saves; saves do port ficam na pasta do port e
+   entram na cópia de segurança existente (`dc/copia_saves.py`/Time Machine). Testes com HOME falso.
+4. **Escalonador de recursos do laboratório** (`dc/native/recursos.py`): mede CPU, RAM, GPU/VRAM (nvidia-smi),
+   temperatura quando houver, disco; decide quantos workers e se pode rodar; pausa quando o dono usa o PC/GPU
+   (jogo, Sunshine/streaming — mesma ideia de `gpu_ocupada()` do agente do PC). Perfil opt-in, desligado por padrão.
+   Testes com leituras falsas.
+5. **Worker da fila** (`python -m dc.native worker`): pega tarefas da fila (lease/heartbeat), roda os passos
+   determinísticos de build já documentados (`docs/native-engine/PILOTO_*.md`) como comandos registrados com
+   evidência; NÃO roda jogos; respeita o escalonador. Testes com comandos falsos.
+6. **Pesquisa Fase D — God of War: Ascension (PS3)** em `docs/native-engine/gow-ascension.md`: estado no RPCS3
+   (página oficial de compatibilidade, data), projetos de recompilação/decompilação PS3 existentes (licença, commits,
+   maturidade, evidência real), o que exigiria (PPU/SPU/RSX), gargalos conhecidos no Deck, plano de experimentos
+   que dá para começar sem o jogo, e o que exige do dono. Mesmo formato para DMC4 (PS3) e God of War III (PS3).
+7. **Pesquisa Fase E — candidato PS4** (`docs/native-engine/ps4-candidato.md`): shadPS4 e projetos de port;
+   escolher 1 jogo por viabilidade e interesse do dono (God of War 2018 já existe no PC — anotar), com evidências.
+8. **Tradução no port nativo** (`docs/native-engine/TRADUCAO.md` + código se couber): como o port preserva a
+   dublagem/legenda do disco do dono (PS2 lê do ISO), como aplicar patch de tradução da comunidade
+   (`dc/traducao/comunidade.py`) ANTES do build do port, e o que fazer quando o patch muda o executável.
+9. Depois disso: revise o seu próprio código da etapa 1-8 procurando bugs, e siga a diretriz (Fases D→G).
+
 ## 🚀 NATIVE ENGINE / PORT LAB (pedido do dono 29/11, 23h45 — o projeto GRANDE do Codex, logo depois dos saves)
 Diretriz completa do dono: `docs/native-engine/DIRETRIZ_DO_DONO.md` (LEIA INTEIRA antes de começar; é a fonte de
 verdade do escopo, critérios e proibições). Resumo do pedido: "sem mexer no que existe e funciona, gaste todos os
