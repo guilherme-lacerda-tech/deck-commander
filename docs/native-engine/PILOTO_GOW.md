@@ -37,6 +37,7 @@ bash scripts/port.sh dmc1 /mnt/d/DeckCommander/native/discos/dmc1.iso --native-o
   menu **em português**, cinemática, vinheta "Versão brasileira", **combate no navio com HUD** — roda nativo.
 - OpenGL do WSL: sem ajuste usa CPU (llvmpipe, 1-2 FPS); com `GALLIUM_DRIVER=d3d12 MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`
   usa a RTX 3050 (GL 4.6).
-- FPS do jogo (contador do port) no trecho jogável do navio: ~58-60; 1% low 6,9 (engasgos, provável compilação de
-  shader na 1ª vez). Média do teste inteiro baixa porque vídeos/carregamentos contam 0. **Número do notebook, não do Deck.**
+- FPS do jogo (contador do port), CORRIGIDO: últimos 40 s (combate no navio) média **17,3**, mínimo 9,6; só os 3 s
+  finais chegaram a ~60; 1% low 6,9. Medição contaminada: a RTX estava processando as cinemáticas do Remaster ao mesmo
+  tempo e a CPU rodando testes. Repetir com o PC livre antes de tirar conclusão. **Número do notebook, não do Deck.**
 - Não verificado ainda: se a DUBLAGEM toca (áudio não é medido no teste automático), saves, campanha além do navio.
