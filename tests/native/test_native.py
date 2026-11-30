@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from dc.native import catalogo, evidencias, fila, qualidade
+from dc.native import catalogo, evidencias, fila, qualidade, recursos
 from dc.native.comparacao import Medicao, comparar
 from dc.native.estado import EstadoProjeto, pode_transicionar
 from dc.paths import get_paths
@@ -72,3 +72,12 @@ def test_comparacao_exige_mesma_cena_e_cobre_preservacao():
     assert resultado["diferencas"]["fps_medio"] == 2
     with pytest.raises(ValueError, match="mesma cena"):
         comparar(Medicao(**base), Medicao(**{**base, "cena": "menu"}))
+
+
+def test_recursos_opt_in_e_gpu_ocupada(paths):
+    leitura = {"cpu_logicos": 12, "ram_livre": 8 * 1024**3, "disco_livre": 100 * 1024**3,
+               "gpu": {"utilizacao": 3, "memoria_livre_mib": 5000, "temperatura_c": 60}}
+    assert not recursos.decidir(paths, leitura)["pode_rodar"]
+    recursos.configurar(paths, True, max_workers=4)
+    assert recursos.decidir(paths, leitura) == {"pode_rodar": True, "workers": 4, "motivo": "recursos dentro do orçamento"}
+    assert "ocupada" in recursos.decidir(paths, {**leitura, "gpu": {**leitura["gpu"], "utilizacao": 30}})["motivo"]

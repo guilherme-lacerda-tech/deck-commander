@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     ev = sub.add_parser("evidencias"); ev.add_argument("projeto"); ev.add_argument("--tipo"); ev.add_argument("--comando", default=""); ev.add_argument("--saida", default="")
     comp = sub.add_parser("comparar"); comp.add_argument("automatico_json"); comp.add_argument("comunidade_json")
     sub.add_parser("relatorio")
+    worker = sub.add_parser("worker"); worker.add_argument("--id", default="native-cli")
     args = parser.parse_args(argv); paths = get_paths().ensure()
     if args.comando == "status": _imprimir(catalogo.listar(paths))
     elif args.comando == "pedir": _imprimir(fila.pedir(paths, args.projeto, args.edicao, args.etapa, prioridade=args.prioridade))
@@ -36,6 +37,9 @@ def main(argv: list[str] | None = None) -> int:
         _imprimir(evidencias.registrar(paths, args.projeto, args.tipo, args.comando, args.saida) if args.tipo else evidencias.listar(paths, args.projeto))
     elif args.comando == "relatorio":
         print(gerar_relatorio(paths))
+    elif args.comando == "worker":
+        from .worker import rodada
+        _imprimir(rodada(paths, args.id))
     else:
         _imprimir(comparar(Medicao(**json.loads(args.automatico_json)), Medicao(**json.loads(args.comunidade_json))))
     return 0
