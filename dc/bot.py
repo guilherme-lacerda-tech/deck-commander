@@ -1384,6 +1384,15 @@ class Bot:
                 self.send(self.cfg["notify_chat"], e["mensagem"])
                 ports_atualizar._gravar_estado(self.paths, pid, avisar=False)
 
+    def notify_native_engine(self) -> None:
+        """Entrega mudanças novas do laboratório pelo mesmo canal de avisos do bot."""
+        chat = self.cfg.get("notify_chat")
+        if not chat:
+            return
+        from .native import avisos
+        for aviso in avisos.coletar(self.paths):
+            self.send(chat, aviso)
+
     def _lista_ports(self, cache: dict) -> str:
         from . import ports_atualizar, ports_nativos, transferir
         mapa = transferir.carregar_mapa()
@@ -2489,6 +2498,10 @@ class Bot:
                 self.notify_performance()
             except Exception as e:  # noqa: BLE001
                 self.log(f"aviso de desempenho: {e}")
+            try:
+                self.notify_native_engine()
+            except Exception as e:  # noqa: BLE001
+                self.log(f"aviso do Native Engine: {e}")
             try:
                 from . import transferir
                 transferir.notificar(self)

@@ -375,6 +375,11 @@ function renderPagina(j) {
   const native = el("div", { class: "secao" });
   const mostrarNativo = (dados) => {
     if (!dados.projetos?.length) return;
+    const instalarExperimental = (x) => el("button", { class: "btn f", onclick: async () => {
+      if (!window.confirm("Instalar esta edição experimental no Deck? Ela não será a opção padrão de jogar.")) return;
+      const r = await api("/v1/play/acao", { acao: "instalar_native_experimental", projeto: x.id, confirmar: true });
+      aviso(r.texto || r.erro || "ok", !r.ok);
+    } }, "Instalar experimental no Deck");
     const projeto = (x) => el("div", { class: "native-projeto" },
       el("h3", null, `${x.origem === "comunidade" ? "Port da comunidade" : "Port automático"} — ${x.edicao}`),
       el("p", null, `Estado: ${x.estado} · revisão de origem: ${x.revisao || "não informada"}`),
@@ -386,6 +391,7 @@ function renderPagina(j) {
         el("ul", null, x.pendencias.map((e) => el("li", null, e.texto)))) : null,
       x.comparacao ? el("p", { class: "apoio" }, "Comparação: " + x.comparacao.texto) : null,
       x.estado === "EXPERIMENTAL" ? el("p", { class: "apoio" }, "Versão experimental: só poderá ser instalada com escolha explícita; não é a opção padrão.") : null,
+      x.pode_instalar_experimental ? instalarExperimental(x) : null,
       !x.pode_jogar ? el("p", { class: "apoio" }, "Sem botão de jogar: o port só fica disponível após certificação.") : null);
     native.replaceChildren(...dobra("Port nativo", el("div", null, dados.projetos.map(projeto))));
   };

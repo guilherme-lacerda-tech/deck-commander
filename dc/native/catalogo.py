@@ -76,6 +76,25 @@ def criar_edicao(paths, baseline_id: str, edicao: Edicao | str) -> dict:
     return dados[projeto_id]
 
 
+def configurar_instalacao_experimental(paths, projeto_id: str, *, pacote: str, port_id: str, executavel: str) -> dict:
+    """Registra o pacote já conferido que uma edição experimental poderá instalar.
+
+    Não instala nem aceita dados vindos do Play. O pacote é configurado pela
+    engenharia antes de a edição entrar em EXPERIMENTAL.
+    """
+    if not pacote or not port_id or not executavel:
+        raise ValueError("pacote experimental incompleto")
+    dados = inicializar(paths)
+    try:
+        projeto = dados[projeto_id]
+    except KeyError as erro:
+        raise ValueError(f"projeto nativo desconhecido: {projeto_id}") from erro
+    projeto["instalacao_experimental"] = {"pacote": pacote, "port_id": port_id, "executavel": executavel}
+    projeto["atualizado_em"] = time.time()
+    gravar(_arquivo(paths), dados)
+    return projeto
+
+
 def mudar_estado(paths, projeto_id: str, destino: EstadoProjeto | str, *, permitido_certificar: bool = False) -> dict:
     dados = inicializar(paths)
     try:

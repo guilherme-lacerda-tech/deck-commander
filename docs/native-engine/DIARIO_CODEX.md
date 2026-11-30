@@ -36,3 +36,9 @@
 - Li o cache real de cinemáticas em `D:\DeckCommander\native\remaster\gow1\saida-tv\cache.json`: havia três entradas no snapshot. Elas viraram evidência idempotente e tarefa `Remaster: cinemáticas HD em staging` da edição Enhanced, explicitamente ainda não integrada ao runtime.
 - Li somente o código do port comunitário no WSL e documentei, sem alteração ou compilação, os pontos de carga de filme, serviço MPEG/IPU, anel de vídeo e riscos de áudio/legenda em `GOW_VIDEO_EXTERNO.md`.
 - Atualizei o bloco Port nativo para expor cada edição disponível e somente o que ela comprova; não há botão de jogar.
+
+## 30/11/2026 — avisos, experimental e piloto DMC3
+
+- Sincronizei `origin/main` antes de iniciar a leva. Criei avisos idempotentes do Native Engine no canal de notificações já usado pelo Telegram: a primeira observação só cria a base; depois, estado e SHA-256 de evidência só são enviados uma vez.
+- O Play agora só oferece “Instalar experimental no Deck” a uma edição `EXPERIMENTAL` que já tenha pacote preparado, após confirmação explícita. O fluxo usa a instalação lateral verificada e registra evidência; não cria nem promove botão padrão de jogar.
+- Pesquisei documentação e listas públicas de ps2-native-recomp, PS2Recomp, PCSX2 e projetos comunitários, sem baixar mídia nem binário. Registrei em `PILOTO_DMC.md` que `SLES_541.86` não tem suporte nativo comprovado, suas hipóteses de regressão e o plano condicionado a disco autorizado.

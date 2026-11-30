@@ -548,6 +548,15 @@ def acao(paths, corpo: dict) -> dict:
         if not abrir_jogo(gid):
             return {"ok": False, "erro": "Não achei o atalho dele na Steam (rode /sync)."}
         return {"ok": True, "texto": "Abrindo…"}
+    if a == "instalar_native_experimental":
+        from .native import instalacao_experimental
+        try:
+            registro = instalacao_experimental.instalar_experimental(
+                paths, str(corpo.get("projeto", "")), confirmar=corpo.get("confirmar") is True)
+        except (OSError, ValueError) as erro:
+            return {"ok": False, "erro": str(erro)}
+        return {"ok": True, "texto": "Instalação experimental enviada ao Deck; ela não vira a opção padrão de jogar.",
+                "game_id": registro.get("game_id")}
     if a in ("trazer_rg505", "trazer_pc"):
         r = ref if ref.startswith(("rg505:", "pc:")) else None
         if not r:

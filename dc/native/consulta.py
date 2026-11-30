@@ -41,7 +41,8 @@ def _projeto(paths, projeto_id: str) -> dict:
             "bloqueios": [e for e in registros if e["situacao"] == "bloqueio"],
             "pendencias": [e for e in registros if e["situacao"] == "pendente"],
             "comparacao": next((e for e in registros if e["tipo"] == "comparacao_estatica"), None),
-            "pode_jogar": projeto["estado"] == "CERTIFICADO"}
+            "pode_jogar": projeto["estado"] == "CERTIFICADO",
+            "pode_instalar_experimental": projeto["estado"] == "EXPERIMENTAL" and bool(projeto.get("instalacao_experimental"))}
 
 
 def por_titulo(paths, titulo: str) -> dict:

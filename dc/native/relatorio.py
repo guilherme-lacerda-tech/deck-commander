@@ -23,5 +23,5 @@ def gerar(paths, destino: Path | None = None) -> Path:
             linhas.append(f"- Comparação: {projeto['comparacao']['texto']}")
         linhas.append("")
     destino.parent.mkdir(parents=True, exist_ok=True)
-    destino.write_text("\n".join(linhas) + "\n", "utf-8")
+    destino.write_text("\n".join(linhas).rstrip() + "\n", "utf-8")
     return destino

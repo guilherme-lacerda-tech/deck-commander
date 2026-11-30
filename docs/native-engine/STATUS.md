@@ -35,18 +35,18 @@ Nenhum projeto abaixo é certificado sem o Quality Gate completo.
 - Pendências:
   - Port automático e comparação na mesma cena aguardam autorização para o experimento e teste físico no Deck.
 
-## God of War — comunidade — Enhanced
-
-- Estado: `EM_ANALISE`
-- Edição: Enhanced
-- Revisão de origem: PS2
-- Etapas comprovadas:
-  - Snapshot do cache de cinemáticas: 3 entradas (A01MP01.PSS, A01MP01.PSW e A01MP02.PSS), processadas para 1440x1080 em staging; não integrado ao runtime.
-- Pendências:
-  - Vídeos HD preparados em staging; o runtime ainda lê PSS/PSW do disco e não usa os arquivos externos.
-
 ## Devil May Cry 1 / Devil May Cry 3 Special Edition — automático
 
 - Estado: `EM_ENGENHARIA`
 - Edição: Native
 - Revisão de origem: PS2
+
+## God of War — comunidade
+
+- Estado: `EM_ANALISE`
+- Edição: Enhanced
+- Revisão de origem: PS2
+- Etapas comprovadas:
+  - Snapshot do cache de cinemáticas: 3 entrada(s). A01MP01.PSS: chave=4e933f11b72ae37a5882cee0dff99047b49faf0488fd82b185d096f4dc7c162e|realesr-general-x4v3.pth|v1|tv, quadros=804, segundos=125.9, fps_processamento=6.39, entrada=640x480, saida=1440x1080, sha256_saida=c58fab5fcd31fdf2bcd530e9cb61b737bc8b24691170efc542728983af0f0561; A01MP01.PSW: chave=4e933f11b72ae37a5882cee0dff99047b49faf0488fd82b185d096f4dc7c162e|realesr-general-x4v3.pth|v1|tv, quadros=804, segundos=124.0, fps_processamento=6.49, entrada=640x480, saida=1440x1080, sha256_saida=c58fab5fcd31fdf2bcd530e9cb61b737bc8b24691170efc542728983af0f0561; A01MP02.PSS: chave=63de8ff0c894fcb4085da1e0c0ce6d30d06b860c83fe22f7e85f49a2797ecb21|realesr-general-x4v3.pth|v1|tv, quadros=998, segundos=154.0, fps_processamento=6.48, entrada=640x480, saida=1440x1080, sha256_saida=acd4ffeb1b7fed5962b656a56b32f1944835a50b8049a9cd2ad3e6e41d1720b7. Ainda em staging; não integrado ao runtime.
+- Pendências:
+  - Vídeos HD foram preparados em staging; o runtime ainda lê PSS/PSW do disco e não usa os arquivos externos.

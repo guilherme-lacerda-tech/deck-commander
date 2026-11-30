@@ -3,7 +3,8 @@ from __future__ import annotations
 import pytest
 
 from dc import api
-from dc.native import consulta, processamento_video
+from dc.native import catalogo, consulta, processamento_video
+from dc.native.estado import EstadoProjeto
 from dc.native.relatorio import gerar
 from dc.paths import get_paths
 
@@ -38,6 +39,7 @@ def test_relatorio_usa_dados_persistentes(paths, tmp_path):
     texto = destino.read_text("utf-8")
     assert "11 min 43 s" in texto and "SCUS_973.99" in texto
     assert "Estado: `CERTIFICADO`" not in texto
+    assert not texto.endswith("\n\n")
 
 
 def test_snapshot_de_video_vira_tarefa_enhanced_sem_dizer_que_integrou(paths):
@@ -51,3 +53,21 @@ def test_snapshot_de_video_vira_tarefa_enhanced_sem_dizer_que_integrou(paths):
     assert enhanced["edicao"] == "Enhanced" and enhanced["estado"] == "EM_ANALISE"
     assert any("Ainda em staging; não integrado" in item["texto"] for item in enhanced["etapas_comprovadas"])
     assert any("ainda lê PSS/PSW do disco" in item["texto"] for item in enhanced["pendencias"])
+
+
+def test_play_instala_experimental_so_com_confirmacao_e_sem_jogar(paths, monkeypatch):
+    projeto = "soh-oot"
+    catalogo.mudar_estado(paths, projeto, EstadoProjeto.COMPILANDO)
+    catalogo.mudar_estado(paths, projeto, EstadoProjeto.EXPERIMENTAL)
+    catalogo.configurar_instalacao_experimental(paths, projeto, pacote="/preparado", port_id="soh-teste", executavel="soh")
+    negada = api.rotear(paths, "POST", "/v1/play/acao", {"acao": "instalar_native_experimental", "projeto": projeto}, "deck")
+    assert negada[0] == 409
+    visto = []
+    from dc.native import instalacao_experimental
+    monkeypatch.setattr(instalacao_experimental, "instalar_experimental",
+                        lambda _paths, ident, *, confirmar: visto.append((ident, confirmar)) or {"game_id": "native-soh-teste"})
+    aceita = api.rotear(paths, "POST", "/v1/play/acao", {"acao": "instalar_native_experimental", "projeto": projeto, "confirmar": True}, "deck")
+    dados = consulta.por_titulo(paths, "Ocarina of Time")["projetos"][0]
+
+    assert aceita[0] == 200 and visto == [(projeto, True)]
+    assert dados["pode_instalar_experimental"] and not dados["pode_jogar"]
