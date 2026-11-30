@@ -114,6 +114,8 @@ testes + ruff a cada commit, diário em docs/native-engine/DIARIO_CODEX.md. Se o
    (`dc/traducao/comunidade.py`) ANTES do build do port, e o que fazer quando o patch muda o executável.
 9. Depois disso: revise o seu próprio código da etapa 1-8 procurando bugs, e siga a diretriz (Fases D→G).
 
+## ⛔ FREIO DO DONO (30/11): leia docs/native-engine/PERFIS_DISPOSITIVOS.md — Remaster só cinemáticas até um port rodar e ser MEDIDO no Deck; toda melhoria tem variante por dispositivo.
+
 ## 🎨 RADAR: COMMANDER REMASTER (pedido do dono 30/11 — no radar, não agora)
 Diretriz: `docs/native-engine/DIRETRIZ_REMASTER.md`; mapa de integração: `docs/native-engine/REMASTER.md`.
 Durante as etapas 2-9 do Codex: só deixar os PONTOS DE INTEGRAÇÃO prontos (edição como dimensão do projeto no
