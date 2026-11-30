@@ -65,6 +65,29 @@ commit + `python tools/implantar.py deck@<tailscale do Deck>` (o dono autorizou 
 Pode ler o RG505 por `adb` (só leitura: `ls`, `find`, `stat`, `pull` para pasta temporária); escrever nele só pelo
 agente do PC, nunca à mão.
 
+## 🎯 OBJETIVO DO DIA 30/11 (pedido do dono, manhã) — substitui a ordem do N-C/N-D abaixo
+"Comece pelos ports que a comunidade já fez: gere um port nativo, simule e compare com o da comunidade; com resultado
+igual ou melhor, vamos para jogos que nunca tiveram port. Franquias de interesse: GOD OF WAR e DEVIL MAY CRY. Pense
+também em tradução e em tudo do ecossistema (Commander Play, saves, Steam), não só desempenho. À noite: deixar pronto
+para testar no Deck no mínimo UM jogo igual ao da comunidade e UM jogo novo."
+
+1. **Piloto "igual ao da comunidade" = Ship of Harkinian (Zelda OoT)** — o port já está instalado no Deck pela versão
+   oficial (`~/Applications/SoH/SoH-9.3.1.appimage`) com a ROM do dono `oot.z64` (sha1 41b3bdc4…, NTSC 1.2).
+   - Build do código-fonte OFICIAL (github.com/HarbourMasters/Shipwright, tag da 9.3.1), no WSL, reproduzível
+     (`-march=x86-64-v3`, dependências fixadas, hashes, manifesto). Licença: conferir na fonte e registrar.
+   - Comparação build nosso × AppImage oficial: tamanho, bibliotecas, inicia/sai, geração do .otr a partir da ROM,
+     e no Deck (à noite, com o dono): FPS/frametime com mangohud em cena fixa, controles, áudio, save.
+   - Pacote pronto para instalar no Deck SEM substituir o oficial (`~/Applications/SoH-commander/`) + atalho Steam
+     separado "Zelda OoT (port nativo — build Commander)" + rollback = apagar a pasta. NÃO instale sozinho; deixe o
+     script `tools/native/instalar_soh.sh` e o passo-a-passo em `docs/native-engine/PILOTO_SOH.md`.
+   - Tradução: verificar se existe PT-BR de fã para o SoH (mod/.otr) e registrar.
+2. **Primeiro port novo: Devil May Cry (PS2) / God of War (PS2) via recompilação estática** — pesquisar com fonte:
+   PS2Recomp (e similares) — licença, estado, o que já rodou de verdade. Experimento real com o ELF do disco do
+   dono (DMC3 PS2 está na biblioteca do Deck: ler só, copiar o ELF para uma pasta de trabalho, NUNCA baixar jogo):
+   rodar o recompilador, quantas funções traduz, o que compila, o que falta no runtime (GS/VU/IOP/SPU2).
+   Resultado honesto em `docs/native-engine/DMC_GOW_PS2.md`: estado, bloqueios, próximos experimentos. Não
+   prometa jogo rodando sem evidência. God of War: Ascension (PS3) continua na pesquisa N-D.
+
 ## 🚀 NATIVE ENGINE / PORT LAB (pedido do dono 29/11, 23h45 — o projeto GRANDE do Codex, logo depois dos saves)
 Diretriz completa do dono: `docs/native-engine/DIRETRIZ_DO_DONO.md` (LEIA INTEIRA antes de começar; é a fonte de
 verdade do escopo, critérios e proibições). Resumo do pedido: "sem mexer no que existe e funciona, gaste todos os
