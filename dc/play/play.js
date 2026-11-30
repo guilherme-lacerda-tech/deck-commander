@@ -268,8 +268,10 @@ $("#q").addEventListener("input", () => {
     const d = await api("/v1/play/buscar?q=" + encodeURIComponent(q));
     alvo.replaceChildren();
     montarFileira({ id: "busca", titulo: d.itens?.length ? "Na sua biblioteca" : "Nada na sua biblioteca", itens: d.itens || [] }, alvo);
-    if (d.sugestao) montarFileira({ id: "busca-fora", titulo: "Fora da biblioteca", motivo: "Abre a página e mostra onde baixar",
-      itens: [Object.assign({ console_nome: "" }, d.sugestao)] }, alvo);
+    // procurar fora é um BOTÃO, não um cartão que parece outro jogo (pedido 29/11: "parecia ter dois jogos")
+    if (d.sugestao) alvo.append(el("div", { class: "botoes", style: "margin:1em var(--margem)" },
+      el("button", { class: "btn f", onclick: () => abrirPagina(Object.assign({ console_nome: "" }, d.sugestao)) },
+        `Procurar “${q}” fora da biblioteca`)));
   }, 350);
 });
 
@@ -358,7 +360,11 @@ function renderPagina(j) {
   const secDestinos = j.destinos ? el("div", { class: "secao" }, el("h3", null, "Baixar em…"),
     el("div", { class: "chips" }, dest), comoTxt,
     temAlgumPode ? el("div", { class: "botoes", style: "margin-top:.8em" }, botaoBaixar) : null) : null;
+  const estadoCel = APP && j.chave && APP.noCelular ? APP.noCelular(j.chave) : "";
+  if (estadoCel === "instalado") (j.destinos || []).forEach((d) => { if (d.id === "celular") { d.estado = "tem"; d.como = "Já está neste celular"; } });
   const doCelular = APP ? [
+    estadoCel === "instalado" ? el("button", { class: "btn f principal", onclick: () => APP.jogarNoCelular(j.chave) }, "Jogar no celular") : null,
+    estadoCel === "baixando" ? el("span", { class: "apoio" }, "Baixando para este celular… (o Android avisa quando terminar)") : null,
 
     j.console === "pc" && j.gid ? el("button", { class: "btn f", onclick: () => APP.jogarStreaming() }, "Jogar no celular (streaming)") : null] : [];
   const acoes = j.acoes.filter((a) => !(APP && a.id === "jogar") && (a.id === "jogar" || !j.destinos)).map((a) => el("button", { class: "btn f" + (a.principal ? " principal" : ""),

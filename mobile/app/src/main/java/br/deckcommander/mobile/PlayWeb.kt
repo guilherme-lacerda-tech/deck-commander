@@ -41,6 +41,24 @@ class PonteApp(private val ctx: Context, private val api: Api) {
         }
     }
 
+    /** "instalado", "baixando" ou "" — para a página mostrar "Jogar no celular" ou o andamento. */
+    @JavascriptInterface
+    fun noCelular(chave: String): String {
+        val l = Locais(ctx, api)
+        return when {
+            l.arquivo(chave) != null && !l.baixando(chave) -> "instalado"
+            l.baixando(chave) -> "baixando"
+            else -> ""
+        }
+    }
+
+    /** Abre o jogo deste celular direto no emulador do console. */
+    @JavascriptInterface
+    fun jogarNoCelular(chave: String) {
+        val i = Locais(ctx, api).abrir(chave) ?: return aviso("Esse jogo ainda não está neste celular.")
+        ui.post { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
     @JavascriptInterface
     fun jogarStreaming() {
         aviso("Acordando o PC e preparando o streaming (até 90 s)…")

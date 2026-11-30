@@ -113,14 +113,12 @@ fun Principal(api: Api, sair: () -> Unit) {
     aberto?.let { j -> BackHandler { aberto = null }; PaginaJogo(api, j) { aberto = null }; return }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {  // sem isso as abas ficavam sob a barra de status (Android 16)
         TabRow(selectedTabIndex = aba, containerColor = Fundo, contentColor = Texto) {
-            listOf("Play", "Início", "Biblioteca", "Aparelhos").forEachIndexed { i, t ->
+            listOf("Play", "Aparelhos").forEachIndexed { i, t ->  // uma experiência só (pedido 29/11)
                 Tab(selected = aba == i, onClick = { aba = i }, text = { Text(t) })
             }
         }
         when (aba) {
-            0 -> PlayWeb(api) { aba = 1 }
-            1 -> Inicio(api) { aberto = it }
-            2 -> Biblioteca(api) { aberto = it }
+            0 -> PlayWeb(api) { (ctx as? android.app.Activity)?.moveTaskToBack(true) }
             else -> Aparelhos(api, sair)
         }
     }
