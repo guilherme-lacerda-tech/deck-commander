@@ -10,7 +10,7 @@ Medido com comandos, não presumido. Atualize quando mudar.
 | GPU | NVIDIA GeForce RTX 3050 6 GB Laptop, driver 621.01 (CUDA disponível no Windows; dentro do WSL `nvidia-smi` vê a GPU) |
 | Disco | C: 91 GB livres · D: 208 GB livres · WSL `/` 948 GB livres (disco virtual) |
 | Sistema | Windows 11 Home + WSL2 **Ubuntu 26.04 LTS** (12 CPUs no WSL) |
-| WSL — ferramentas | antes: só python3 3.14 e git 2.53. Instalado pelo Claude em 30/11: build-essential, clang, cmake, ninja-build, pkg-config, libsdl2-dev, mesa-utils, vulkan-tools, ccache (log `/tmp/apt-native.log` no WSL) |
+| WSL — ferramentas | gcc 15.2, clang 21.1, cmake 4.2, ninja, SDL2, ccache, vulkan-tools (instalados pelo Claude em 30/11; antes só python3 3.14 e git 2.53): build-essential, clang, cmake, ninja-build, pkg-config, libsdl2-dev, mesa-utils, vulkan-tools, ccache (log `/tmp/apt-native.log` no WSL) |
 | Ollama (IA local) | `qwen3-coder:30b` (18 GB, MoE — o mais forte para código; roda com CPU+GPU), `qwen2.5-coder:7b` (4,7 GB, rápido), `qwen2.5:7b`, `qwen2.5vl:7b` (visão: ler telas/screenshots de jogo) |
 | Uso pelo dono | a GPU é usada para jogos e streaming (Sunshine): o laboratório só roda pesado quando ela estiver livre |
 
