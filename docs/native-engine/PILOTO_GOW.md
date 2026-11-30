@@ -28,3 +28,15 @@ python3 scripts/build_linux.py --elf ~/native/gow1/SCUS_973.99 --jobs 12
 cd ~/native/ps2-auto && bash scripts/port.sh gow1 /mnt/d/DeckCommander/native/discos/gow1-alinhado.iso --native-only
 bash scripts/port.sh dmc1 /mnt/d/DeckCommander/native/discos/dmc1.iso --native-only
 ```
+
+## Teste no notebook — 30/11 12h32 (port da comunidade, disco DUBLADO do dono)
+- Executável do disco dublado ≠ revisão suportada (sha256 902c543e… × ec9397d2…): o launcher local ganhou a opção
+  explícita `GOW_ACEITAR_REVISAO=1` (experimento; sem ela continua recusando).
+- Captura VU1/IRX: 395 microprogramas + módulos IOP; build final 45 min, 0 erros.
+- Teste automático (roteiro do próprio port, 190 s, fotos em `D:\DeckCommander\native\testes\gow-1232\`):
+  menu **em português**, cinemática, vinheta "Versão brasileira", **combate no navio com HUD** — roda nativo.
+- OpenGL do WSL: sem ajuste usa CPU (llvmpipe, 1-2 FPS); com `GALLIUM_DRIVER=d3d12 MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`
+  usa a RTX 3050 (GL 4.6).
+- FPS do jogo (contador do port) no trecho jogável do navio: ~58-60; 1% low 6,9 (engasgos, provável compilação de
+  shader na 1ª vez). Média do teste inteiro baixa porque vídeos/carregamentos contam 0. **Número do notebook, não do Deck.**
+- Não verificado ainda: se a DUBLAGEM toca (áudio não é medido no teste automático), saves, campanha além do navio.
