@@ -528,7 +528,8 @@ function mover(dir) {
     else if (dir === "baixo") { if (r.top < a.bottom - 4) continue; principal = dy; lateral = Math.abs(dx); }
     else { if (r.bottom > a.top + 4) continue; principal = -dy; lateral = Math.abs(dx); }
     // mesma fileira ganha nas laterais; entre fileiras, o mais perto na horizontal
-    const p = principal + lateral * (dir === "dir" || dir === "esq" ? 4 : 0.6);
+    // o topo fixo (abas) só ganha quando não há mais nada acima (29/11: subir da 3ª fileira pulava para as abas)
+    const p = principal + lateral * (dir === "dir" || dir === "esq" ? 4 : 0.6) + (e.closest(".topo") && !atual.closest(".topo") ? 5000 : 0);
     if (p < mp) { mp = p; melhor = e; }
   }
   if (!melhor) return;

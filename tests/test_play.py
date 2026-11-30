@@ -480,4 +480,5 @@ def test_foco_vertical_centraliza_a_fileira():
     from dc import api
     js = (Path(api.PLAY_DIR) / "play.js").read_text("utf-8")
     assert "UMA rolagem só" in js and "c.bottom + 28 - innerHeight" in js
+    assert 'e.closest(".topo") && !atual.closest(".topo") ? 5000 : 0' in js  # subir não pula para as abas
     assert "scroll-margin-bottom" in (Path(api.PLAY_DIR) / "play.css").read_text("utf-8")
