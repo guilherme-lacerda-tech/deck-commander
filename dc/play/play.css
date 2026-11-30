@@ -28,6 +28,7 @@ button { font: inherit; color: inherit; }
   padding: 14px var(--margem); background: linear-gradient(var(--fundo) 30%, transparent); }
 .marca { font-size: 1.15em; letter-spacing: .02em; color: var(--apoio); }
 .marca b { color: var(--texto); font-weight: 700; }
+.marca img { height: 1.45em; width: 1.45em; vertical-align: -.38em; margin-right: .4em; border-radius: 22%; }
 .abas { display: flex; gap: .3em; }
 .aba { background: none; border: 0; padding: .35em .9em; border-radius: 999px; color: var(--apoio); cursor: pointer; }
 .aba.ativa { color: var(--texto); background: var(--fundo-3); }
@@ -74,7 +75,8 @@ button { font: inherit; color: inherit; }
 .cartao .capa img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s; }
 .cartao .capa img.ok { opacity: 1; }
 .cartao .sem-capa { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: .7em;
-  font-weight: 700; line-height: 1.15; background: linear-gradient(160deg, var(--fundo-3), var(--fundo-2)); }
+  font-weight: 700; line-height: 1.15; text-shadow: 0 1px 3px #000;
+  background: url(/play/arte/reserva.jpg) center / cover, linear-gradient(160deg, var(--fundo-3), var(--fundo-2)); }
 .cartao .nome { margin-top: .45em; font-size: .86em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cartao .sub { color: var(--tenue); font-size: max(11px, .74em); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .selo { position: absolute; top: .45em; left: .45em; background: rgba(10,13,18,.82); color: var(--texto);

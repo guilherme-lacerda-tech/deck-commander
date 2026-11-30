@@ -1062,6 +1062,35 @@ exec /usr/bin/flatpak run org.mozilla.firefox --no-remote --profile "$P" --kiosk
 """
 
 
+# arte do atalho na Steam (pedido 29/11: artes feitas no ChatGPT) -> nomes que a Steam lê em userdata/<id>/config/grid
+ARTE_DIR = Path(__file__).resolve().parent / "play" / "arte"
+ARTE_GRID = {"capa.jpg": "{a}p.jpg", "larga.jpg": "{a}.jpg", "fundo.jpg": "{a}_hero.jpg", "logo.png": "{a}_logo.png",
+             "icone.png": "{a}_icon.png"}
+
+
+def aplicar_arte(paths, home: Path | None = None) -> int:
+    """Copia as artes do Commander Play para a pasta de capas da Steam de cada conta do Deck. Devolve quantos
+    arquivos gravou (0 se o atalho ainda não existe). A Steam mostra na próxima vez que recarregar a biblioteca."""
+    from . import plugin_bridge
+    home = home or Path.home()
+    try:
+        appid = json.loads(plugin_bridge.done_path(paths).read_text("utf-8")).get(LANCADOR, {}).get("appid")
+    except (OSError, ValueError):
+        appid = None
+    if not appid:
+        return 0
+    n = 0
+    for conta in (home / ".local/share/Steam/userdata").glob("*/config"):
+        grid = conta / "grid"
+        grid.mkdir(exist_ok=True)
+        for origem, nome in ARTE_GRID.items():
+            src, dst = ARTE_DIR / origem, grid / nome.format(a=appid)
+            if src.is_file() and (not dst.is_file() or dst.read_bytes() != src.read_bytes()):
+                dst.write_bytes(src.read_bytes())
+                n += 1
+    return n
+
+
 def instalar_atalho(paths, linhas: list[str], home: Path | None = None) -> Path:
     """Escreve o lançador e pede ao plugin do Decky o atalho "Commander Play" na Steam (uma vez)."""
     from . import api, plugin_bridge
@@ -1072,6 +1101,8 @@ def instalar_atalho(paths, linhas: list[str], home: Path | None = None) -> Path:
     alvo.chmod(0o755)
     if LANCADOR in plugin_bridge.known(paths) or LANCADOR in plugin_bridge.pending(paths):
         linhas.append("Commander Play: lançador atualizado")
+        if aplicar_arte(paths, home):
+            linhas.append("Commander Play: artes aplicadas na Steam")
         return alvo
     n = plugin_bridge.enqueue(paths, [{"AppName": "Commander Play", "exe": f'"{alvo}"', "StartDir": f'"{alvo.parent}/"',
                                        "LaunchOptions": LANCADOR}], with_art=False)

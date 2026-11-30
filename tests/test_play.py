@@ -157,6 +157,30 @@ def test_atalho_na_steam_uma_vez_e_script_seguro(paths, tmp_path):
     assert plugin_bridge.pending(paths) == ["commander-play"] and linhas[-1] == "Commander Play: lançador atualizado"
 
 
+def test_artes_do_atalho_vao_para_a_pasta_de_capas_da_steam(paths, tmp_path):
+    """Artes do ChatGPT (29/11): só depois que o plugin criou o atalho; com os nomes da Steam; sem regravar igual."""
+    import json
+    from dc import plugin_bridge
+    home = tmp_path / "home"
+    (home / ".local/share/Steam/userdata/123/config").mkdir(parents=True)
+    assert play.aplicar_arte(paths, home) == 0  # atalho ainda não existe
+    plugin_bridge.done_path(paths).parent.mkdir(parents=True, exist_ok=True)
+    plugin_bridge.done_path(paths).write_text(json.dumps({"commander-play": {"appid": 4207749465}}), "utf-8")
+    assert play.aplicar_arte(paths, home) == 5
+    grid = home / ".local/share/Steam/userdata/123/config/grid"
+    assert sorted(p.name for p in grid.iterdir()) == ["4207749465.jpg", "4207749465_hero.jpg", "4207749465_icon.png",
+                                                       "4207749465_logo.png", "4207749465p.jpg"]
+    assert play.aplicar_arte(paths, home) == 0
+
+
+def test_play_tem_capa_reserva_e_icone():
+    from dc import api
+    css = (Path(api.PLAY_DIR) / "play.css").read_text("utf-8")
+    assert "/play/arte/reserva.jpg" in css
+    for n in ("reserva.jpg", "icone.png", "favicon.png"):
+        assert api.arquivo_play("/play/arte/" + n) is not None
+
+
 def test_arquivado_some_da_home(paths):
     """Os jogos de teste foram arquivados (pedido do dono): não podem aparecer em Continue jogando."""
     ch = next(x["chave"] for x in U.biblioteca(paths) if x["titulo"] == "Devil May Cry 3")
