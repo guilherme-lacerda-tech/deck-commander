@@ -29,3 +29,10 @@
 - Integrei ao `dc/native` as edições Original, Native, Enhanced, Remastered e Ultimate, mantendo a revisão de origem separada e a baseline Native em registro próprio. Edições acima de Native só chegam a `CERTIFICADO` depois de a baseline Native também estar certificada.
 - A fila agora aceita dependências no mesmo grafo e o Remaster ganhou cache atômico por conteúdo, ferramenta, versão e perfil. Não foi executada transformação de recurso nem criada uma alegação de remaster pronto.
 - Acrescentei `/native` ao Telegram como leitura de `STATUS.md`: resume estados e bloqueios sem gerar relatório, enfileirar, instalar ou executar port. Atualizei a matriz com NE-* e RM-* e seus estados reais.
+
+## 30/11/2026 — áudio e cinemáticas Enhanced do God of War
+
+- Sincronizei `origin/main` antes desta leva e li o catálogo/processor de recursos publicado pelo Claude. Implementei decodificação Python VAGp/VPK PS-ADPCM para WAV com cabeçalhos validados e testes inteiramente sintéticos; as fontes técnicas estão registradas em `AUDIO_GOW.md`.
+- Li o cache real de cinemáticas em `D:\DeckCommander\native\remaster\gow1\saida-tv\cache.json`: havia três entradas no snapshot. Elas viraram evidência idempotente e tarefa `Remaster: cinemáticas HD em staging` da edição Enhanced, explicitamente ainda não integrada ao runtime.
+- Li somente o código do port comunitário no WSL e documentei, sem alteração ou compilação, os pontos de carga de filme, serviço MPEG/IPU, anel de vídeo e riscos de áudio/legenda em `GOW_VIDEO_EXTERNO.md`.
+- Atualizei o bloco Port nativo para expor cada edição disponível e somente o que ela comprova; não há botão de jogar.

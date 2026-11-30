@@ -35,6 +35,16 @@ Nenhum projeto abaixo é certificado sem o Quality Gate completo.
 - Pendências:
   - Port automático e comparação na mesma cena aguardam autorização para o experimento e teste físico no Deck.
 
+## God of War — comunidade — Enhanced
+
+- Estado: `EM_ANALISE`
+- Edição: Enhanced
+- Revisão de origem: PS2
+- Etapas comprovadas:
+  - Snapshot do cache de cinemáticas: 3 entradas (A01MP01.PSS, A01MP01.PSW e A01MP02.PSS), processadas para 1440x1080 em staging; não integrado ao runtime.
+- Pendências:
+  - Vídeos HD preparados em staging; o runtime ainda lê PSS/PSW do disco e não usa os arquivos externos.
+
 ## Devil May Cry 1 / Devil May Cry 3 Special Edition — automático
 
 - Estado: `EM_ENGENHARIA`
