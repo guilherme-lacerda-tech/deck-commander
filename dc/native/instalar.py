@@ -115,7 +115,10 @@ def rollback(paths, game_id: str, *, home: Path | None = None) -> bool:
     alvo = Path(registro["pasta"]); permitido = (home / "Applications").resolve()
     if permitido not in alvo.resolve().parents or not alvo.name.endswith("-commander"):
         raise ValueError("destino de rollback inseguro")
-    shutil.rmtree(alvo)
+    # O atalho/registro pode ter sobrevivido à remoção manual da pasta. Nesse
+    # caso o rollback ainda precisa limpar apenas seus próprios metadados.
+    if alvo.exists():
+        shutil.rmtree(alvo)
     plugin_bridge.marcar_removido(paths, game_id, motivo="rollback de port nativo")
     dados.pop(game_id); gravar(_registro(paths), dados)
     return True

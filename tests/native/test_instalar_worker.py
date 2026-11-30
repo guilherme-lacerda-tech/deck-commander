@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,6 +31,15 @@ def test_instala_ao_lado_da_oficial_e_rollback(paths, tmp_path):
     destino = tmp_path / "home/Applications/soh-commander"
     assert (destino / "soh.sh").exists() and (destino / "saves").is_dir() and chamadas
     assert instalar.rollback(paths, registro["game_id"], home=tmp_path / "home") and not destino.exists()
+
+
+def test_rollback_limpa_registro_se_pasta_ja_sumiu(paths, tmp_path):
+    registro = instalar.instalar(paths, _pacote(tmp_path), "soh", "Zelda", "soh.sh", home=tmp_path / "home",
+                                  enfileirar=lambda *_args, **_kwargs: 0)
+    destino = tmp_path / "home/Applications/soh-commander"
+    shutil.rmtree(destino)
+    assert instalar.rollback(paths, registro["game_id"], home=tmp_path / "home")
+    assert not instalar.rollback(paths, registro["game_id"], home=tmp_path / "home")
 
 
 def test_instalador_recusa_hash_e_caminho_inseguro(paths, tmp_path):
