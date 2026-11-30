@@ -24,17 +24,31 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
    `mobile/` (app Android). Estado e pendências do dono: `docs/PENDENCIAS_DO_DONO.md`.
    Commander Play: `docs/execution/COMMANDER_PLAY.md` (matriz das 40 seções).
 
-## ONDE PARAMOS (29/11/2026, 20h50) — retomar daqui
-- Celular (app 0.4.0+): "Jogar" abre direto o emulador do console (Locais.abrir + <queries> no manifesto). Jogos vão
-  para Download/DeckCommander/<console>/ com extensão (API manda "extensao"). RetroArch com 6 núcleos instalados.
-  TESTE PENDENTE: Anguna.gba abriu o RetroArch (RetroActivityFuture), mas a captura saiu preta — perguntar ao dono o
-  que aparece. Se não carregar: conferir permissão de arquivos do RetroArch (ele lê caminho, não content://).
-- Bug conhecido do app: depois do download a tela fica em "Baixando…" até reabrir a página (atualizar o estado).
-- POCO: o tempo de tela foi mudado para 30 min no teste (valor antigo desconhecido) — perguntar ao dono.
-- Tailscale do POCO pode desligar sozinho: o app mostra "Sem conexão". Religar:
-  `adb shell am broadcast -a com.tailscale.ipn.CONNECT_VPN -n com.tailscale.ipn/.IPNReceiver`.
-- Próximo: RG505 (depuração USB): GameCube .7z -> .iso (tools/pc/rg505_cube_iso.py, não rodado) e saves de cartucho.
+## ONDE PARAMOS (29/11/2026, 22h) — retomar daqui
+- Celular: FEITO e testado — "Jogar" do app abre direto o emulador (Anguna rodando no RetroArch). Usar o RetroArch do
+  SITE OFICIAL (pacote com.retroarch.aarch64, permissão READ/WRITE_EXTERNAL_STORAGE via `pm grant`), não o da loja
+  (com.retroarch só lê as pastas dele → tela preta). Núcleos: .so do buildbot oficial em RetroArch/downloads e
+  "Instalar ou restaurar núcleo" (o toque não funciona no RetroArch oficial; navegar com teclas: Enter=66,
+  Backspace=67 volta, setas 19/20, Home=122, End=123). tools/pc/adb_tocar.py toca em botões pelo texto.
+- Bug do app: depois do download a tela fica em "Baixando…" até reabrir a página.
+- POCO: tempo de tela mudado para 30 min no teste; Wi-Fi de casa agora é outro (Lacerda_Wifi) — conferir se é medido
+  (`cmd netpolicy list wifi-networks`) e marcar não medido se o download "só Wi-Fi" travar.
+- RG505: conversão do GameCube .7z → .iso RODANDO pelo cabo (log D:\DeckCommanderg505-cube.log). Depois: conferir no
+  Daijishō se a plataforma GameCube lista os 12 jogos. Em seguida: saves de cartucho (item 6 abaixo).
 - Meta do dono: "fechar a versão inicial para teste" — revisar PENDENCIAS_DO_DONO.md e testar com ele.
+
+### 0. AUDITORIA GERAL (pedido do dono 29/11) — o Codex pode fazer em paralelo, sem mexer nos aparelhos
+Objetivo: achar o que está quebrado, inconsistente ou arriscado ANTES da versão inicial de teste. Resultado em
+`docs/execution/AUDITORIA_CODEX.md` (achado, arquivo:linha, gravidade alta/média/baixa, como reproduzir, correção sugerida).
+1. Testes: `python -m pytest -q -p no:cacheprovider` no PC; listar testes que dependem da máquina (rede, disco, hora).
+2. Código: `python -m ruff check dc tools tests`; exceções engolidas que escondem erro real; caminhos fixos; segredo ou
+   IP real no repositório (`git grep -nE "100\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\."` fora de docs).
+3. Segurança da API (dc/api.py): rotas sem token, X-DC-Local, /play/ e /v1/play/imagem (caminhos), limites de corpo.
+4. Coerência dos documentos: PENDENCIAS_DO_DONO.md, COMMANDER_PLAY.md (matriz), MASTER_REQUIREMENTS.md vs. o código.
+5. App Android (mobile/): `./gradlew assembleDebug lint`; permissões e <queries>; o que acontece sem Tailscale.
+6. Frontend do Play (dc/play/): `node --check`; navegação por controle; textos em português; acessibilidade básica.
+REGRAS: só ler e testar. Corrigir apenas achado ALTO, com teste de regressão no mesmo commit; o resto vai para o
+relatório. Não implantar no Deck sem avisar o dono. Não mexer nos aparelhos (Deck/RG505/POCO) durante a auditoria.
 
 ## Fila (na ordem)
 
