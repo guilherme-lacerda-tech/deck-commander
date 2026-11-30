@@ -191,3 +191,10 @@ button { font: inherit; color: inherit; }
 
 /* foco por controle: folga para o topo fixo e para o nome/linha de baixo do cartão (29/11, RG505) */
 .f { scroll-margin-top: 96px; scroll-margin-bottom: 28px; }
+
+/* telas baixas (RG505 960x544, 29/11): destaque compacto para título, resumo e botão caberem abaixo do topo */
+@media (max-height: 600px) {
+  .destaque { min-height: 0; padding-bottom: 1.2em; }
+  .destaque h1 { font-size: 1.55em; }
+  .sinopse { -webkit-line-clamp: 2; margin: .4em 0 .7em; }
+}
