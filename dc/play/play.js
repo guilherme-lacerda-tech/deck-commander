@@ -372,6 +372,23 @@ function renderPagina(j) {
   const est = (e) => el("button", { class: "chip f" + (j.estado === e ? " on" : ""),
     onclick: () => fazer({ acao: "marcar", estado: j.estado === e ? "limpar" : e }, recarregar) }, j.estados[e]);
   const fontes = el("div", { class: "secao", id: "fontes" });
+  const native = el("div", { class: "secao" });
+  const mostrarNativo = (dados) => {
+    if (!dados.projetos?.length) return;
+    const projeto = (x) => el("div", { class: "native-projeto" },
+      el("h3", null, x.origem === "comunidade" ? "Port da comunidade" : "Port automático"),
+      el("p", null, `Estado: ${x.estado} · edição: ${x.edicao}`),
+      x.etapas_comprovadas?.length ? el("div", null, el("strong", null, "Etapas comprovadas"),
+        el("ul", null, x.etapas_comprovadas.map((e) => el("li", null, e.texto)))) : null,
+      x.bloqueios?.length ? el("div", null, el("strong", null, "Bloqueios"),
+        el("ul", null, x.bloqueios.map((e) => el("li", null, e.texto)))) : null,
+      x.pendencias?.length ? el("div", null, el("strong", null, "Pendente"),
+        el("ul", null, x.pendencias.map((e) => el("li", null, e.texto)))) : null,
+      x.comparacao ? el("p", { class: "apoio" }, "Comparação: " + x.comparacao.texto) : null,
+      x.estado === "EXPERIMENTAL" ? el("p", { class: "apoio" }, "Versão experimental: só poderá ser instalada com escolha explícita; não é a opção padrão.") : null,
+      !x.pode_jogar ? el("p", { class: "apoio" }, "Sem botão de jogar: o port só fica disponível após certificação.") : null);
+    native.replaceChildren(...dobra("Port nativo", el("div", null, dados.projetos.map(projeto))));
+  };
   function mostrarFontes(r) {
     fontes.replaceChildren(el("h3", null, r.resultados.length ? "Onde baixar" : "Nenhuma fonte encontrou este jogo"),
       r.fontes ? el("p", { class: "apoio" }, r.fontes) : null,
@@ -404,6 +421,7 @@ function renderPagina(j) {
       el("div", { class: "botoes", style: "margin-top:1.2em" }, doCelular, acoes,
         el("button", { class: "btn f" + (j.favorito ? " marcado" : ""), onclick: () => fazer({ acao: "marcar", favorito: !j.favorito }, recarregar) }, j.favorito ? "Favorito ✓" : "Favoritar")),
       el("div", { class: "secao", id: "trailer" }),
+      native,
       secDestinos,
       // página limpa (pedido 29/11): lista e avaliação ficam recolhidas atrás de um botão cada
       el("div", { class: "secao botoes" },
@@ -418,6 +436,9 @@ function renderPagina(j) {
       linhas.length ? el("dl", { class: "ficha" }, linhas.map(([k, v]) => [el("dt", null, k), el("dd", null, [].concat(v).join(", "))])) : null,
       f.fonte ? el("div", { class: "fonte" }, "Ficha técnica: " + f.fonte) : null)),
     el("div", { class: "relacionados", id: "rel" }));
+  api("/v1/play/native?" + new URLSearchParams({ titulo: j.titulo })).then((dados) => {
+    if (!p.hidden && !dados.erro) mostrarNativo(dados);
+  });
   // §21 trailer oficial: só um botão; o vídeo só carrega e toca se você pedir
   api("/v1/play/trailer?" + new URLSearchParams({ titulo: j.titulo })).then((t) => {
     const box = $("#trailer");
