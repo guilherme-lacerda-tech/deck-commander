@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from dc import api, play, universal as U
+from dc import api, play
+from dc import universal as U
 from dc.arquivo_json import gravar
 from dc.paths import get_paths
 
@@ -63,7 +64,7 @@ def test_avaliacao_com_motivos_dos_dois_lados(paths):
 def test_pagina_mostra_so_acoes_reais(paths):
     def sem(*a, **k):
         raise AssertionError("a página não baixa capa em base64")
-    chave = lambda t: next(x["chave"] for x in U.biblioteca(paths) if x["titulo"] == t)  # noqa: E731
+    chave = lambda t: next(x["chave"] for x in U.biblioteca(paths) if x["titulo"] == t)
     j = play.jogo(paths, "lib:" + chave("Devil May Cry 3"), "Devil May Cry 3", "ps2", abrir=_sem_rede, fetch=sem)
     assert [a["id"] for a in j["acoes"]] == ["jogar", "instalar_rg505"] and j["acoes"][0]["rotulo"] == "Continuar"
     j = play.jogo(paths, "lib:" + chave("Okami"), "Okami", "ps2", abrir=_sem_rede, fetch=sem)
@@ -107,7 +108,7 @@ def test_imagem_usa_arte_local_e_nunca_sai_da_pasta(paths):
 def test_wikidata_vira_ficha_com_nomes(paths):
     def abrir(url):
         if "props=claims" in url:
-            snak = lambda q: {"mainsnak": {"datavalue": {"type": "wikibase-entityid", "value": {"id": q}}}}  # noqa: E731
+            snak = lambda q: {"mainsnak": {"datavalue": {"type": "wikibase-entityid", "value": {"id": q}}}}
             return json.dumps({"entities": {"Q1": {"claims": {
                 "P577": [{"mainsnak": {"datavalue": {"value": {"time": "+2005-02-17T00:00:00Z"}}}}],
                 "P178": [snak("Q10")], "P136": [snak("Q20")], "P400": [snak("Q30"), snak("Q31")],
@@ -140,7 +141,7 @@ def test_frontend_so_chama_rotas_que_existem():
     js = (Path(api.PLAY_DIR) / "play.js").read_text("utf-8")
     import re
     rotas = set(re.findall(r'"/v1/play/([a-z]+)', js))
-    assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil", "agora", "descobrir", "relacionados", "trailer"}  # noqa: E501
+    assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil", "agora", "descobrir", "relacionados", "trailer", "native"}
     acoes = set(re.findall(r'acao: "([a-z_]+)"', js))
     assert acoes <= {"jogar", "marcar", "baixar_fonte", "baixar_em", "maratona"}
 
@@ -160,6 +161,7 @@ def test_atalho_na_steam_uma_vez_e_script_seguro(paths, tmp_path):
 def test_artes_do_atalho_vao_para_a_pasta_de_capas_da_steam(paths, tmp_path):
     """Artes do ChatGPT (29/11): só depois que o plugin criou o atalho; com os nomes da Steam; sem regravar igual."""
     import json
+
     from dc import plugin_bridge
     home = tmp_path / "home"
     (home / ".local/share/Steam/userdata/123/config").mkdir(parents=True)
@@ -269,7 +271,7 @@ def test_baixar_no_celular_so_arquivo_unico_de_console_android(tmp_path):
 def test_destinos_por_aparelho_sao_reais(paths, monkeypatch):
     def sem(*a, **k):
         raise OSError("sem rede")
-    ch = lambda t: next(x["chave"] for x in U.biblioteca(paths) if x["titulo"] == t)  # noqa: E731
+    ch = lambda t: next(x["chave"] for x in U.biblioteca(paths) if x["titulo"] == t)
     d = {x["id"]: x["estado"] for x in play.jogo(paths, "lib:" + ch("Devil May Cry 3"), "Devil May Cry 3", "ps2", abrir=sem)["destinos"]}
     assert d == {"deck": "tem", "rg505": "pode", "celular": "nao", "pc": "pode"}  # /r/dmc3.iso não existe: não vai ao celular
     d = {x["id"]: x["estado"] for x in play.jogo(paths, "rg505:Suikoden (USA)", "Suikoden", "psx", abrir=sem)["destinos"]}

@@ -180,7 +180,7 @@ def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
         x = next((x for x in U.biblioteca(paths) if x["chave"] == corpo.get("chave")), None)
         if not x:
             return 404, {"erro": "jogo não está no catálogo"}
-        msg, cands = U.pedir_instalacao(paths, str(corpo.get("destino", "")), x["titulo"])
+        msg, _ = U.pedir_instalacao(paths, str(corpo.get("destino", "")), x["titulo"])
         return (200 if msg.startswith("Na fila") else 409), {"mensagem": msg}
     if metodo == "GET" and rota == "/v1/streaming":  # anfitriões (2.0 Mobile §8): o serviço, não o ping
         from . import pc_remoto
@@ -235,6 +235,11 @@ def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
 
 def _play(paths, metodo, sub, q, corpo):
     from . import play
+    if metodo == "GET" and sub == "native":
+        if not q.get("titulo"):
+            return 400, {"erro": "falta o título"}
+        from .native import consulta
+        return 200, consulta.por_titulo(paths, q["titulo"])
     if metodo == "GET" and sub == "home":
         return 200, play.home(paths)
     if metodo == "GET" and sub == "fileira":
@@ -338,7 +343,7 @@ def enderecos() -> list[str]:
     out = ["127.0.0.1"]
     for exe in ("tailscale", "/opt/tailscale/tailscale"):
         try:
-            r = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True, timeout=10)
+            r = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True, timeout=10, check=False)
         except (OSError, subprocess.TimeoutExpired):
             continue
         ip = r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else ""
@@ -374,8 +379,8 @@ def servir(paths, porta: int = PORTA) -> None:
                 try:
                     corpo = json.loads(self.rfile.read(n) or b"{}")
                     if not isinstance(corpo, dict):
-                        raise ValueError
-                except ValueError:
+                        raise TypeError
+                except (TypeError, ValueError):
                     return self._responder(400, {"erro": "JSON inválido"})
             disp = autenticar(paths, self.headers.get("Authorization")) or self._local()
             if len(idem) > 2000:
@@ -401,7 +406,7 @@ def servir(paths, porta: int = PORTA) -> None:
             self.end_headers()
             self.wfile.write(dados)
 
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             if self.path.startswith("/v1/arquivo"):
                 return self._arquivo()
             if self.path == "/play" or self.path.startswith("/play/"):
@@ -453,7 +458,7 @@ def servir(paths, porta: int = PORTA) -> None:
                         return  # o celular parou (Wi-Fi caiu): ele retoma pelo Range
                     falta -= len(bloco)
 
-        def do_POST(self):  # noqa: N802
+        def do_POST(self):
             self._tratar("POST")
 
     def batimento_do_deck():  # o próprio Deck: sem isto ele aparecia "desligado" no app (visto 28/11/2026)
