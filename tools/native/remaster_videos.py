@@ -99,8 +99,16 @@ def main(argv: list[str]) -> int:
         saida = dst / f"{v.stem}.{v.suffix[1:]}.{perfil}.mp4"
         if cache.get(v.name, {}).get("chave") == chave and saida.exists():
             continue
+        # cache por CONTEÚDO (30/11: o .PSW e o .PSS de mesmo nome são o mesmo arquivo; processava tudo 2 vezes)
+        igual = next((k for k, e in cache.items() if e.get("chave") == chave and (dst / e.get("arquivo", "")).is_file()),
+                     None)
+        if igual:
+            cache[v.name] = {**cache[igual], "reaproveitado_de": igual}
+            cache_f.write_text(json.dumps(cache, indent=1), "utf-8")
+            print(v.name, "reaproveitado de", igual, flush=True)
+            continue
         r = processar(modelo, v, saida, perfil, dst / "comparacao")
-        cache[v.name] = {"chave": chave, **r, "sha256_saida": sha(saida)}
+        cache[v.name] = {"chave": chave, **r, "sha256_saida": sha(saida), "arquivo": saida.name}
         cache_f.write_text(json.dumps(cache, indent=1), "utf-8")
         print(v.name, r, flush=True)
         feitos += 1
