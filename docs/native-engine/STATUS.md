@@ -36,4 +36,3 @@ Nenhum projeto abaixo é certificado sem o Quality Gate completo.
 
 - Estado: `EM_ENGENHARIA`
 - Edição: PS2
-
