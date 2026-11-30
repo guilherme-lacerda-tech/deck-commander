@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from dc.native import catalogo, evidencias, fila, qualidade
+from dc.native.comparacao import Medicao, comparar
+from dc.native.estado import EstadoProjeto, pode_transicionar
+from dc.paths import get_paths
+
+
+@pytest.fixture
+def paths(tmp_path):
+    return get_paths(tmp_path).ensure()
+
+
+def test_estados_e_cadastro_inicial(paths):
+    projetos = catalogo.listar(paths)
+    assert set(projetos) == {"soh-oot", "gow-ps2-comunidade", "gow-ps2-automatico", "dmc-ps2-automatico"}
+    assert {p["estado"] for p in projetos.values()} == {EstadoProjeto.EM_ENGENHARIA}
+    assert pode_transicionar(EstadoProjeto.EM_ENGENHARIA, EstadoProjeto.COMPILANDO)
+    assert not pode_transicionar(EstadoProjeto.EM_ENGENHARIA, EstadoProjeto.CERTIFICADO)
+
+
+def test_fila_idempotente_lease_heartbeat_retry_e_controles(paths):
+    primeira = fila.pedir(paths, "gow-ps2-automatico", "PS2", "recompilar", prioridade=5, max_tentativas=2)
+    assert fila.pedir(paths, "gow-ps2-automatico", "PS2", "recompilar") ["id"] == primeira["id"]
+    reservada = fila.reservar(paths, "worker-a", lease_segundos=10, agora=100)
+    assert reservada["estado"] == fila.EM_EXECUCAO
+    assert fila.heartbeat(paths, primeira["id"], "worker-a", checkpoint="função 42", agora=105)["checkpoint"] == "função 42"
+    assert fila.sem_progresso(paths, limite_segundos=4, agora=110)[0]["id"] == primeira["id"]
+    assert fila.falhar(paths, primeira["id"], "worker-a", "erro transitório")["estado"] == fila.PENDENTE
+    reservada = fila.reservar(paths, "worker-b", agora=120)
+    assert fila.falhar(paths, reservada["id"], "worker-b", "erro final")["estado"] == fila.FALHOU
+    segunda = fila.pedir(paths, "dmc-ps2-automatico", "PS2", "analisar")
+    fila.pausar(paths, segunda["id"])
+    assert fila.retomar(paths, segunda["id"])["estado"] == fila.PENDENTE
+    assert fila.cancelar(paths, segunda["id"])["estado"] == fila.CANCELADA
+
+
+def test_lease_expirado_volta_para_pendente(paths):
+    tarefa = fila.pedir(paths, "soh-oot", "NTSC 1.2", "build")
+    fila.reservar(paths, "worker", lease_segundos=5, agora=100)
+    assert fila.recuperar_leases(paths, agora=106) == [tarefa["id"]]
+    assert fila.listar(paths)[0]["estado"] == fila.PENDENTE
+
+
+def test_evidencia_tem_hash_e_json_atomico(paths):
+    registro = evidencias.registrar(paths, "soh-oot", "build_reproduzivel", "cmake --build", "ok", data=1)
+    assert len(registro["sha256"]) == 64
+    arquivo = evidencias.arquivo(paths, "soh-oot")
+    assert json.loads(arquivo.read_text("utf-8"))[0]["comando"] == "cmake --build"
+
+
+def test_quality_gate_nao_certifica_sem_todas_evidencias(paths):
+    with pytest.raises(ValueError, match="faltam"):
+        qualidade.certificar(paths, "soh-oot")
+    for estado in (EstadoProjeto.COMPILANDO, EstadoProjeto.EXPERIMENTAL, EstadoProjeto.EM_OTIMIZACAO,
+                   EstadoProjeto.EM_VALIDACAO):
+        catalogo.mudar_estado(paths, "soh-oot", estado)
+    for tipo in qualidade.OBRIGATORIAS:
+        evidencias.registrar(paths, "soh-oot", tipo, "teste", "resultado")
+    assert qualidade.certificar(paths, "soh-oot")["estado"] == EstadoProjeto.CERTIFICADO
+
+
+def test_comparacao_exige_mesma_cena_e_cobre_preservacao():
+    base = {"cena": "combate ponte", "fps_medio": 60, "fps_1pct_low": 55, "fps_01pct_low": 50,
+            "frametime_p99_ms": 18, "stutters": 1, "audio": True, "saves": True, "controles": True,
+            "traducao_dublagem_preservada": True}
+    resultado = comparar(Medicao(**base), Medicao(**{**base, "fps_medio": 58}))
+    assert resultado["diferencas"]["fps_medio"] == 2
+    with pytest.raises(ValueError, match="mesma cena"):
+        comparar(Medicao(**base), Medicao(**{**base, "cena": "menu"}))
