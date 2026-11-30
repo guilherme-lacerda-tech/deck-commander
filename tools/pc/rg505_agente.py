@@ -515,7 +515,9 @@ def copiar_saves() -> str:
     return f"saves copiados: {len(arquivos)} arquivo(s), conferidos"
 
 
-EMU_DO_ITEM = {"psp": "org.ppsspp.ppssppgold", "ps1": "com.github.stenzek.duckstation", "ps2": "xyz.aethersx2.android"}
+EMU_DO_ITEM = {"psp": "org.ppsspp.ppssppgold", "ps1": "com.github.stenzek.duckstation", "ps2": "xyz.aethersx2.android",
+               # cartucho (dc/saves_cartucho.py): My Boy! (GBA), Snes9x EX+ e RetroArch — nenhum pode estar aberto
+               "cart": "com.fastemulator.gba com.explusalpha.Snes9xPlus com.retroarch.aarch64"}
 
 
 def aplicar_saves() -> list[str]:
@@ -542,8 +544,9 @@ def aplicar_saves() -> list[str]:
                f"cp -p \"/$f\" \"/sdcard/Download/dc-saves-antes/{ts}/$f\"; done; "
                "tar xzf /data/local/tmp/dc-save.tgz -C / && "
                # dono e permissão do app: pelo /sdcard tudo aparece como root; o caminho real é /data/media/0
-               "for f in $L; do r=\"/data/media/0/${f#sdcard/}\"; d=$(dirname \"$r\"); "
-               "u=$(stat -c %u:%g \"$d\"); chown \"$u\" \"$r\"; chmod 600 \"$r\"; touch \"$r\"; done; "
+               # (só em /sdcard; o cartão SD é exFAT, sem dono — falha real evitada: chown no caminho errado)
+               "for f in $L; do case $f in sdcard/*) r=\"/data/media/0/${f#sdcard/}\"; d=$(dirname \"$r\"); "
+               "u=$(stat -c %u:%g \"$d\"); chown \"$u\" \"$r\"; chmod 600 \"$r\"; touch \"$r\";; *) touch \"/$f\";; esac; done; "
                "rm -f /data/local/tmp/dc-save.tgz")
         r = subprocess.run(["adb", "-s", ADB, "shell", f"su -c '{cmd}'"], capture_output=True, text=True, timeout=120,
                            creationflags=SEM_JANELA, env=_ENV)

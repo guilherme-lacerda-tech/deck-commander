@@ -2541,7 +2541,8 @@ class Bot:
                 if not marca_s.exists() or time.time() - marca_s.stat().st_mtime > 600:
                     marca_s.write_text("ok")
                     from . import saves_continuo
-                    for aviso in saves_continuo.sincronizar(self.paths):
+                    from . import saves_cartucho
+                    for aviso in saves_continuo.sincronizar(self.paths) + saves_cartucho.sincronizar(self.paths):
                         if self.cfg.get("notify_chat"):
                             self.send(self.cfg["notify_chat"], aviso)
             except Exception as e:  # noqa: BLE001
