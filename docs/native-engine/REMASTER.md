@@ -28,3 +28,16 @@ repete automaticamente em outro jogo.
 O port da comunidade já tem **resolução interna ajustável (1080p padrão)** e 16:9 no runtime: a "Enhanced" mais barata
 é medir 720p/800p × 1080p de render no Deck (60 FPS?) — melhoria real sem tocar em recurso. Texturas/vídeos/áudio
 (GPU do Acer) vêm depois, com cache por conteúdo e comparação lado a lado com capturas reais.
+
+## Primeiro processamento real — cinemáticas do God of War (30/11, rodando)
+- Catálogo do disco do dono (`python -m dc.native.recursos_gow catalogo <iso>`): 955 recursos únicos —
+  67 `.PSS` (2,76 GB) + 53 `.PSW` (2,2 GB) de vídeo MPEG-2 640×480 29,97 fps, 339 `.VPK` (1 GB, falas/música =
+  a dublagem), 217 `.WAD` (490 MB, fases), 278 `.VAG` (efeitos).
+- Extraídos UMA vez para staging com MANIFESTO: `D:\DeckCommander\native\remaster\gow1\videos` (disco intocado).
+- `tools/native/remaster_videos.py`: Real-ESRGAN realesr-general-x4v3 (BSD-3, pesos oficiais sha256 8dc7edb9…) na
+  RTX 3050 (PyTorch CUDA em venv separado `D:\DeckCommander\native\venv-remaster`) → 1440×1080 H.264, mesma duração.
+  Medido: 6,4 quadros/s (27 s de vídeo em 2 min); todos os 118 ≈ 7 h. Cache por conteúdo em `saida-tv/cache.json`.
+- Avaliação visual v1 (quadro lado a lado em `saida-tv/comparacao/`): remove blocos/ruído MPEG e limpa contornos;
+  **suaviza textura** (rocha mais lisa que o original). Próxima versão: misturar com o modelo `wdn` (denoise 0,5) e
+  comparar. Ainda NÃO integrado ao jogo: o port da comunidade decodifica o PSS do disco; usar vídeo HD exige o runtime
+  ler arquivo externo (ponto de integração a criar).
