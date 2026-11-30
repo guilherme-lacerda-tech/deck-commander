@@ -5,6 +5,7 @@ import json
 import pytest
 
 from dc.arquivo_json import gravar
+from dc.native import __main__ as native_cli
 from dc.native import cache, catalogo, evidencias, fila, qualidade, recursos
 from dc.native.comparacao import Medicao, comparar
 from dc.native.edicoes import Edicao
@@ -88,6 +89,13 @@ def test_cache_remaster_depende_do_conteudo_e_parametros(paths):
     assert primeira != cache.chave(b"textura", "upscaler", "1.0", "pc")
     cache.guardar(paths, primeira, {"artefato": "textura.ktx2"})
     assert cache.obter(paths, primeira) == {"artefato": "textura.ktx2"}
+
+
+def test_cli_pedir_mantem_nome_do_subcomando_com_argv(paths, monkeypatch, capsys):
+    monkeypatch.setattr(native_cli, "get_paths", lambda: paths)
+    assert native_cli.main(["pedir", "soh-oot", "NTSC", "build", "--comando", "cmake", "--build", "out"]) == 0
+    assert fila.listar(paths)[0]["comando"] == ["cmake", "--build", "out"]
+    assert '"estado": "PENDENTE"' in capsys.readouterr().out
 
 
 def test_lease_expirado_volta_para_pendente(paths):
