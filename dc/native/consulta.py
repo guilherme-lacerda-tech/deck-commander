@@ -12,15 +12,19 @@ def _normalizar(texto: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", "".join(c for c in texto if not unicodedata.combining(c))).strip()
 
 
-def _projetos_para_titulo(titulo: str) -> list[str]:
+def _projetos_para_titulo(paths, titulo: str) -> list[str]:
     chave = _normalizar(titulo)
     if "ocarina" in chave or "ship of harkinian" in chave:
-        return ["soh-oot"]
-    if "god of war" in chave:
-        return ["gow-ps2-comunidade", "gow-ps2-automatico"]
-    if "devil may cry" in chave:
-        return ["dmc-ps2-automatico"]
-    return []
+        bases = ["soh-oot"]
+    elif "god of war" in chave:
+        bases = ["gow-ps2-comunidade", "gow-ps2-automatico"]
+    elif "devil may cry" in chave:
+        bases = ["dmc-ps2-automatico"]
+    else:
+        return []
+    projetos = catalogo.listar(paths)
+    return [projeto_id for projeto_id, projeto in projetos.items()
+            if projeto_id in bases or projeto.get("baseline_nativa") in bases]
 
 
 def _resumo_evidencia(evidencia: dict) -> dict:
@@ -44,7 +48,7 @@ def por_titulo(paths, titulo: str) -> dict:
     """Dados seguros para UI: não expõe caminhos locais, comandos ou conteúdo do disco."""
     pilotos.registrar(paths)
     catalogo.listar(paths)
-    return {"titulo": titulo, "projetos": [_projeto(paths, projeto_id) for projeto_id in _projetos_para_titulo(titulo)]}
+    return {"titulo": titulo, "projetos": [_projeto(paths, projeto_id) for projeto_id in _projetos_para_titulo(paths, titulo)]}
 
 
 def todos(paths) -> list[dict]:

@@ -5,7 +5,7 @@ evidências já produzidas no WSL. Leituras posteriores são idempotentes.
 """
 from __future__ import annotations
 
-from . import evidencias
+from . import evidencias, processamento_video
 
 FONTE = "pilotos-2026-11-30"
 REGISTROS = (
@@ -28,6 +28,14 @@ REGISTROS = (
      {"relatorio": "docs/native-engine/PILOTO_GOW.md"}),
 )
 
+# Snapshot lido do cache real em D:\DeckCommander\native\remaster\gow1\saida-tv
+# em 30/11. Os valores vêm do processador e não equivalem a integração ou validação no Deck.
+CACHE_CINEMATICAS_GOW = {
+    "A01MP01.PSS": {"chave": "4e933f11b72ae37a5882cee0dff99047b49faf0488fd82b185d096f4dc7c162e|realesr-general-x4v3.pth|v1|tv", "quadros": 804, "segundos": 125.9, "fps_processamento": 6.39, "entrada": "640x480", "saida": "1440x1080", "sha256_saida": "c58fab5fcd31fdf2bcd530e9cb61b737bc8b24691170efc542728983af0f0561"},
+    "A01MP01.PSW": {"chave": "4e933f11b72ae37a5882cee0dff99047b49faf0488fd82b185d096f4dc7c162e|realesr-general-x4v3.pth|v1|tv", "quadros": 804, "segundos": 124.0, "fps_processamento": 6.49, "entrada": "640x480", "saida": "1440x1080", "sha256_saida": "c58fab5fcd31fdf2bcd530e9cb61b737bc8b24691170efc542728983af0f0561"},
+    "A01MP02.PSS": {"chave": "63de8ff0c894fcb4085da1e0c0ce6d30d06b860c83fe22f7e85f49a2797ecb21|realesr-general-x4v3.pth|v1|tv", "quadros": 998, "segundos": 154.0, "fps_processamento": 6.48, "entrada": "640x480", "saida": "1440x1080", "sha256_saida": "acd4ffeb1b7fed5962b656a56b32f1944835a50b8049a9cd2ad3e6e41d1720b7"},
+}
+
 
 def registrar(paths) -> int:
     """Materializa uma única vez os fatos documentados, sem duplicá-los."""
@@ -39,4 +47,5 @@ def registrar(paths) -> int:
         evidencias.registrar(paths, projeto, tipo, "registro documental; não executado por este módulo", saida,
                              metadados={"fonte": FONTE, "situacao": situacao, **metadados})
         incluidos += 1
+    processamento_video.registrar(paths, CACHE_CINEMATICAS_GOW)
     return incluidos
