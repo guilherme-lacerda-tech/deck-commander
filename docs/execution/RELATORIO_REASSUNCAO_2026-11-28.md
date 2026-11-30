@@ -72,7 +72,7 @@ O relatório do Codex de 28/11 **omite** o RG505. Encontrei trabalho real:
   - Iniciado pelo atalho `Startup\RG505-Commander.cmd`, que também abre um qBittorrent próprio na porta 58180.
   - **Está rodando agora no PC**: processo "RG505 Commander", iniciado em 28/11 às 09:10. **[verificado]**
   - Funções:
-    - Instala ROMs no cartão por ADB, via Tailscale `100.119.68.85` ou LAN `192.168.100.61`, na porta `39951`.
+    - Instala ROMs no cartão por ADB, via Tailscale `<tailscale-do-aparelho>` ou LAN `192.168.100.61`, na porta `39951`.
     - Sincroniza Deck → RG505 sem apagar nada, com manifesto de 37 arquivos.
     - Cuida de torrents e de traduções.
   - **Defeito visível:** o arquivo de configuração guarda a senha do qBittorrent em texto. **[verificado]**

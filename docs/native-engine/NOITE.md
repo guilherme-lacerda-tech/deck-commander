@@ -1,7 +1,8 @@
 # Noite de 30/11 — o que falta para testar e fechar
 
-1. **No PC:** `bash tools/native/noite.sh` e aprovar a janela de permissão UMA vez (roda os 6 passos sozinho, ~1-2 h
-   de PC; o Deck precisa estar ligado e na rede para os passos 5 e 6).
+1. **No PC:** `DECK=deck@<tailscale-do-deck> bash tools/native/noite.sh` e aprovar a janela de permissão UMA vez
+   (o Deck ligado e na rede para os passos 5 e 6). Passos 1-2 (captura + build final do GoW) JÁ FEITOS em 30/11 à tarde
+   — o script refaz rápido ou pode-se pular. Antes, também: `implantar` do que foi juntado hoje.
 2. **No Deck — SoH:** abrir "Zelda OoT — port nativo (build Commander)" e o SoH oficial; mesma cena (Kokiri Forest,
    2 min) com o MangoHud ligado; conferir controle, som, salvar/carregar.
 3. **God of War:** o pacote para o Deck sai do passo 2 (o Claude instala); conferir se a DUBLAGEM aparece, combate,

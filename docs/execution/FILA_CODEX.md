@@ -9,7 +9,7 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
    (o branch local se chama consolida/2026-11-28; `git push` sozinho cria branch errado no GitHub).
 2. Antes de cada commit: `python -m pytest -q -p no:cacheprovider` com **0 failed**. Leia a ÚLTIMA linha.
    Todo bug corrigido ganha um teste de regressão NO MESMO commit.
-3. Implantar no Deck só com: `python tools/implantar.py deck@100.116.132.122` (ele recusa se houver jogo aberto,
+3. Implantar no Deck só com: `python tools/implantar.py deck@<tailscale-do-aparelho>` (ele recusa se houver jogo aberto,
    mudança sem commit ou teste falhando — NÃO contorne). Termina com `REVISAO: 16/16 ok`.
 4. Nunca: baixar ROM/BIOS/chaves/firmware da internet; executar .exe/.rar/.zip baixado de origem desconhecida;
    `pkill -f` dentro de ssh (mata a própria sessão — use `pgrep` e `kill <pid>`); `git push --force`; apagar arquivo do
@@ -17,7 +17,7 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
 5. Tudo que o dono lê é em português simples. Arquivos .ps1 com acento precisam de BOM UTF-8.
 6. Edição de código: NÃO use heredoc do bash com `\n`, `\d`, aspas ou crase dentro (já quebrou várias vezes). Escreva
    um script .py num arquivo e rode, ou use edição direta do arquivo. Depois de editar Python: `python -m ruff check <arquivo>`.
-7. Acesso: Deck `ssh -i ~/.ssh/deck_commander_ed25519 deck@100.116.132.122` · RG505 `adb -s 100.119.68.85:5555`
+7. Acesso: Deck `ssh -i ~/.ssh/deck_commander_ed25519 deck@<tailscale-do-aparelho>` · RG505 `adb -s <tailscale-do-aparelho>:5555`
    · POCO pelo cabo `adb -s 857999BQNJSG8HT8` (ou pelo Tailscale, se `adb tcpip 5555` ainda valer).
    O roteador isola os aparelhos: entre PC, Deck, RG505 e POCO só funciona pelo Tailscale (lento, ~1,6 MB/s).
 8. Mapa do código: `dc/` (Deck), `dc/play.py` + `dc/play/` (Commander Play), `dc/api.py` (API), `tools/pc/` (PC),
@@ -218,7 +218,7 @@ relatório. Não implantar no Deck sem avisar o dono. Não mexer nos aparelhos (
 ### (histórico do item 1)
 - A cópia PC→Deck roda escondida (processo powershell; registro em `D:\DeckCommander\transferencia-zelda.log`).
   Pronto quando o registro mostrar a conferência sha256 e "instalado". NÃO rode outra cópia ao mesmo tempo.
-- Depois: `python tools/implantar.py deck@100.116.132.122`. Se parar no teste
+- Depois: `python tools/implantar.py deck@<tailscale-do-aparelho>`. Se parar no teste
   `test_remove_plan_then_apply_moves_to_quarantine`: ele falha no Deck junto com `test_catalogo_downloads.py`
   (também com o código antigo), começou com a cópia em andamento. Repita depois que a cópia terminar. Se continuar
   falhando, investigue a ORDEM: `~/.local/share/deck-commander/venv/bin/python -m pytest -q tests/test_catalogo_downloads.py
@@ -258,7 +258,7 @@ relatório. Não implantar no Deck sem avisar o dono. Não mexer nos aparelhos (
 - §21 Trailers: só fonte oficial. Para jogos de PC/Steam, a API pública de vídeos da loja Steam. Botão "ver trailer",
   nunca automático, nunca com jogo aberto. Se não houver fonte oficial, não mostre nada.
 - Depois de cada parte: `node --check dc/play/play.js`, testes, commit, implantar, e conferir a tela pelo túnel
-  (`ssh -L 18766:127.0.0.1:8766 deck@100.116.132.122` e abrir `http://localhost:18766/play/`).
+  (`ssh -L 18766:127.0.0.1:8766 deck@<tailscale-do-aparelho>` e abrir `http://localhost:18766/play/`).
 
 ### 4. Automatizar chaves/BIOS para aparelho novo
 - 29/11 (Claude): POCO já recebeu nas pastas padrão de cada emulador (Android/data/<pacote>/files):
