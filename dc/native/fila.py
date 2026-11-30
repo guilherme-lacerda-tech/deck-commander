@@ -27,7 +27,8 @@ def _gravar(paths, tarefas: list[dict]) -> None:
     gravar(_arquivo(paths), tarefas)
 
 
-def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, max_tentativas: int = 3) -> dict:
+def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, max_tentativas: int = 3,
+          comando: list[str] | None = None) -> dict:
     """Inclui uma unidade idempotente por jogo/edição/etapa, ou retorna a pendente existente."""
     if max_tentativas < 1:
         raise ValueError("max_tentativas deve ser ao menos 1")
@@ -39,7 +40,8 @@ def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, 
     agora = time.time()
     tarefa = {"id": uuid.uuid4().hex, "projeto": projeto, "edicao": edicao, "etapa": etapa, "prioridade": prioridade,
               "estado": PENDENTE, "tentativas": 0, "max_tentativas": max_tentativas, "criado_em": agora,
-              "atualizado_em": agora, "lease_ate": None, "worker": None, "ultimo_progresso": agora, "checkpoint": None, "erro": None}
+              "atualizado_em": agora, "lease_ate": None, "worker": None, "ultimo_progresso": agora, "checkpoint": None,
+              "erro": None, "comando": comando}
     tarefas.append(tarefa)
     _gravar(paths, tarefas)
     return tarefa

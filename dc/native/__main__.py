@@ -18,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m dc.native")
     sub = parser.add_subparsers(dest="comando", required=True)
     sub.add_parser("status")
-    pedir = sub.add_parser("pedir"); pedir.add_argument("projeto"); pedir.add_argument("edicao"); pedir.add_argument("etapa"); pedir.add_argument("--prioridade", type=int, default=0)
+    pedir = sub.add_parser("pedir"); pedir.add_argument("projeto"); pedir.add_argument("edicao"); pedir.add_argument("etapa"); pedir.add_argument("--prioridade", type=int, default=0); pedir.add_argument("--comando", nargs="+")
     sub.add_parser("tarefas")
     for nome in ("pausar", "retomar", "cancelar"):
         p = sub.add_parser(nome); p.add_argument("tarefa_id")
@@ -28,7 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     worker = sub.add_parser("worker"); worker.add_argument("--id", default="native-cli")
     args = parser.parse_args(argv); paths = get_paths().ensure()
     if args.comando == "status": _imprimir(catalogo.listar(paths))
-    elif args.comando == "pedir": _imprimir(fila.pedir(paths, args.projeto, args.edicao, args.etapa, prioridade=args.prioridade))
+    elif args.comando == "pedir": _imprimir(fila.pedir(paths, args.projeto, args.edicao, args.etapa, prioridade=args.prioridade, comando=args.comando))
     elif args.comando == "tarefas": _imprimir(fila.listar(paths))
     elif args.comando == "pausar": _imprimir(fila.pausar(paths, args.tarefa_id))
     elif args.comando == "retomar": _imprimir(fila.retomar(paths, args.tarefa_id))

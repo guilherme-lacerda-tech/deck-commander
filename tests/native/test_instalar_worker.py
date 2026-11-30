@@ -40,7 +40,7 @@ def test_instalador_recusa_hash_e_caminho_inseguro(paths, tmp_path):
 
 
 def test_worker_respeita_escalonador_e_registra_saida(paths):
-    fila.pedir(paths, "soh-oot", "NTSC 1.2", "build")
+    fila.pedir(paths, "soh-oot", "NTSC 1.2", "build", comando=["cmake", "--build", "build"])
     leitura = {"cpu_logicos": 4, "ram_livre": 8 * 1024**3, "disco_livre": 50 * 1024**3,
                "gpu": {"utilizacao": 1, "memoria_livre_mib": 5000, "temperatura_c": 50}}
     assert worker.rodada(paths, "w", leitura=leitura)["estado"] == "adiado"
@@ -49,3 +49,11 @@ def test_worker_respeita_escalonador_e_registra_saida(paths):
     resultado = worker.rodada(paths, "w", leitura=leitura,
                               run=lambda cmd, **kw: visto.append(cmd) or SimpleNamespace(stdout="ok", stderr="", returncode=0))
     assert resultado["estado"] == "concluida" and visto and fila.listar(paths)[0]["estado"] == fila.CONCLUIDA
+
+
+def test_worker_recusa_placeholder_sem_caminho_autorizado(paths):
+    fila.pedir(paths, "soh-oot", "NTSC 1.2", "build")
+    recursos.configurar(paths, True)
+    leitura = {"cpu_logicos": 4, "ram_livre": 8 * 1024**3, "disco_livre": 50 * 1024**3,
+               "gpu": {"utilizacao": 1, "memoria_livre_mib": 5000, "temperatura_c": 50}}
+    assert worker.rodada(paths, "w", leitura=leitura)["estado"] == "falhou"
