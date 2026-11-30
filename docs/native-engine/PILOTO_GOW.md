@@ -1,0 +1,26 @@
+# Piloto 2 — God of War (PS2): port da comunidade × port automático
+
+Disco do dono: "God of War 1 (Dublado)" (RG505 e Deck). Executável `SCUS_973.99`
+sha1 `6ab75f15c753ea37fd6053690f82eba93f49ba2c` = o NTSC-U que os ports da comunidade pedem.
+O ISO foi remontado (dublagem): 4,30 GB com 245.748 bytes sobrando depois do fim do volume ISO 9660 declarado →
+cópia de trabalho `D:\DeckCommander\native\discos\gow1-alinhado.iso` cortada no tamanho do volume (original intocado).
+
+| Etapa | Estado |
+|---|---|
+| Port da comunidade (github.com/igormcsouza/god-of-war-recomp, GPL-3.0) — build do runtime + recompilação de 6.414 funções | ✅ 32 min, 0 erros (`~/native/gow-build.log` no WSL) |
+| Captura de microprogramas VU1 e módulos IRX do disco (sem ela: VU1 interpretado, ~10 FPS) | ⛔ 1ª tentativa: o ISO não era múltiplo de 2048; 2ª (com o alinhado): bloqueada pela permissão automática — precisa do dono |
+| Rebuild com VU1/IOP nativos | ⏳ depois da captura |
+| Port automático (github.com/exoteric33/ps2-native-recomp, MIT) do mesmo disco | ⏳ ferramenta instalada (`== ready`); rodar bloqueado pela permissão automática |
+| Comparação no Deck (mesma cena: FPS, 1%/0,1% lows, áudio dublado, save, controles) | ⏳ à noite |
+
+Pergunta em aberto (só o teste responde): a dublagem do disco chega ao port nativo? Os dois ports leem os dados
+(áudio/vídeo) do ISO do dono, então a expectativa é sim — não é resultado até ouvir.
+
+## Comandos para continuar (WSL)
+```
+cd ~/native/gow-comunidade
+python3 tools/linux/capture_microcode.py --iso /mnt/d/DeckCommander/native/discos/gow1-alinhado.iso
+python3 scripts/build_linux.py --elf ~/native/gow1/SCUS_973.99 --jobs 12
+cd ~/native/ps2-auto && bash scripts/port.sh gow1 /mnt/d/DeckCommander/native/discos/gow1-alinhado.iso --native-only
+bash scripts/port.sh dmc1 /mnt/d/DeckCommander/native/discos/dmc1.iso --native-only
+```
