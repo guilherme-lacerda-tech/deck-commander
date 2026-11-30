@@ -15,11 +15,11 @@ from __future__ import annotations
 import base64
 import glob
 import json
-import time
 import os
 import re
 import shutil
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -153,8 +153,9 @@ def _ultima_partida(p: Ponte) -> dict | None:
 def _aparelhos(p: Ponte) -> list[dict]:
     """Aparelhos além do Deck, com o que precisa de atenção (só leitura: não mexe nos alertas do bot)."""
     try:
-        from . import universal
         import time as _t
+
+        from . import universal
         out = []
         for d in universal.dispositivos(p.paths):
             if d["id"] == "deck":
@@ -1075,8 +1076,8 @@ def voltar_tempo(p: Ponte, a: dict) -> dict:
 
 def saves_copias(p: Ponte, a: dict) -> dict:
     """As cópias de segurança que podem ser escolhidas no próprio painel do Deck."""
-    from . import copia_saves as C
     from . import continuar
+    from . import copia_saves as C
 
     mapa = p._map()
     raiz = p.paths.backups / "saves"
@@ -1192,13 +1193,20 @@ def buscar(p: Ponte, a: dict) -> dict:
         return {"ok": False, "erro": "Digite pelo menos 2 letras."}
     res = busca.pesquisar(p.paths, texto)
     rs = busca.ordenar(busca.deduplicar(res.get("resultados", [])))[:40]
+    from .traducao import comunidade
+    pedida = comunidade.versao_pedida(p.paths, texto)
+    if pedida:  # 29/11: a versão que a tradução de fã pede vem primeiro (depois das que já são PT-BR)
+        rs.sort(key=lambda r: (not r.get("ptbr"), not comunidade.combina_versao(r["titulo"], pedida)))
     (p.paths.state / "painel-busca.json").write_text(json.dumps({"texto": texto, "resultados": rs}, ensure_ascii=False), "utf-8")
     from .bot import rotulo
     return {"ok": True, "texto": texto, "fontes": busca.resumo_fontes(res.get("fontes", {})),
             "resultados": [{"i": i, "titulo": r["titulo"], "console": rotulo(r["console"]) if r.get("console") else "?",
                             "tamanho": busca.tamanho_txt(r.get("tamanho")) if r["fonte"] != "biblioteca" else "",
                             "fonte": busca.NOME_FONTE.get(r["fonte"], r["fonte"]), "ptbr": bool(r.get("ptbr")),
-                            "tem": r["fonte"] == "biblioteca", "pacote": busca.eh_pacote(r)} for i, r in enumerate(rs)]}
+                            "tem": r["fonte"] == "biblioteca", "pacote": busca.eh_pacote(r),
+                            "versao_traducao": bool(pedida and comunidade.combina_versao(r["titulo"], pedida))}
+                           for i, r in enumerate(rs)],
+            "traducao": pedida["texto"] if pedida else ""}
 
 
 def buscar_baixar(p: Ponte, a: dict) -> dict:
@@ -1269,7 +1277,8 @@ def vitrine_baixar(p: Ponte, a: dict) -> dict:
 
 def rg505_jogos(p: Ponte, a: dict) -> dict:
     """Jogos que só estão no RG505 (podem vir para o Deck; o PC copia)."""
-    from . import trazer_rg505 as T, universal as U
+    from . import trazer_rg505 as T
+    from . import universal as U
     itens = T.so_no_rg505(p.paths)
     for x in itens:
         x["console_nome"] = U.CONSOLES.get(x["console"], x["console"])

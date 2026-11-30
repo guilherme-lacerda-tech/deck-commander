@@ -181,3 +181,10 @@ button { font: inherit; color: inherit; }
 /* página do jogo limpa: blocos recolhidos */
 .dobra { flex-basis: 100%; padding: .6em 0 .2em; }
 .dobra h3 { margin: 1em 0 .5em; }
+
+/* telas médias e baixas (RG505: 960x544, 29/11): nome e abas numa linha só, sem as dicas de botão */
+.marca, .aba { white-space: nowrap; }
+@media (max-width: 1100px) and (min-width: 721px) {
+  .topo { gap: 1em; }
+  .dicas { display: none; }
+}

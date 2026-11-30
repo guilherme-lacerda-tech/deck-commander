@@ -18,6 +18,7 @@ Com nao_existe ou sem_resposta, a tradução por IA começa sozinha (como antes 
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -164,6 +165,50 @@ def vencidos(paths, store=None, agora: float | None = None) -> list[str]:
         if agora - e.get("desde", 0) >= ESPERA_MAX_H * 3600:
             out.append(marcar(paths, gid, "sem_resposta", store=store))
     return out
+
+
+# versão do disco que a tradução de fã pede (pedido 29/11: "sempre dê preferência para versões que já tenham tradução")
+_SERIAL = re.compile(r"\b(S[CL][A-Z]{2})[-_ ]?(\d{3})\.?(\d{2})\b")
+REGIAO = {"europa": (("SLES", "SCES", "SLED"), ("europe", "eur", "pal", "(e)", "multi")),
+          "eua": (("SLUS", "SCUS"), ("usa", "(u)", "ntsc-u", "(us)")),
+          "japao": (("SLPS", "SLPM", "SCPS", "SLAJ", "SCAJ"), ("japan", "jap", "jpn", "(j)", "ntsc-j"))}
+NOME_REGIAO = {"europa": "europeia", "eua": "americana", "japao": "japonesa original"}
+_MODIFICADO = ("patch", "patched", "english", "translated", "rus", "undub", "hack")
+
+
+def _base(titulo: str) -> str:
+    t = re.sub(r"[\(\[].*?[\)\]]", " ", titulo.lower())
+    return " ".join(re.findall(r"[a-z0-9]+", t))
+
+
+def versao_pedida(paths, texto: str) -> dict | None:
+    """Se um jogo da fila de traduções precisa de OUTRA versão do disco ("precisa_voce" com código na nota), devolve
+    {"serial", "regiao", "texto"} para a busca de download destacar a versão certa. None se nada se aplica."""
+    import difflib
+    alvo = _base(texto)
+    if not alvo:
+        return None
+    for e in carregar(paths).values():
+        if e.get("situacao") != "precisa_voce":
+            continue
+        m = _SERIAL.search(e.get("nota", ""))
+        b = _base(e.get("titulo", ""))
+        if not m or not b:
+            continue
+        if not (alvo.startswith(b) or b.startswith(alvo) or difflib.SequenceMatcher(None, alvo, b).ratio() >= 0.85):
+            continue
+        regiao = next((r for r, (pref, _) in REGIAO.items() if m.group(1) in pref), None)
+        if regiao:
+            serial = f"{m.group(1)}-{m.group(2)}{m.group(3)}"
+            return {"serial": serial, "regiao": regiao,
+                    "texto": f"A tradução em português pede a versão {NOME_REGIAO[regiao]} ({serial}), sem patch."}
+    return None
+
+
+def combina_versao(nome: str, pedida: dict) -> bool:
+    """O resultado da busca é da versão que a tradução pede (região certa e sem patch de outro idioma)?"""
+    n = nome.lower()
+    return any(w in n for w in REGIAO[pedida["regiao"]][1]) and not any(w in n for w in _MODIFICADO)
 
 
 def _avisos_soltos(paths) -> Path:
