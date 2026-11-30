@@ -479,5 +479,5 @@ def test_foco_vertical_centraliza_a_fileira():
     """29/11 (RG505): ao descer com o controle, o nome embaixo da capa não pode ficar fora da tela."""
     from dc import api
     js = (Path(api.PLAY_DIR) / "play.js").read_text("utf-8")
-    assert 'block: vertical ? "center" : "nearest"' in js
+    assert "UMA rolagem só" in js and "c.bottom + 28 - innerHeight" in js
     assert "scroll-margin-bottom" in (Path(api.PLAY_DIR) / "play.css").read_text("utf-8")

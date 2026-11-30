@@ -533,14 +533,24 @@ function mover(dir) {
   }
   if (!melhor) return;
   melhor.focus({ preventScroll: true });
-  // subir/descer: a fileira vai para o meio da tela (29/11: no RG505 o nome embaixo da capa ficava cortado)
+  // subir/descer: a fileira vai para o meio da tela (29/11: no RG505 o nome embaixo da capa ficava cortado).
+  // UMA rolagem só (duas rolagens suaves juntas se cancelavam e a página não andava)
   const vertical = dir === "baixo" || dir === "cima";
-  melhor.scrollIntoView({ block: vertical ? "center" : "nearest", inline: "nearest", behavior: "smooth" });
-  if (melhor.classList.contains("cartao")) {
-    const sec = melhor.closest(".fileira");
-    const r = sec.getBoundingClientRect();
-    if (r.top < 70 || r.bottom > innerHeight) window.scrollBy({ top: r.top - innerHeight * 0.38, behavior: "smooth" });
+  if (!vertical) { melhor.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }); return; }
+  const trilho = melhor.closest(".trilho");
+  if (trilho) {  // na horizontal, só o necessário dentro da fileira (sem animar, para não brigar com a vertical)
+    const t = trilho.getBoundingClientRect(), c = melhor.getBoundingClientRect();
+    if (c.left < t.left) trilho.scrollLeft -= t.left - c.left + 16;
+    else if (c.right > t.right) trilho.scrollLeft += c.right - t.right + 16;
   }
+  const topo = $(".topo")?.offsetHeight || 64;
+  const bloco = (melhor.closest(".fileira") || melhor).getBoundingClientRect();
+  const c = melhor.getBoundingClientRect();
+  const area = innerHeight - topo;
+  const delta = bloco.height <= area - 16
+    ? bloco.top + bloco.height / 2 - (topo + area / 2)       // cabe: fileira no meio da área abaixo do topo
+    : c.bottom + 28 - innerHeight;                            // não cabe: o nome do cartão encosta embaixo
+  if (Math.abs(delta) > 4) window.scrollBy({ top: delta, behavior: "smooth" });
 }
 // botão voltar do Android (app do celular): fecha a página/aba; no Início devolve "sair" para o app
 function voltarApp() {
