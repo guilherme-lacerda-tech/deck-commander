@@ -6,6 +6,7 @@
         <package android:name="com.limelight" />
         <!-- emuladores: sem isto o Android 11+ esconde os apps e o "Jogar" caía no "Abrir com" (29/11/2026) -->
         <package android:name="com.retroarch" />
+        <package android:name="com.retroarch.aarch64" />
         <package android:name="org.ppsspp.ppsspp" />
         <package android:name="com.github.stenzek.duckstation" />
         <package android:name="com.armsx2" />

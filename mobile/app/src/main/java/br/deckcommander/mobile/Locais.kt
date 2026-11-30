@@ -87,14 +87,17 @@ class Locais(private val ctx: Context, private val api: Api) {
         val e = indice().optJSONObject(chave) ?: return null
         val f = File(e.getString("arquivo")).takeIf { it.exists() } ?: return null
         val uri = runCatching { FileProvider.getUriForFile(ctx, ctx.packageName + ".arquivos", f) }.getOrNull()
-        val emu = emuladorDe(e.optString("console"))
+        val emu = emuladorDe(e.optString("console"))?.let {
+            // RetroArch do site oficial lê a pasta Download; o da loja não (falha real 29/11: tela preta, jogo não lido)
+            if (it.pacote == RETROARCH && ctx.packageManager.getLaunchIntentForPackage(RETROARCH) == null) it.copy(pacote = RETROARCH_LOJA) else it
+        }
         val pm = ctx.packageManager
         if (emu != null && pm.getLaunchIntentForPackage(emu.pacote) != null) {
             val i = when (emu.pacote) {
-                RETROARCH -> Intent().setClassName(RETROARCH, "com.retroarch.browser.retroactivity.RetroActivityFuture")
+                RETROARCH, RETROARCH_LOJA -> Intent().setClassName(emu.pacote, "com.retroarch.browser.retroactivity.RetroActivityFuture")
                     .putExtra("ROM", f.path)
-                    .putExtra("LIBRETRO", "/data/data/com.retroarch/cores/${emu.nucleo}_libretro_android.so")
-                    .putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/com.retroarch/files/retroarch.cfg")
+                    .putExtra("LIBRETRO", "/data/user/0/${emu.pacote}/cores/${emu.nucleo}_libretro_android.so")
+                    .putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/${emu.pacote}/files/retroarch.cfg")
                     .putExtra("QUITFOCUS", "")
                 "com.github.stenzek.duckstation" -> Intent().setClassName(emu.pacote, "com.github.stenzek.duckstation.EmulationActivity")
                     .putExtra("bootPath", (uri ?: Uri.fromFile(f)).toString()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -114,7 +117,8 @@ class Locais(private val ctx: Context, private val api: Api) {
     data class Emulador(val pacote: String, val nucleo: String = "")
 
     companion object {
-        const val RETROARCH = "com.retroarch"
+        const val RETROARCH = "com.retroarch.aarch64"  // site oficial (retroarch.com): acesso aos arquivos
+        const val RETROARCH_LOJA = "com.retroarch"     // Play Store: só lê as pastas dele
 
         /** Console (nome curto vindo do Deck, ex.: "PS2", "Master System") -> emulador instalado no celular. */
         fun emuladorDe(console: String): Emulador? {
