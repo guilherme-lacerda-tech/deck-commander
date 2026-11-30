@@ -175,3 +175,7 @@ button { font: inherit; color: inherit; }
   transform: translate(-50%, -50%); box-shadow: 0 0 0 3px var(--fundo); }
 .traco-txt { color: var(--apoio); font-size: .85em; }
 @media (max-width: 720px) { .traco { grid-template-columns: 1fr auto auto; } .traco-barra { grid-column: 1 / -1; grid-row: 2; } .traco-txt { display: none; } }
+
+/* página do jogo limpa: blocos recolhidos */
+.dobra { flex-basis: 100%; padding: .6em 0 .2em; }
+.dobra h3 { margin: 1em 0 .5em; }

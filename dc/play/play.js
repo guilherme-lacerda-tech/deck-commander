@@ -369,7 +369,7 @@ function renderPagina(j) {
     j.console === "pc" && j.gid ? el("button", { class: "btn f", onclick: () => APP.jogarStreaming() }, "Jogar no celular (streaming)") : null] : [];
   const acoes = j.acoes.filter((a) => !(APP && a.id === "jogar") && (a.id === "jogar" || !j.destinos)).map((a) => el("button", { class: "btn f" + (a.principal ? " principal" : ""),
     onclick: () => a.id === "jogar" ? jogar(j) : fazer({ acao: a.id }, a.id === "onde_baixar" ? mostrarFontes : null) }, a.rotulo));
-  const est = (e) => el("button", { class: "btn f" + (j.estado === e ? " marcado" : ""),
+  const est = (e) => el("button", { class: "chip f" + (j.estado === e ? " on" : ""),
     onclick: () => fazer({ acao: "marcar", estado: j.estado === e ? "limpar" : e }, recarregar) }, j.estados[e]);
   const fontes = el("div", { class: "secao", id: "fontes" });
   function mostrarFontes(r) {
@@ -385,7 +385,8 @@ function renderPagina(j) {
   const salvarAv = () => fazer({ acao: "marcar", avaliacao: { nota: av.nota, gostei: [...av.gostei], nao_gostei: [...av.nao_gostei] } });
   const notas = el("div", { class: "chips" }, Object.entries(j.avaliacoes).map(([k, t]) => el("button", {
     class: "chip f" + (av.nota === k ? " on" : ""), onclick: (ev) => { av.nota = av.nota === k ? null : k;
-      [...notas.children].forEach((c) => c.classList.toggle("on", c === ev.currentTarget && av.nota === k)); salvarAv(); } }, t)));
+      [...notas.children].forEach((c) => c.classList.toggle("on", c === ev.currentTarget && av.nota === k));
+      const mv = p.querySelector(".motivos"); if (mv) mv.hidden = !av.nota; salvarAv(); } }, t)));
   const motivos = (lado, neg) => el("div", { class: "chips" }, j.motivos.map((m) => el("button", {
     class: "chip f" + (neg ? " neg" : "") + (av[lado].has(m) ? " on" : ""),
     onclick: (ev) => { av[lado].has(m) ? av[lado].delete(m) : av[lado].add(m); ev.currentTarget.classList.toggle("on"); salvarAv(); } }, m)));
@@ -403,12 +404,16 @@ function renderPagina(j) {
         el("button", { class: "btn f" + (j.favorito ? " marcado" : ""), onclick: () => fazer({ acao: "marcar", favorito: !j.favorito }, recarregar) }, j.favorito ? "Favorito ✓" : "Favoritar")),
       el("div", { class: "secao", id: "trailer" }),
       secDestinos,
-      el("div", { class: "secao" }, el("h3", null, "Minha lista"),
-        el("div", { class: "botoes" }, ["quero", "proximo", "jogando", "zerado", "rejogar", "abandonado", "sem_interesse"].map(est))),
+      // página limpa (pedido 29/11): lista e avaliação ficam recolhidas atrás de um botão cada
+      el("div", { class: "secao botoes" },
+        dobra("Minha lista: " + (j.estado ? j.estados[j.estado] : "adicionar"),
+          el("div", { class: "chips" }, ["quero", "proximo", "jogando", "zerado", "rejogar", "abandonado", "sem_interesse"].map(est))),
+        dobra(av.nota ? "Sua avaliação: " + j.avaliacoes[av.nota] : "Avaliar",
+          el("div", null, notas,
+            el("div", { class: "motivos", hidden: !av.nota },
+              el("h3", null, "Gostei de…"), motivos("gostei", false),
+              el("h3", null, "Não gostei de…"), motivos("nao_gostei", true))))),
       fontes,
-      el("div", { class: "secao" }, el("h3", null, "O que você achou?"), notas),
-      el("div", { class: "secao" }, el("h3", null, "Gostei de…"), motivos("gostei", false)),
-      el("div", { class: "secao" }, el("h3", null, "Não gostei de…"), motivos("nao_gostei", true)),
       linhas.length ? el("dl", { class: "ficha" }, linhas.map(([k, v]) => [el("dt", null, k), el("dd", null, [].concat(v).join(", "))])) : null,
       f.fonte ? el("div", { class: "fonte" }, "Ficha técnica: " + f.fonte) : null)),
     el("div", { class: "relacionados", id: "rel" }));
@@ -437,7 +442,24 @@ function renderPagina(j) {
           aviso(m.texto || m.erro, !m.ok); HOME = null; } }, "Maratona: pôr a franquia na minha lista")), sec.querySelector(".trilho"));
     });
   }
+  // baixando para o celular: confere a cada 4 s e, quando terminar, mostra "Jogar no celular" sozinho
+  if (estadoCel === "baixando") {
+    const t = setInterval(() => {
+      if (p.hidden || PILHA[PILHA.length - 1]?.ref !== j.ref) { clearInterval(t); return; }
+      if (APP.noCelular(j.chave) === "instalado") { clearInterval(t); FICHAS.delete(j.ref); abrirPaginaSemVolta(j); }
+    }, 4000);
+  }
   (p.querySelector(".btn.principal") || p.querySelector(".f"))?.focus();
+}
+
+// botão que mostra/esconde um bloco (lista, avaliação)
+function dobra(rotulo, conteudo) {
+  const caixa = el("div", { class: "dobra", hidden: true }, conteudo);
+  const b = el("button", { class: "btn f", "aria-expanded": "false", onclick: () => {
+    caixa.hidden = !caixa.hidden; b.setAttribute("aria-expanded", String(!caixa.hidden));
+    if (!caixa.hidden) caixa.querySelector(".f")?.focus();
+  } }, rotulo + " ▾");
+  return [b, caixa];
 }
 
 // §22 sem spoilers: com a opção ligada no Perfil, só a 1ª frase; o resto só se você pedir
