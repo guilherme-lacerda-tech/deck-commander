@@ -6,7 +6,7 @@ Medido com comandos, não presumido. Atualize quando mudar.
 | Item | Valor medido |
 |---|---|
 | CPU | Intel Core i5-13420H — 8 núcleos / 12 threads |
-| RAM | 31,7 GB (WSL enxerga 15 GB: limite padrão do WSL2 = metade; dá para subir em `%UserProfile%\.wslconfig`) |
+| RAM | 31,7 GB — WSL liberado para 24 GB + 8 GB de swap e 12 CPUs em `%UserProfile%\.wslconfig` (30/11, pedido do dono; antes 15 GB) |
 | GPU | NVIDIA GeForce RTX 3050 6 GB Laptop, driver 621.01 (CUDA disponível no Windows; dentro do WSL `nvidia-smi` vê a GPU) |
 | Disco | C: 91 GB livres · D: 208 GB livres · WSL `/` 948 GB livres (disco virtual) |
 | Sistema | Windows 11 Home + WSL2 **Ubuntu 26.04 LTS** (12 CPUs no WSL) |
