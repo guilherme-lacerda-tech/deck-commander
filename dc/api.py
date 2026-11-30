@@ -336,6 +336,29 @@ def intervalo(cabecalho: str | None, tamanho: int) -> tuple[int, int] | None:
     return ini, min(fim, tamanho - 1)
 
 
+def tamanho_corpo(cabecalho: str | None) -> int:
+    """Converte Content-Length sem deixar tamanho negativo consumir o stream inteiro."""
+    if cabecalho is None:
+        return 0
+    valor = cabecalho.strip()
+    if not re.fullmatch(r"\d+", valor):
+        raise ValueError("Content-Length inválido")
+    return int(valor)
+
+
+def _abrir_servidores(endpoints: list[str], porta: int, handler) -> list[ThreadingHTTPServer]:
+    """Abre todos os endpoints ou falha visivelmente, sem um serviço parcialmente disponível."""
+    servidores = []
+    for ip in endpoints:
+        try:
+            servidores.append(ThreadingHTTPServer((ip, porta), handler))
+        except OSError as erro:
+            for servidor in servidores:
+                servidor.server_close()
+            raise OSError(f"não foi possível abrir a API em {ip}:{porta}") from erro
+    return servidores
+
+
 # ---------------- servidor -----------------------------------------------------------------------------------------
 
 def enderecos() -> list[str]:
@@ -373,7 +396,10 @@ def servir(paths, porta: int = PORTA) -> None:
         def _tratar(self, metodo):
             corpo = None
             if metodo == "POST":
-                n = int(self.headers.get("Content-Length") or 0)
+                try:
+                    n = tamanho_corpo(self.headers.get("Content-Length"))
+                except ValueError:
+                    return self._responder(400, {"erro": "Content-Length inválido"})
                 if n > MAX_CORPO:
                     return self._responder(413, {"erro": "corpo grande demais"})
                 try:
@@ -468,14 +494,9 @@ def servir(paths, porta: int = PORTA) -> None:
             except Exception:  # noqa: BLE001, S110 - tenta de novo no próximo ciclo
                 pass
             time.sleep(300)
+    servidores = _abrir_servidores(enderecos(), porta, H)
     threading.Thread(target=batimento_do_deck, daemon=True).start()
-    servidores = []
-    for ip in enderecos():
-        try:
-            s = ThreadingHTTPServer((ip, porta), H)
-        except OSError:
-            continue
-        servidores.append(s)
+    for s in servidores:
         threading.Thread(target=s.serve_forever, daemon=True).start()
     while True:
         time.sleep(3600)

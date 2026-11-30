@@ -197,7 +197,7 @@ g505-cube.log). Depois: conferir no
   Daijishō se a plataforma GameCube lista os 12 jogos. Em seguida: saves de cartucho (item 6 abaixo).
 - Meta do dono: "fechar a versão inicial para teste" — revisar PENDENCIAS_DO_DONO.md e testar com ele.
 
-### 0. AUDITORIA GERAL (pedido do dono 29/11) — o Codex pode fazer em paralelo, sem mexer nos aparelhos
+### 0. AUDITORIA GERAL — FEITO 30/11/2026 (Codex; pendências externas registradas em `AUDITORIA_CODEX.md`)
 Objetivo: achar o que está quebrado, inconsistente ou arriscado ANTES da versão inicial de teste. Resultado em
 `docs/execution/AUDITORIA_CODEX.md` (achado, arquivo:linha, gravidade alta/média/baixa, como reproduzir, correção sugerida).
 1. Testes: `python -m pytest -q -p no:cacheprovider` no PC; listar testes que dependem da máquina (rede, disco, hora).
