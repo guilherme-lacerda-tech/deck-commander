@@ -55,7 +55,11 @@ class PonteApp(private val ctx: Context, private val api: Api) {
     /** Abre o jogo deste celular direto no emulador do console. */
     @JavascriptInterface
     fun jogarNoCelular(chave: String) {
-        val i = Locais(ctx, api).abrir(chave) ?: return aviso("Esse jogo ainda não está neste celular.")
+        val i = Locais(ctx, api).abrir(chave)
+        if (i == null) {
+            aviso("Esse jogo ainda não está neste celular.")
+            return
+        }
         ui.post { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 

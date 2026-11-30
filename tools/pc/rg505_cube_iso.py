@@ -23,6 +23,11 @@ def dispositivo() -> str:
     return usb[0] if usb else "100.119.68.85:5555"
 
 
+def q(s: str) -> str:
+    """Aspas para o shell do Android, inclusive nome com apóstrofo (falha real 29/11: "Luigi's Mansion")."""
+    return "'" + s.replace("'", "'\"'\"'") + "'"
+
+
 def adb(d, *a, timeout=36000):
     r = subprocess.run(["adb", "-s", d, *a], capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=timeout)
@@ -51,11 +56,11 @@ def main() -> int:
             destino = f"{SD}/CUBE/{iso.name}"
             print("  devolvendo", iso.name, f"({iso.stat().st_size / 1e9:.2f} GB)", flush=True)
             adb(d, "push", str(iso), destino)
-            remoto = adb(d, "shell", f"stat -c %s '{destino}'").strip()
+            remoto = adb(d, "shell", f"stat -c %s {q(destino)}").strip()
             if remoto != str(iso.stat().st_size):
                 print("  ERRO: tamanho no RG505 não bate; o .7z fica onde está", flush=True)
                 continue
-            adb(d, "shell", f"mv '{SD}/CUBE/{nome}' '{SD}/CUBE_7z_originais/{nome}'")
+            adb(d, "shell", f"mv {q(SD + '/CUBE/' + nome)} {q(SD + '/CUBE_7z_originais/' + nome)}")
             print("  pronto", flush=True)
     print("fim", flush=True)
     return 0
