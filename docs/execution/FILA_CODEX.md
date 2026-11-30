@@ -24,6 +24,53 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
    `mobile/` (app Android). Estado e pendências do dono: `docs/PENDENCIAS_DO_DONO.md`.
    Commander Play: `docs/execution/COMMANDER_PLAY.md` (matriz das 40 seções).
 
+## ⭐ PRIMEIRO: SAVES DE CARTUCHO ENTRE DECK E RG505 (pedido do dono 29/11, 22h40 — prioridade acima do item 0)
+Objetivo do dono: jogar GBA/SNES/NES (e GB, GBC, Mega Drive, Master System) no Deck, parar, pegar o RG505 e
+continuar do mesmo ponto — e o contrário. Igual à nuvem da Steam, sem ele fazer nada.
+
+**O que já existe (não refazer):** `dc/saves_continuo.py` faz isso para PSP, PS1 e PS2 (tabelas `DECK`/`RG`/`NOMES`,
+`decidir()` por impressão digital com "base", conflito nunca sobrescreve, cópia de segurança antes de escrever,
+não escreve com jogo aberto, escrita no RG505 é um PEDIDO que o agente do PC cumpre). O lado do RG505 vem do pacote
+de saves que `tools/pc/rg505_agente.py` já manda (inclui `.sav`/`.srm` ao lado das ROMs; `dc/saves_rg505.py`).
+**Tarefa: estender o saves_continuo para saves de cartucho (bateria), reaproveitando tudo isso.**
+
+Fatos medidos em 29/11 (confira, não confie cegamente):
+- Deck (RetroArch flatpak): `savefile_directory = ~/Emulation/saves/retroarch/saves`, `sort_savefiles_enable = true`
+  → `~/Emulation/saves/retroarch/saves/<núcleo>/<nome da ROM sem extensão>.srm`; pastas de núcleo vistas:
+  `mGBA`, `Nestopia`, `Genesis Plus GX` (SNES: provavelmente `Snes9x`; GB/GBC: `Gambatte` ou `mGBA`).
+  Núcleo usado por console: ver a configuração do EmuDeck/ES-DE ou `dc/` (grep "mgba_libretro", "snes9x").
+- RG505 (SD `/storage/7629-D7E8`): save AO LADO da ROM, pastas `GBA/ GB/ GBC/ NES/ GENESIS/ MS/` (SNES está dentro
+  de `NES/` — ver `jogos_de` no agente). Extensões vistas: `.srm` (RetroArch) e `.sav` (outro emulador, ex.:
+  `GBA/PK Perfect FR DX v5.sav`). Para GBA/SNES/NES o conteúdo é o mesmo binário da bateria: muda só a extensão.
+- Ligação jogo↔jogo: muitos jogos do Deck vieram do RG505 por `dc/trazer_rg505.py` (registro "ingested" no
+  sync-state, com sha256 da ROM). Use isso primeiro; depois nome da ROM normalizado (sem extensão/"(Track N)").
+  Jogo sem par claro: NÃO sincroniza (lista em "sem par" no texto do /saves).
+
+Regras específicas:
+1. Tamanho diferente entre os lados (núcleos que gravam blocos diferentes) → não copia, vira conflito com explicação.
+2. Ao escrever no RG505, mantenha a extensão que já existe lá (se não existe, `.srm`); no Deck sempre `.srm` na pasta
+   do núcleo certo.
+3. Nunca apagar save; cópia de segurança antes (mesmo mecanismo de hoje); não escrever com o jogo aberto em nenhum
+   dos dois (no RG505: o agente confere o app em primeiro plano antes de cumprir o pedido).
+4. Primeira ativação em modo SIMULAÇÃO: `python3 -m dc.saves_continuo simular` mostra o que copiaria, sem escrever.
+   Só depois de o dono ver o resultado é que liga de verdade (chave em config, padrão desligado para cartucho).
+5. Testes: cada regra acima com teste (pastas falsas em tmp_path; sem aparelho). Bug achado = teste no mesmo commit.
+
+Pronto quando: testes passando (`python -m pytest -q -p no:cacheprovider`), `ruff` limpo nos arquivos mexidos,
+`/saves` no bot mostrando os jogos de cartucho pareados, simulação rodada no Deck com o resultado colado aqui embaixo,
+commit + `python tools/implantar.py deck@<tailscale do Deck>` (o dono autorizou implantar ESTE item).
+Pode ler o RG505 por `adb` (só leitura: `ls`, `find`, `stat`, `pull` para pasta temporária); escrever nele só pelo
+agente do PC, nunca à mão.
+
+## DEPOIS: PORT COM UM CLIQUE (pedido do dono 29/11)
+Hoje a aba Ports (`dc/ports_nativos.py`, catálogo `config/ports-nativos.json`) só ACOMPANHA. O dono quer: na página
+do port, um botão "Instalar" que (1) confere se o jogo base está na biblioteca e com a versão que o port aceita
+(ex.: Ship of Harkinian = OoT NTSC 1.0/1.1/1.2 ou PAL GC, por sha1 — lista no README do port); (2) se não tiver,
+manda para a página do jogo base ("Onde baixar", com a versão certa marcada); (3) se tiver, baixa SÓ o port do
+release oficial do GitHub (AppImage Linux), coloca em `~/Applications/<port>/`, copia a ROM para onde o port pede e
+cria o atalho na Steam com as artes. Modelo do que já foi feito à mão: `~/Applications/SoH/` (wrapper `SoH.appimage`).
+Nunca baixar o jogo/ROM; só o port.
+
 ## ONDE PARAMOS (29/11/2026, 22h) — retomar daqui
 - Celular: FEITO e testado — "Jogar" do app abre direto o emulador (Anguna rodando no RetroArch). Usar o RetroArch do
   SITE OFICIAL (pacote com.retroarch.aarch64, permissão READ/WRITE_EXTERNAL_STORAGE via `pm grant`), não o da loja
@@ -33,7 +80,8 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
 - Bug do app: depois do download a tela fica em "Baixando…" até reabrir a página.
 - POCO: tempo de tela mudado para 30 min no teste; Wi-Fi de casa agora é outro (Lacerda_Wifi) — conferir se é medido
   (`cmd netpolicy list wifi-networks`) e marcar não medido se o download "só Wi-Fi" travar.
-- RG505: conversão do GameCube .7z → .iso RODANDO pelo cabo (log D:\DeckCommanderg505-cube.log). Depois: conferir no
+- RG505: conversão do GameCube .7z → .iso RODANDO pelo cabo (log D:\DeckCommander
+g505-cube.log). Depois: conferir no
   Daijishō se a plataforma GameCube lista os 12 jogos. Em seguida: saves de cartucho (item 6 abaixo).
 - Meta do dono: "fechar a versão inicial para teste" — revisar PENDENCIAS_DO_DONO.md e testar com ele.
 

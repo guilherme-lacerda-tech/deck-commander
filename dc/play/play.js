@@ -533,7 +533,9 @@ function mover(dir) {
   }
   if (!melhor) return;
   melhor.focus({ preventScroll: true });
-  melhor.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  // subir/descer: a fileira vai para o meio da tela (29/11: no RG505 o nome embaixo da capa ficava cortado)
+  const vertical = dir === "baixo" || dir === "cima";
+  melhor.scrollIntoView({ block: vertical ? "center" : "nearest", inline: "nearest", behavior: "smooth" });
   if (melhor.classList.contains("cartao")) {
     const sec = melhor.closest(".fileira");
     const r = sec.getBoundingClientRect();

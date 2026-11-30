@@ -473,3 +473,11 @@ def test_video_tocando_mantem_a_tela_acesa():
     assert "fun telaLigada(ligada: Boolean)" in kt and "web.keepScreenOn = false" in kt
     main = (Path(api.PLAY_DIR).parents[1] / "mobile/app/src/main/java/br/deckcommander/mobile/MainActivity.kt")
     assert "FLAG_KEEP_SCREEN_ON" in main.read_text("utf-8")  # 29/11: com o app aberto a tela fica sempre acesa
+
+
+def test_foco_vertical_centraliza_a_fileira():
+    """29/11 (RG505): ao descer com o controle, o nome embaixo da capa não pode ficar fora da tela."""
+    from dc import api
+    js = (Path(api.PLAY_DIR) / "play.js").read_text("utf-8")
+    assert 'block: vertical ? "center" : "nearest"' in js
+    assert "scroll-margin-bottom" in (Path(api.PLAY_DIR) / "play.css").read_text("utf-8")

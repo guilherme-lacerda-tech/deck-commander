@@ -188,3 +188,6 @@ button { font: inherit; color: inherit; }
   .topo { gap: 1em; }
   .dicas { display: none; }
 }
+
+/* foco por controle: folga para o topo fixo e para o nome/linha de baixo do cartão (29/11, RG505) */
+.f { scroll-margin-top: 96px; scroll-margin-bottom: 28px; }
