@@ -24,7 +24,10 @@ marque o item como FEITO aqui (com a data). Se travar, escreva o motivo aqui e p
    `mobile/` (app Android). Estado e pendências do dono: `docs/PENDENCIAS_DO_DONO.md`.
    Commander Play: `docs/execution/COMMANDER_PLAY.md` (matriz das 40 seções).
 
-## ⭐ PRIMEIRO: SAVES DE CARTUCHO ENTRE DECK E RG505 (pedido do dono 29/11, 22h40 — prioridade acima do item 0)
+## ✅ FEITO pelo Claude 30/11 00h: SAVES DE CARTUCHO ENTRE DECK E RG505 — NÃO refaça; vá direto ao NATIVE ENGINE
+`dc/saves_cartucho.py` + `tests/test_saves_cartucho.py`, ligado no Deck (simulação real: 4 saves, 1 a copiar, 0 conflitos).
+Se quiser melhorar: NES/SNES do RG505 (qual emulador grava onde) — só depois do Native Engine N-A..N-D.
+### (especificação original, já cumprida)
 Objetivo do dono: jogar GBA/SNES/NES (e GB, GBC, Mega Drive, Master System) no Deck, parar, pegar o RG505 e
 continuar do mesmo ponto — e o contrário. Igual à nuvem da Steam, sem ele fazer nada.
 
