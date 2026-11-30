@@ -25,6 +25,7 @@ Nenhum projeto abaixo é certificado sem o Quality Gate completo.
   - ELF do disco autorizado: SCUS_973.99, SHA-1 6ab75f15c753ea37fd6053690f82eba93f49ba2c.
   - O ISO dublado foi alinhado em cópia de trabalho; o original permanece intocado.
 - Bloqueios:
+  - O SCUS_973.99 do disco dublado tem SHA-256 902c543e…; o port comunitário só declara suporte a ec9397d2…. A dublagem alterou o executável e a recompilação segue em teste, sem compatibilidade confirmada.
   - Captura de microprogramas VU1 e módulos IRX bloqueada pela permissão automática; sem ela o VU1 é interpretado (~10 FPS).
 
 ## God of War — automático

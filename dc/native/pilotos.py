@@ -20,6 +20,8 @@ REGISTROS = (
      {"relatorio": "docs/native-engine/PILOTO_GOW.md", "duracao": "32min", "erros": 0, "funcoes": 6414}),
     ("gow-ps2-comunidade", "identidade_edicao", "comprovado", "ELF do disco autorizado: SCUS_973.99, SHA-1 6ab75f15c753ea37fd6053690f82eba93f49ba2c.",
      {"relatorio": "docs/native-engine/PILOTO_GOW.md", "elf": "SCUS_973.99", "sha1": "6ab75f15c753ea37fd6053690f82eba93f49ba2c"}),
+    ("gow-ps2-comunidade", "compatibilidade_hash_executavel", "bloqueio", "O SCUS_973.99 do disco dublado tem SHA-256 902c543e…; o port comunitário só declara suporte a ec9397d2…. A dublagem alterou o executável e a recompilação segue em teste, sem compatibilidade confirmada.",
+     {"relatorio": "docs/native-engine/PILOTO_GOW.md", "elf": "SCUS_973.99", "sha256_disco_prefixo": "902c543e", "sha256_port_suportado_prefixo": "ec9397d2", "resultado": "pendente"}),
     ("gow-ps2-comunidade", "iso_dublado_alinhado", "comprovado", "O ISO dublado foi alinhado em cópia de trabalho; o original permanece intocado.",
      {"relatorio": "docs/native-engine/PILOTO_GOW.md", "dublagem": "a confirmar em execução", "original": "intocado"}),
     ("gow-ps2-comunidade", "captura_vu1_iop", "bloqueio", "Captura de microprogramas VU1 e módulos IRX bloqueada pela permissão automática; sem ela o VU1 é interpretado (~10 FPS).",

@@ -42,3 +42,7 @@
 - Sincronizei `origin/main` antes de iniciar a leva. Criei avisos idempotentes do Native Engine no canal de notificações já usado pelo Telegram: a primeira observação só cria a base; depois, estado e SHA-256 de evidência só são enviados uma vez.
 - O Play agora só oferece “Instalar experimental no Deck” a uma edição `EXPERIMENTAL` que já tenha pacote preparado, após confirmação explícita. O fluxo usa a instalação lateral verificada e registra evidência; não cria nem promove botão padrão de jogar.
 - Pesquisei documentação e listas públicas de ps2-native-recomp, PS2Recomp, PCSX2 e projetos comunitários, sem baixar mídia nem binário. Registrei em `PILOTO_DMC.md` que `SLES_541.86` não tem suporte nativo comprovado, suas hipóteses de regressão e o plano condicionado a disco autorizado.
+
+## 30/11/2026 — compatibilidade do executável dublado do GoW
+
+- Após sincronizar novamente com `origin/main`, registrei como bloqueio no Native Engine que o `SCUS_973.99` do disco dublado tem SHA-256 `902c543e…`, diferente do `ec9397d2…` aceito pelo port comunitário. A dublagem modificou o executável; o teste do Claude para verificar se ainda recompila está em andamento. Não tratei a compilação prévia como compatibilidade desse hash, não instalei e não certifiquei nada.

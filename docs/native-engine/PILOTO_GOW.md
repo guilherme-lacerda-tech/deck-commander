@@ -1,13 +1,17 @@
 # Piloto 2 — God of War (PS2): port da comunidade × port automático
 
 Disco do dono: "God of War 1 (Dublado)" (RG505 e Deck). Executável `SCUS_973.99`
-sha1 `6ab75f15c753ea37fd6053690f82eba93f49ba2c` = o NTSC-U que os ports da comunidade pedem.
+SHA-1 `6ab75f15c753ea37fd6053690f82eba93f49ba2c`. A identidade pelo serial/sha1 não elimina a
+diferença de build: o `SCUS_973.99` do disco dublado tem SHA-256 `902c543e…`, enquanto o port
+da comunidade declara suporte apenas ao SHA-256 `ec9397d2…`. A dublagem modificou o executável.
+Portanto não há compatibilidade confirmada; o Claude está testando se esta recompilação ainda funciona.
 O ISO foi remontado (dublagem): 4,30 GB com 245.748 bytes sobrando depois do fim do volume ISO 9660 declarado →
 cópia de trabalho `D:\DeckCommander\native\discos\gow1-alinhado.iso` cortada no tamanho do volume (original intocado).
 
 | Etapa | Estado |
 |---|---|
 | Port da comunidade (github.com/igormcsouza/god-of-war-recomp, GPL-3.0) — build do runtime + recompilação de 6.414 funções | ✅ 32 min, 0 erros (`~/native/gow-build.log` no WSL) |
+| Compatibilidade do executável dublado com o port comunitário | ⛔ SHA-256 `902c543e…` (disco) ≠ `ec9397d2…` (suportado); recompilação em teste, sem resultado ainda |
 | Captura de microprogramas VU1 e módulos IRX do disco (sem ela: VU1 interpretado, ~10 FPS) | ⛔ 1ª tentativa: o ISO não era múltiplo de 2048; 2ª (com o alinhado): bloqueada pela permissão automática — precisa do dono |
 | Rebuild com VU1/IOP nativos | ⏳ depois da captura |
 | Port automático (github.com/exoteric33/ps2-native-recomp, MIT) do mesmo disco | ⏳ ferramenta instalada (`== ready`); rodar bloqueado pela permissão automática |

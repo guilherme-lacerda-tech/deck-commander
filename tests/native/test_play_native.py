@@ -32,6 +32,7 @@ def test_evidencias_dos_pilotos_e_comparacao_estatica(paths):
     comunidade = next(p for p in gow if p["id"] == "gow-ps2-comunidade")
     assert any("32 min" in e["texto"] for e in comunidade["etapas_comprovadas"])
     assert any("permissão automática" in e["texto"] for e in comunidade["bloqueios"])
+    assert any("902c543e" in e["texto"] and "ec9397d2" in e["texto"] for e in comunidade["bloqueios"])
 
 
 def test_relatorio_usa_dados_persistentes(paths, tmp_path):
