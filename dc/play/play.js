@@ -376,9 +376,9 @@ function renderPagina(j) {
   const mostrarNativo = (dados) => {
     if (!dados.projetos?.length) return;
     const projeto = (x) => el("div", { class: "native-projeto" },
-      el("h3", null, x.origem === "comunidade" ? "Port da comunidade" : "Port automático"),
-      el("p", null, `Estado: ${x.estado} · edição: ${x.edicao}`),
-      x.etapas_comprovadas?.length ? el("div", null, el("strong", null, "Etapas comprovadas"),
+      el("h3", null, `${x.origem === "comunidade" ? "Port da comunidade" : "Port automático"} — ${x.edicao}`),
+      el("p", null, `Estado: ${x.estado} · revisão de origem: ${x.revisao || "não informada"}`),
+      x.etapas_comprovadas?.length ? el("div", null, el("strong", null, "O que esta edição tem comprovado"),
         el("ul", null, x.etapas_comprovadas.map((e) => el("li", null, e.texto)))) : null,
       x.bloqueios?.length ? el("div", null, el("strong", null, "Bloqueios"),
         el("ul", null, x.bloqueios.map((e) => el("li", null, e.texto)))) : null,

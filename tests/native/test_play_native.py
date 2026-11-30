@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from dc import api
-from dc.native import consulta
+from dc.native import consulta, processamento_video
 from dc.native.relatorio import gerar
 from dc.paths import get_paths
 
@@ -17,7 +17,9 @@ def test_rota_native_exige_mesma_autorizacao_do_play(paths):
     codigo, corpo = api.rotear(paths, "GET", "/v1/play/native?titulo=God%20of%20War", None, None)
     assert codigo == 401 and corpo["erro"] == "não autenticado"
     codigo, corpo = api.rotear(paths, "GET", "/v1/play/native?titulo=God%20of%20War", None, "deck")
-    assert codigo == 200 and {p["id"] for p in corpo["projetos"]} == {"gow-ps2-comunidade", "gow-ps2-automatico"}
+    assert codigo == 200 and {p["id"] for p in corpo["projetos"]} == {
+        "gow-ps2-comunidade", "gow-ps2-comunidade--enhanced", "gow-ps2-automatico",
+    }
     assert all(p["estado"] != "CERTIFICADO" and not p["pode_jogar"] for p in corpo["projetos"])
 
 
@@ -36,3 +38,16 @@ def test_relatorio_usa_dados_persistentes(paths, tmp_path):
     texto = destino.read_text("utf-8")
     assert "11 min 43 s" in texto and "SCUS_973.99" in texto
     assert "Estado: `CERTIFICADO`" not in texto
+
+
+def test_snapshot_de_video_vira_tarefa_enhanced_sem_dizer_que_integrou(paths):
+    cache = {"A01MP01.PSS": {"quadros": 804, "entrada": "640x480", "saida": "1440x1080"}}
+    primeira = processamento_video.registrar(paths, cache)
+    segunda = processamento_video.registrar(paths, cache)
+    projeto = consulta.por_titulo(paths, "God of War")["projetos"]
+    enhanced = next(item for item in projeto if item["id"] == "gow-ps2-comunidade--enhanced")
+
+    assert primeira["tarefa"]["id"] == segunda["tarefa"]["id"]
+    assert enhanced["edicao"] == "Enhanced" and enhanced["estado"] == "EM_ANALISE"
+    assert any("Ainda em staging; não integrado" in item["texto"] for item in enhanced["etapas_comprovadas"])
+    assert any("ainda lê PSS/PSW do disco" in item["texto"] for item in enhanced["pendencias"])
