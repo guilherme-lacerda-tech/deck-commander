@@ -31,7 +31,7 @@ def _resumo_evidencia(evidencia: dict) -> dict:
 def _projeto(paths, projeto_id: str) -> dict:
     projeto = catalogo.obter(paths, projeto_id)
     registros = [_resumo_evidencia(e) for e in evidencias.listar(paths, projeto_id)]
-    return {"id": projeto_id, "titulo": projeto["titulo"], "edicao": projeto["edicao"],
+    return {"id": projeto_id, "titulo": projeto["titulo"], "edicao": projeto["edicao"], "revisao": projeto.get("revisao", ""),
             "origem": projeto["origem"], "estado": projeto["estado"],
             "etapas_comprovadas": [e for e in registros if e["situacao"] == "comprovado"],
             "bloqueios": [e for e in registros if e["situacao"] == "bloqueio"],

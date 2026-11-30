@@ -4,8 +4,9 @@ import json
 
 import pytest
 
-from dc.native import catalogo, evidencias, fila, qualidade, recursos
+from dc.native import cache, catalogo, evidencias, fila, qualidade, recursos
 from dc.native.comparacao import Medicao, comparar
+from dc.native.edicoes import Edicao
 from dc.native.estado import EstadoProjeto, pode_transicionar
 from dc.paths import get_paths
 
@@ -37,6 +38,44 @@ def test_fila_idempotente_lease_heartbeat_retry_e_controles(paths):
     fila.pausar(paths, segunda["id"])
     assert fila.retomar(paths, segunda["id"])["estado"] == fila.PENDENTE
     assert fila.cancelar(paths, segunda["id"])["estado"] == fila.CANCELADA
+
+
+def test_fila_idempotente_completa_comando_que_faltava(paths):
+    primeira = fila.pedir(paths, "soh-oot", "NTSC 1.2", "build")
+    repetida = fila.pedir(paths, "soh-oot", "NTSC 1.2", "build", comando=["cmake", "--build", "build"])
+    assert repetida["id"] == primeira["id"]
+    assert fila.listar(paths)[0]["comando"] == ["cmake", "--build", "build"]
+
+
+def test_edicao_remaster_mantem_baseline_e_exige_native_certificada(paths):
+    baseline = catalogo.obter(paths, "soh-oot")
+    assert baseline["edicao"] == Edicao.NATIVE and baseline["revisao"] == "NTSC 1.2"
+    variante = catalogo.criar_edicao(paths, "soh-oot", Edicao.REMASTERED)
+    assert variante["baseline_nativa"] == baseline["id"] and variante["id"] != baseline["id"]
+    for estado in (EstadoProjeto.EM_ANALISE, EstadoProjeto.VIABILIDADE_EM_ESTUDO, EstadoProjeto.EM_ENGENHARIA,
+                   EstadoProjeto.COMPILANDO, EstadoProjeto.EXPERIMENTAL, EstadoProjeto.EM_VALIDACAO):
+        catalogo.mudar_estado(paths, variante["id"], estado)
+    with pytest.raises(ValueError, match="Native Edition certificada"):
+        catalogo.mudar_estado(paths, variante["id"], EstadoProjeto.CERTIFICADO, permitido_certificar=True)
+
+
+def test_fila_respeita_dependencias_do_mesmo_grafo(paths):
+    base = fila.pedir(paths, "soh-oot", "NTSC 1.2", "extrair recursos")
+    remaster = fila.pedir(paths, "soh-oot--remastered", "NTSC 1.2", "texturas", dependencias=[base["id"]])
+    assert fila.reservar(paths, "worker", agora=1)["id"] == base["id"]
+    fila.concluir(paths, base["id"], "worker")
+    assert fila.reservar(paths, "worker", agora=2)["id"] == remaster["id"]
+
+
+def test_cache_remaster_depende_do_conteudo_e_parametros(paths):
+    primeira = cache.chave(b"textura", "upscaler", "1.0", "deck")
+    assert primeira == cache.chave(b"textura", "upscaler", "1.0", "deck")
+    assert primeira != cache.chave(b"textura alterada", "upscaler", "1.0", "deck")
+    assert primeira != cache.chave(b"textura", "outro-upscaler", "1.0", "deck")
+    assert primeira != cache.chave(b"textura", "upscaler", "1.1", "deck")
+    assert primeira != cache.chave(b"textura", "upscaler", "1.0", "pc")
+    cache.guardar(paths, primeira, {"artefato": "textura.ktx2"})
+    assert cache.obter(paths, primeira) == {"artefato": "textura.ktx2"}
 
 
 def test_lease_expirado_volta_para_pendente(paths):
