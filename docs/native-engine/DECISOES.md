@@ -27,3 +27,7 @@ Nenhum dos projetos foi baixado ou executado por esta entrega. Licenças de depe
 ## D-004 — comparação é funcional além de FPS
 
 O contrato exige mesma cena e métricas de fluidez, stutters, áudio, saves, controles e idioma/dublagem. Não aceitar port rápido que perca a tradução ou a dublagem fornecida pelo disco autorizado do dono.
+
+## D-005 — Remaster compartilha fila, mas não substitui a baseline
+
+O Commander Remaster não abre um laboratório paralelo: usa o catálogo, a fila, os leases, as evidências e o gate do Native Engine. A revisão de origem deixa de ocupar o campo de edição: cada projeto passa a ter `revisao` e uma edição entre Original, Native, Enhanced, Remastered e Ultimate. Variantes são registros separados, ligados à baseline Native. Tarefas de melhoria podem iniciar quando suas dependências técnicas forem concluídas; certificação de Enhanced, Remastered ou Ultimate exige antes uma Native certificada. O cache é por conteúdo+ferramenta+versão+perfil, e não por nome de arquivo.

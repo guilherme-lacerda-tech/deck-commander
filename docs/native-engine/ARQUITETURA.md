@@ -6,7 +6,9 @@ Data de corte: 30/11/2026. Esta é infraestrutura de orquestração e auditoria;
 
 O pacote novo `dc/native/` persiste apenas em `Paths.state/native/`, por meio de `dc/arquivo_json.py` (temporário seguido de `os.replace`). Ele só lê `Paths`; nesta fase não chama Commander Play, Telegram, Steam, rede, hardware, ADB nem WSL. Isso torna testes isolados e impede que uma experiência mexa na biblioteca ou nos saves do dono.
 
-Cada projeto é identificado por `id`, edição, método e origem. Cada tarefa é identificada por jogo/edição/etapa e possui prioridade, tentativas limitadas, checkpoint, lease e heartbeat. A lease expirada retorna a tarefa a `PENDENTE`; erro esgota o limite e termina em `FALHOU`, sem repetição infinita. Pausar, retomar e cancelar são explícitos.
+Cada projeto é identificado por `id`, edição publicada, revisão de origem, método e origem. `Original`, `Native`, `Enhanced`, `Remastered` e `Ultimate` são registros distintos; toda variante acima de Native aponta para uma baseline Native separada e não pode ser certificada antes dela. Cada tarefa é identificada por jogo/revisão/etapa, pode depender de outras tarefas no mesmo grafo e possui prioridade, tentativas limitadas, checkpoint, lease e heartbeat. A lease expirada retorna a tarefa a `PENDENTE`; erro esgota o limite e termina em `FALHOU`, sem repetição infinita. Pausar, retomar e cancelar são explícitos.
+
+Transformações de Remaster usam `dc.native.cache`: a chave é SHA-256 do conteúdo de entrada, ferramenta, versão e perfil. O cache só persiste resultados já produzidos e não executa ferramentas; alterações em qualquer um dos quatro campos causam cache miss.
 
 ```text
 Pedido -> Native Analyzer -> Reverse/Recompiler -> Builder -> Validator -> Quality Gate

@@ -6,7 +6,8 @@ Nenhum projeto abaixo é certificado sem o Quality Gate completo.
 ## Ship of Harkinian — Zelda: Ocarina of Time — comunidade
 
 - Estado: `EM_ENGENHARIA`
-- Edição: NTSC 1.2
+- Edição: Native
+- Revisão de origem: NTSC 1.2
 - Etapas comprovadas:
   - Build do Ship of Harkinian 9.3.1 no WSL: 11 min 43 s, 12 threads.
   - Comparação estática com a AppImage oficial: compiladores, alvo de CPU, AVX2, tamanho e bibliotecas registrados; não é benchmark.
@@ -17,7 +18,8 @@ Nenhum projeto abaixo é certificado sem o Quality Gate completo.
 ## God of War — comunidade
 
 - Estado: `EM_ENGENHARIA`
-- Edição: PS2
+- Edição: Native
+- Revisão de origem: PS2
 - Etapas comprovadas:
   - Runtime e recompilação comunitária de 6.414 funções concluídos em 32 min, sem erros.
   - ELF do disco autorizado: SCUS_973.99, SHA-1 6ab75f15c753ea37fd6053690f82eba93f49ba2c.
@@ -28,11 +30,13 @@ Nenhum projeto abaixo é certificado sem o Quality Gate completo.
 ## God of War — automático
 
 - Estado: `EM_ENGENHARIA`
-- Edição: PS2
+- Edição: Native
+- Revisão de origem: PS2
 - Pendências:
   - Port automático e comparação na mesma cena aguardam autorização para o experimento e teste físico no Deck.
 
 ## Devil May Cry 1 / Devil May Cry 3 Special Edition — automático
 
 - Estado: `EM_ENGENHARIA`
-- Edição: PS2
+- Edição: Native
+- Revisão de origem: PS2
