@@ -66,7 +66,12 @@ agente do PC, nunca à mão.
 Hoje a aba Ports (`dc/ports_nativos.py`, catálogo `config/ports-nativos.json`) só ACOMPANHA. O dono quer: na página
 do port, um botão "Instalar" que (1) confere se o jogo base está na biblioteca e com a versão que o port aceita
 (ex.: Ship of Harkinian = OoT NTSC 1.0/1.1/1.2 ou PAL GC, por sha1 — lista no README do port); (2) se não tiver,
-manda para a página do jogo base ("Onde baixar", com a versão certa marcada); (3) se tiver, baixa SÓ o port do
+TUDO AUTOMÁTICO (pedido do dono 29/11: "dá pra deixar automático?"): o mesmo clique procura o jogo base nas fontes do
+dono (`painel.buscar` + `painel.buscar_baixar`, o mesmo caminho do "Onde baixar"), escolhe o resultado da versão que o
+port aceita (região/revisão no nome, como `comunidade.combina_versao`), pede o download e deixa um "port esperando
+jogo" em data/; quando o download termina (`receber`), confere o sha1 e segue sozinho para o passo 3. Nenhum
+resultado com a versão certa → avisa no Telegram e na página ("nenhuma fonte tem a versão X") em vez de baixar outra;
+(3) com o jogo certo na biblioteca, baixa SÓ o port do
 release oficial do GitHub (AppImage Linux), coloca em `~/Applications/<port>/`, copia a ROM para onde o port pede e
 cria o atalho na Steam com as artes. Modelo do que já foi feito à mão: `~/Applications/SoH/` (wrapper `SoH.appimage`).
 Nunca baixar o jogo/ROM; só o port.
