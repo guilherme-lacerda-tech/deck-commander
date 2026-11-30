@@ -20,8 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import health, ops, quarantine, syncer
-from . import fila
+from . import fila, health, ops, quarantine, syncer
 from .paths import Paths, get_paths
 from .qbt import Qbt, QbtError
 from .store import ApprovalError, Store
@@ -146,6 +145,7 @@ Aviso aqui quando o download terminar.
 /oquejogar — sugestão do que jogar agora · /surpresa [filtro] — sorteia um jogo seu (ex.: /surpresa psp pt)
 /saude — todos os aparelhos: o que está bem e o que precisa de atenção (avisos chegam sozinhos, sem repetir)
 /status · /queue · /disk · /diagnostico [rg505]
+/native — resumo somente-leitura dos ports nativos e bloqueios
 /retro [2x|3x|4x] — botões de trás: L4 salva, R4 carrega, L5 abre histórico no PS2/volta no tempo nos compatíveis, R5 turbo · /retro desfazer
 /nuvem [agora] — saves no Google Drive (ligar pelo PC: tools/pc/nuvem-google.ps1)
 /texturas <jogo> <link> — texturas HD (PS2, GameCube, Wii)
@@ -182,7 +182,28 @@ PERMITIDO_CONVIDADO = {"/help", "/start", "/busca", "/procurar", "/bp", "/bi", "
                        "/oquejogar", "/sugestao", "/surpresa", "/parecidos", "/parecido", "/franquia", "/serie",
                        "/comparar", "/desejo", "/desejos", "/dispositivos", "/aparelhos", "/status", "/queue", "/fila",
                        "/downloads", "/ports", "/port", "/portsnovos", "/resumo", "/diario", "/marcar", "/saude",
-                       "/desempenho", "/papel", "/pedir"}
+                       "/desempenho", "/papel", "/pedir", "/native"}
+
+
+def _arquivo_status_native() -> Path:
+    return Path(__file__).resolve().parents[1] / "docs/native-engine/STATUS.md"
+
+
+def resumo_native() -> str:
+    """Resume o relatório publicado sem regenerá-lo nem alterar o Native Engine."""
+    arquivo = _arquivo_status_native()
+    try:
+        linhas = arquivo.read_text("utf-8").splitlines()
+    except OSError:
+        return "⚙️ Port nativo\nSTATUS.md ainda não foi gerado."
+    selecionadas = []
+    for linha in linhas:
+        if linha.startswith(("## ", "- Estado:", "- Edição:", "- Bloqueios:", "  - ")):
+            selecionadas.append(linha)
+    if not selecionadas:
+        return "⚙️ Port nativo\nO STATUS.md não contém projetos resumíveis."
+    texto = "⚙️ Port nativo\n" + "\n".join(selecionadas)
+    return texto[:3500] + ("…" if len(texto) > 3500 else "")
 
 
 class Bot:
@@ -639,6 +660,8 @@ class Bot:
                 return f"❌ {e}"
         if cmd == "/status":
             return health.status_text(P, S, self.qbt)
+        if cmd == "/native":
+            return resumo_native()
         if cmd in ("/queue", "/fila", "/downloads"):
             try:
                 ts = self.qbt.torrents()

@@ -22,3 +22,10 @@
 - Adicionei perfil de laboratório opt-in, desligado por padrão, que recusa trabalho quando GPU não é mensurável/está ocupada ou quando RAM, disco ou temperatura não deixam margem.
 - Adicionei worker de fila para comandos determinísticos documentados, com lease/heartbeat/evidência e sem executar jogos.
 - Registrei as pesquisas PS3, PS4 e o fluxo de tradução/dublagem. Nenhum jogo, firmware, ISO, BIOS ou binário externo foi baixado ou executado nesta etapa.
+
+## 30/11/2026 — revisão e Commander Remaster
+
+- Corrigi duas falhas de robustez encontradas na revisão: uma tarefa idempotente agora aceita o comando fornecido depois da solicitação inicial, e o rollback de instalação limpa o registro mesmo se a pasta já tiver sido removida manualmente. Ambas têm regressão automatizada.
+- Integrei ao `dc/native` as edições Original, Native, Enhanced, Remastered e Ultimate, mantendo a revisão de origem separada e a baseline Native em registro próprio. Edições acima de Native só chegam a `CERTIFICADO` depois de a baseline Native também estar certificada.
+- A fila agora aceita dependências no mesmo grafo e o Remaster ganhou cache atômico por conteúdo, ferramenta, versão e perfil. Não foi executada transformação de recurso nem criada uma alegação de remaster pronto.
+- Acrescentei `/native` ao Telegram como leitura de `STATUS.md`: resume estados e bloqueios sem gerar relatório, enfileirar, instalar ou executar port. Atualizei a matriz com NE-* e RM-* e seus estados reais.

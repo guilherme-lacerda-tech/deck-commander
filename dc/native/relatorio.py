@@ -15,7 +15,7 @@ def gerar(paths, destino: Path | None = None) -> Path:
     linhas = ["# Status — Native Engine", "", "Gerado por `python -m dc.native relatorio` a partir do catálogo e das evidências persistentes.",
               "Nenhum projeto abaixo é certificado sem o Quality Gate completo.", ""]
     for projeto in consulta.todos(paths):
-        linhas.extend([f"## {projeto['titulo']} — {projeto['origem']}", "", f"- Estado: `{projeto['estado']}`", f"- Edição: {projeto['edicao']}"])
+        linhas.extend([f"## {projeto['titulo']} — {projeto['origem']}", "", f"- Estado: `{projeto['estado']}`", f"- Edição: {projeto['edicao']}", f"- Revisão de origem: {projeto['revisao']}"])
         for titulo, chave in (("Etapas comprovadas", "etapas_comprovadas"), ("Bloqueios", "bloqueios"), ("Pendências", "pendencias")):
             if projeto[chave]:
                 linhas.extend([f"- {titulo}:"] + [f"  - {item['texto']}" for item in projeto[chave]])

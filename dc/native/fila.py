@@ -28,20 +28,30 @@ def _gravar(paths, tarefas: list[dict]) -> None:
 
 
 def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, max_tentativas: int = 3,
-          comando: list[str] | None = None) -> dict:
+          comando: list[str] | None = None, dependencias: list[str] | None = None) -> dict:
     """Inclui uma unidade idempotente por jogo/edição/etapa, ou retorna a pendente existente."""
     if max_tentativas < 1:
         raise ValueError("max_tentativas deve ser ao menos 1")
     tarefas = _ler(paths)
+    dependencias = list(dict.fromkeys(dependencias or []))
+    ids = {tarefa["id"] for tarefa in tarefas}
+    desconhecidas = set(dependencias) - ids
+    if desconhecidas:
+        raise ValueError("dependência nativa desconhecida")
     chave = (projeto, edicao, etapa)
     for tarefa in tarefas:
         if tuple(tarefa[parte] for parte in ("projeto", "edicao", "etapa")) == chave and tarefa["estado"] not in (CANCELADA, CONCLUIDA):
+            # Uma solicitação anterior pode ter sido criada para planejar a
+            # etapa; completar o comando depois deve permitir que ela rode.
+            if comando and not tarefa.get("comando"):
+                tarefa.update(comando=comando, atualizado_em=time.time())
+                _gravar(paths, tarefas)
             return tarefa
     agora = time.time()
     tarefa = {"id": uuid.uuid4().hex, "projeto": projeto, "edicao": edicao, "etapa": etapa, "prioridade": prioridade,
               "estado": PENDENTE, "tentativas": 0, "max_tentativas": max_tentativas, "criado_em": agora,
               "atualizado_em": agora, "lease_ate": None, "worker": None, "ultimo_progresso": agora, "checkpoint": None,
-              "erro": None, "comando": comando}
+              "erro": None, "comando": comando, "dependencias": dependencias}
     tarefas.append(tarefa)
     _gravar(paths, tarefas)
     return tarefa
@@ -77,7 +87,9 @@ def reservar(paths, worker: str, *, lease_segundos: int = 300, agora: float | No
     agora = time.time() if agora is None else agora
     recuperar_leases(paths, agora=agora)
     tarefas = _ler(paths)
-    candidatas = [t for t in tarefas if t["estado"] == PENDENTE and t["tentativas"] < t["max_tentativas"]]
+    concluidas = {t["id"] for t in tarefas if t["estado"] == CONCLUIDA}
+    candidatas = [t for t in tarefas if t["estado"] == PENDENTE and t["tentativas"] < t["max_tentativas"]
+                  and set(t.get("dependencias", [])).issubset(concluidas)]
     if not candidatas:
         return None
     tarefa = min(candidatas, key=lambda t: (-t["prioridade"], t["criado_em"]))
