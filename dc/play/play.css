@@ -194,6 +194,7 @@ button { font: inherit; color: inherit; }
 
 /* telas baixas (RG505 960x544, 29/11): destaque compacto para título, resumo e botão caberem abaixo do topo */
 @media (max-height: 600px) {
+  .topo { background: var(--fundo); box-shadow: 0 6px 14px rgba(0,0,0,.45); }
   .destaque { min-height: 0; padding-bottom: 1.2em; }
   .destaque h1 { font-size: 1.55em; }
   .sinopse { -webkit-line-clamp: 2; margin: .4em 0 .7em; }
