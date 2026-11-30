@@ -49,6 +49,8 @@ private val NOMES = mapOf("deck" to "Steam Deck", "rg505" to "RG505", "pc" to "P
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // app aberto = tela acesa (pedido 29/11: esperando download, vendo cutscene). Saiu do app: o Android libera.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val api = Api(applicationContext)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Azul, background = Fundo, surface = Cartao,

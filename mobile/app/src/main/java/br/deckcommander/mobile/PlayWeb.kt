@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,12 +27,18 @@ import kotlin.concurrent.thread
  * O app só acrescenta o que é do celular: o token do pareamento e as ações "Baixar no celular" e "Jogar por
  * streaming". Só abre páginas do próprio Deck (Api.enderecoPermitido); qualquer outro link vai para o navegador.
  */
-class PonteApp(private val ctx: Context, private val api: Api) {
+class PonteApp(private val ctx: Context, private val api: Api, private val telaAcesa: (Boolean) -> Unit = {}) {
     private val ui = Handler(Looper.getMainLooper())
     private fun aviso(msg: String) = ui.post { Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
 
     @JavascriptInterface
     fun token(): String = api.token ?: ""
+
+    /** Vídeo tocando (trailer, cutscene): tela não apaga, como no YouTube. Parou/pausou: volta ao normal. */
+    @JavascriptInterface
+    fun telaLigada(ligada: Boolean) {
+        ui.post { telaAcesa(ligada) }
+    }
 
     @JavascriptInterface
     fun baixarNoCelular(chave: String) {
@@ -85,7 +92,7 @@ fun PlayWeb(api: Api, sairDaAba: () -> Unit) {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             setBackgroundColor(0xFF0A0D12.toInt())
-            addJavascriptInterface(PonteApp(ctx.applicationContext, api), "DCApp")
+            addJavascriptInterface(PonteApp(ctx.applicationContext, api) { keepScreenOn = it }, "DCApp")
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                     val url = req.url.toString()
@@ -102,5 +109,6 @@ fun PlayWeb(api: Api, sairDaAba: () -> Unit) {
             if (r.contains("sair")) sairDaAba()
         }
     }
+    DisposableEffect(web) { onDispose { web.keepScreenOn = false } }  // saiu da aba: nunca deixa a tela presa acesa
     AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
 }

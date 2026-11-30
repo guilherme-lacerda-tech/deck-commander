@@ -461,3 +461,15 @@ def test_trailer_oficial_so_com_nome_certo_e_nunca_com_jogo_aberto(paths, monkey
     assert play.trailer(paths, "Jogo Que Nao Existe", abrir=lambda u: json.dumps({"items": [{"id": 9, "name": "Outro"}]}).encode())["url"] is None
     monkeypatch.setattr("dc.ops.game_running", lambda: True)
     assert play.trailer(paths, "Devil May Cry 3", abrir=abrir)["ok"] is False
+
+
+def test_video_tocando_mantem_a_tela_acesa():
+    """Pedido 29/11: cutscene/trailer não pode apagar a tela no meio (app do celular/RG505 e navegador do Deck)."""
+    from dc import api
+    js = (Path(api.PLAY_DIR) / "play.js").read_text("utf-8")
+    assert "DCApp?.telaLigada?.(ligada)" in js and 'navigator.wakeLock.request("screen")' in js
+    assert '"pause", "ended"' in js
+    kt = (Path(api.PLAY_DIR).parents[1] / "mobile/app/src/main/java/br/deckcommander/mobile/PlayWeb.kt").read_text("utf-8")
+    assert "fun telaLigada(ligada: Boolean)" in kt and "web.keepScreenOn = false" in kt
+    main = (Path(api.PLAY_DIR).parents[1] / "mobile/app/src/main/java/br/deckcommander/mobile/MainActivity.kt")
+    assert "FLAG_KEEP_SCREEN_ON" in main.read_text("utf-8")  # 29/11: com o app aberto a tela fica sempre acesa

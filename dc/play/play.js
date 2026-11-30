@@ -609,3 +609,20 @@ requestAnimationFrame(laco);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && abaAtual() === "inicio" && !HOME) carregarInicio(); });
 
 irAba("inicio");
+
+// Tela acesa enquanto vídeo toca (pedido 29/11: "to vendo uma cutscene e bloqueia no meio"). No app do celular/RG505
+// avisa o Android (DCApp.telaLigada); no navegador do Deck usa o Wake Lock. Pausou, acabou ou saiu: libera.
+const TELA = { trava: null };
+async function telaAcesa(ligada) {
+  try { window.DCApp?.telaLigada?.(ligada); } catch (e) { /* app antigo sem a função */ }
+  try {
+    if (ligada && !TELA.trava && navigator.wakeLock) TELA.trava = await navigator.wakeLock.request("screen");
+    if (!ligada && TELA.trava) { await TELA.trava.release(); TELA.trava = null; }
+  } catch (e) { TELA.trava = null; }
+}
+const algumVideoTocando = () => [...document.querySelectorAll("video, audio")].some((v) => !v.paused && !v.ended);
+for (const ev of ["play", "playing"]) document.addEventListener(ev, () => telaAcesa(true), true);
+for (const ev of ["pause", "ended", "emptied"]) document.addEventListener(ev, () => telaAcesa(algumVideoTocando()), true);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && algumVideoTocando()) { TELA.trava = null; telaAcesa(true); }
+});
