@@ -38,3 +38,9 @@ Não é tarefa ainda. Quando entrar:
    - vídeos: a variante de menor resolução (ou o original 640×480).
    - Mesma regra do Deck: cada redução ligada × desligada, medida no aparelho; nada de "achismo".
 4. **O que nunca se corta:** mecânicas, fases, inimigos, áudio/dublagem, legendas, saves.
+
+## Critério de desempenho do dono (30/11): "média de 50 a 60 sempre"
+- Aprovação de port/edição em um aparelho exige, em gameplay real (não menu/vídeo/carregamento), **FPS médio ≥ 50**
+  e meta de 60, medido no APARELHO alvo com a máquina sem outra carga pesada. Abaixo disso: continua EM_ENGENHARIA.
+- O teste de 30/11 12h32 (17 FPS no navio) NÃO conta: GPU dividida com o Remaster e CPU com testes.
+- Reduções para atingir o critério (resolução interna, efeitos) seguem as regras acima — nunca acelerar o jogo.
