@@ -20,7 +20,8 @@ SEVEN = r"C:\Program Files\7-Zip\7z.exe"
 def dispositivo() -> str:
     linhas = subprocess.run(["adb", "devices"], capture_output=True, text=True).stdout.splitlines()
     usb = [ln.split()[0] for ln in linhas if ln.endswith("\tdevice") and ln.startswith("RG505")]
-    return usb[0] if usb else "100.119.68.85:5555"
+    import os
+    return usb[0] if usb else os.environ.get("RG505_ADB", "")  # endereço real fora do repositório (auditoria A-03)
 
 
 def q(s: str) -> str:
