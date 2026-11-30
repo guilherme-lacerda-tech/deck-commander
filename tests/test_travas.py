@@ -112,6 +112,14 @@ def test_sem_endereco_real_no_repositorio():
     assert not achados, achados
 
 
+def test_script_noturno_nao_traz_destino_privado_do_deck():
+    """O script de laboratório só roda com destino informado pelo dono, nunca com IP salvo no Git."""
+    texto = (RAIZ / "tools/native/noite.sh").read_text("utf-8")
+    assert not re.search(r"^DECK=deck@\d", texto, re.MULTILINE)
+    assert "DECK=${DECK:-}" in texto and "Defina DECK=deck@<endereco-do-deck>" in texto
+    assert 'ssh -i "$K" "$DECK"' in texto
+
+
 def test_familia_nunca_envia_arquivo_de_jogo():
     """Regra de escopo: a família só troca texto (catálogo/magnet) e pacotes de tradução — nunca ROM/ISO."""
     from dc import familia

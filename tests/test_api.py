@@ -6,7 +6,8 @@ import time
 
 import pytest
 
-from dc import api, universal as U
+from dc import api
+from dc import universal as U
 from dc.paths import get_paths
 
 
@@ -115,6 +116,32 @@ def test_intervalo_range():
     assert api.intervalo("bytes=10-", 100) == (10, 99)
     assert api.intervalo("bytes=10-19", 100) == (10, 19)
     assert api.intervalo("bytes=200-", 100) is None and api.intervalo(None, 100) is None
+
+
+def test_content_length_malformado_ou_negativo_nao_le_o_stream_inteiro():
+    assert api.tamanho_corpo(None) == 0 and api.tamanho_corpo("42") == 42
+    with pytest.raises(ValueError):
+        api.tamanho_corpo("-1")
+    with pytest.raises(ValueError):
+        api.tamanho_corpo("quarenta")
+
+
+def test_api_falha_se_nao_conseguir_abrir_todos_os_enderecos(monkeypatch):
+    criados = []
+
+    class ServidorFalso:
+        def __init__(self, endereco, _handler):
+            if endereco[0] == "100.64.0.1":
+                raise OSError("ocupada")
+            criados.append(self)
+
+        def server_close(self):
+            self.fechado = True
+
+    monkeypatch.setattr(api, "ThreadingHTTPServer", ServidorFalso)
+    with pytest.raises(OSError, match="100.64.0.1:8766"):
+        api._abrir_servidores(["127.0.0.1", "100.64.0.1"], 8766, object)
+    assert criados and criados[0].fechado
 
 
 def test_baixar_arquivo_com_retomada(paths, monkeypatch, tmp_path):
