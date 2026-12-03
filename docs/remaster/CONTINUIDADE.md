@@ -50,3 +50,27 @@
 Abrir PCSX2 dentro da sessão gráfica do Deck com perfil isolado, habilitar dump
 para a cena inicial do navio e cruzar os hashes gerados com as três amostras
 de staging antes de criar qualquer pack.
+
+## Sessão 03/12/2026 — Fase 1, checkpoint PCSX2
+
+### Feito e provado
+
+- A entrada Steam temporária lançou o PCSX2 dentro do Game Mode, usando perfil,
+  ISO e BIOS isolados. O log registrou `SCUS_973.99`, CRC `54FEDB60`, Vulkan
+  RADV/Vangogh e execução do ELF.
+- Foram coletados 26 dumps PCSX2 (1.904.034 bytes) e selecionadas duas texturas
+  de cenário. Rosto, corpo e UI foram excluídos do upscale automático.
+- Real-ESRGAN 4x (RTX 3050, tile 256) gerou os dois derivatives com hashes,
+  logs e manifesto verificado.
+- `pack_pcsx2.py` monta pack opcional sem sobrescrever destino. O pack foi
+  transferido ao staging do Deck e ativado por links no perfil isolado.
+- Uma sessão curta sob `strace` registrou `openat(..., O_RDONLY)` para ambos os
+  PNGs de replacement. Isto prova carregamento pelo PCSX2 no Deck.
+- A entrada temporária foi removida da biblioteca pelo plugin após o teste.
+
+### Ainda pendente
+
+- Captura visual válida da mesma cena antes/depois; a captura X11 ficou preta e
+  foi descartada como evidência.
+- MangoHud/frametime antes/depois em cena reproduzível e validação no runtime
+  nativo. O pack validado aqui é contrato PCSX2, não certificação do port.
