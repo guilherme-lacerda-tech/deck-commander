@@ -21,6 +21,9 @@
 - Executado Real-ESRGAN NCNN/Vulkan 4× na madeira do navio, com GPU `1` (RTX
   3050) explícita, tile 256 e output 512×256. Isto é evidência de ativo, não
   de gameplay nem de qualidade de remaster.
+- Confirmado que o PCSX2 Flatpak existe no Deck. Foram criados perfis e staging
+  descartáveis; a ISO foi exposta por hard link dentro de `~/Emulation`, com
+  mesmo inode da fonte. A configuração original permaneceu com SHA-256 igual.
 
 ### Provado
 
@@ -35,6 +38,9 @@
 ### Pendente
 
 - Produzir dump equivalente no PCSX2 e mapear os hashes PCSX2 das amostras.
+- A captura por SSH está bloqueada: o Flatpak encerra sem dump mesmo com
+  `gamescope-0`, D-Bus, ISO e perfil visíveis. A próxima execução deve ser
+  lançada pela própria sessão Steam/Game Mode usando entrada temporária.
 - Montar pack opcional por hash sem alterar ISO/runtime e validar seu carregamento.
 - Medir antes/depois no Deck em mesma cena; manter a certificação de 60 FPS
   como bloqueio independente.
