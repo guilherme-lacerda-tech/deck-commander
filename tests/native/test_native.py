@@ -20,7 +20,7 @@ def paths(tmp_path):
 
 def test_estados_e_cadastro_inicial(paths):
     projetos = catalogo.listar(paths)
-    assert set(projetos) == {"soh-oot", "gow-ps2-comunidade", "gow-ps2-automatico", "dmc-ps2-automatico"}
+    assert set(projetos) == {"soh-oot", "gow-ps2-comunidade", "gow-ps2-vnnc1", "gow-ps2-automatico", "dmc-ps2-automatico"}
     assert {p["estado"] for p in projetos.values()} == {EstadoProjeto.EM_ENGENHARIA}
     assert pode_transicionar(EstadoProjeto.EM_ENGENHARIA, EstadoProjeto.COMPILANDO)
     assert not pode_transicionar(EstadoProjeto.EM_ENGENHARIA, EstadoProjeto.CERTIFICADO)
@@ -47,6 +47,22 @@ def test_fila_idempotente_completa_comando_que_faltava(paths):
     repetida = fila.pedir(paths, "soh-oot", "NTSC 1.2", "build", comando=["cmake", "--build", "build"])
     assert repetida["id"] == primeira["id"]
     assert fila.listar(paths)[0]["comando"] == ["cmake", "--build", "build"]
+
+
+def test_fila_carrega_contrato_de_execucao_e_completa_pedido_existente(paths):
+    primeira = fila.pedir(paths, "gow-ps2-automatico", "Deck", "poc cena")
+    repetida = fila.pedir(
+        paths, "gow-ps2-automatico", "Deck", "poc cena",
+        entradas=["captura original"], saidas=["comparacao.png"],
+        criterios_aceite=["cena real"], orcamento={"gpu_min_mib": 2048},
+        recurso_preferido="gpu",
+    )
+    assert repetida["id"] == primeira["id"]
+    assert repetida["entradas"] == ["captura original"]
+    assert repetida["saidas"] == ["comparacao.png"]
+    assert repetida["criterios_aceite"] == ["cena real"]
+    assert repetida["orcamento"] == {"gpu_min_mib": 2048}
+    assert repetida["recurso_preferido"] == "gpu"
 
 
 def test_edicao_remaster_mantem_baseline_e_exige_native_certificada(paths):
@@ -96,6 +112,12 @@ def test_cli_pedir_mantem_nome_do_subcomando_com_argv(paths, monkeypatch, capsys
     assert native_cli.main(["pedir", "soh-oot", "NTSC", "build", "--comando", "cmake", "--build", "out"]) == 0
     assert fila.listar(paths)[0]["comando"] == ["cmake", "--build", "out"]
     assert '"estado": "PENDENTE"' in capsys.readouterr().out
+
+
+def test_cli_expoe_metricas_locais(paths, monkeypatch, capsys):
+    monkeypatch.setattr(native_cli, "get_paths", lambda: paths)
+    assert native_cli.main(["metricas-locais"]) == 0
+    assert '"tarefas": 0' in capsys.readouterr().out
 
 
 def test_lease_expirado_volta_para_pendente(paths):

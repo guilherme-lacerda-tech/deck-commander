@@ -28,12 +28,22 @@ def _gravar(paths, tarefas: list[dict]) -> None:
 
 
 def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, max_tentativas: int = 3,
-          comando: list[str] | None = None, dependencias: list[str] | None = None) -> dict:
+          comando: list[str] | None = None, dependencias: list[str] | None = None,
+          entradas: list[str] | None = None, saidas: list[str] | None = None,
+          criterios_aceite: list[str] | None = None, orcamento: dict | None = None,
+          recurso_preferido: str | None = None) -> dict:
     """Inclui uma unidade idempotente por jogo/edição/etapa, ou retorna a pendente existente."""
     if max_tentativas < 1:
         raise ValueError("max_tentativas deve ser ao menos 1")
     tarefas = _ler(paths)
     dependencias = list(dict.fromkeys(dependencias or []))
+    entradas = list(dict.fromkeys(entradas or []))
+    saidas = list(dict.fromkeys(saidas or []))
+    criterios_aceite = list(dict.fromkeys(criterios_aceite or []))
+    if orcamento is not None and not isinstance(orcamento, dict):
+        raise ValueError("orçamento deve ser um objeto")
+    if recurso_preferido is not None and not recurso_preferido.strip():
+        raise ValueError("recurso preferido inválido")
     ids = {tarefa["id"] for tarefa in tarefas}
     desconhecidas = set(dependencias) - ids
     if desconhecidas:
@@ -43,15 +53,27 @@ def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, 
         if tuple(tarefa[parte] for parte in ("projeto", "edicao", "etapa")) == chave and tarefa["estado"] not in (CANCELADA, CONCLUIDA):
             # Uma solicitação anterior pode ter sido criada para planejar a
             # etapa; completar o comando depois deve permitir que ela rode.
+            atualizacoes = {}
             if comando and not tarefa.get("comando"):
-                tarefa.update(comando=comando, atualizado_em=time.time())
+                atualizacoes["comando"] = comando
+            for chave, valor in (("entradas", entradas), ("saidas", saidas),
+                                 ("criterios_aceite", criterios_aceite),
+                                 ("orcamento", orcamento),
+                                 ("recurso_preferido", recurso_preferido)):
+                if valor and not tarefa.get(chave):
+                    atualizacoes[chave] = valor
+            if atualizacoes:
+                tarefa.update(**atualizacoes, atualizado_em=time.time())
                 _gravar(paths, tarefas)
             return tarefa
     agora = time.time()
     tarefa = {"id": uuid.uuid4().hex, "projeto": projeto, "edicao": edicao, "etapa": etapa, "prioridade": prioridade,
               "estado": PENDENTE, "tentativas": 0, "max_tentativas": max_tentativas, "criado_em": agora,
               "atualizado_em": agora, "lease_ate": None, "worker": None, "ultimo_progresso": agora, "checkpoint": None,
-              "erro": None, "comando": comando, "dependencias": dependencias}
+              "erro": None, "comando": comando, "dependencias": dependencias,
+              "entradas": entradas, "saidas": saidas,
+              "criterios_aceite": criterios_aceite, "orcamento": orcamento or {},
+              "recurso_preferido": recurso_preferido}
     tarefas.append(tarefa)
     _gravar(paths, tarefas)
     return tarefa

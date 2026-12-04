@@ -1054,6 +1054,9 @@ FIREFOX_PREFS = {  # perfil só do Commander Play: sem boas-vindas, sem telemetr
     "media.autoplay.default": 1, "browser.translations.automaticallyPopup": False,
 }
 LANCADOR = "commander-play"
+NOME_ATALHO = "Commander Play"
+LAYOUT_STEAM = "controller_neptune_webbrowser.vdf"
+MARCA_LAYOUT = "// Deck Commander Play Steam Input\n"
 
 
 def script_lancador(raiz: Path, porta: int) -> str:
@@ -1100,6 +1103,80 @@ def aplicar_arte(paths, home: Path | None = None) -> int:
     return n
 
 
+def instalar_layout_controle(home: Path) -> list[str]:
+    """Dá ao atalho o layout Web Browser da Steam Input.
+
+    Sem uma entrada por jogo, o Steam Deck herdava o template FPS; Firefox
+    recebia mouse/analógico em vez de setas e confirmação. O template próprio
+    da Steam já fornece setas e Enter. Só criamos o layout quando ele ainda
+    não existe, preservando qualquer ajuste posterior do dono.
+    """
+    steam = home / ".local/share/Steam"
+    modelo = steam / "controller_base/templates" / LAYOUT_STEAM
+    try:
+        texto_modelo = modelo.read_text("utf-8-sig")
+    except OSError:
+        return []
+    # No Play, B é voltar da página, não o botão "voltar" do histórico do Firefox.
+    texto_modelo = _layout_controle(texto_modelo)
+    layout_novo = MARCA_LAYOUT + texto_modelo
+    contas = [p.name for p in (steam / "userdata").glob("*") if p.name.isdigit()]
+    feitos = []
+    for conta in contas:
+        base = steam / "steamapps/common/Steam Controller Configs" / conta / "config"
+        configset = base / "configset_controller_neptune.vdf"
+        if not configset.exists():
+            continue
+        destino = base / NOME_ATALHO.lower() / "controller_neptune.vdf"
+        if destino.exists():
+            atual = destino.read_text("utf-8", "replace")
+            if atual == layout_novo:
+                continue
+            # Arquivos sem a marca podem ter sido personalizados pelo dono.
+            # A versão anterior criada por nós ainda não tinha a marca, mas é
+            # identificável pelo B em Escape e pode receber esta migração.
+            nosso_anterior = '"key_press ESCAPE, ◀️"' in atual and '"left_bumper"' in atual
+            if not atual.startswith(MARCA_LAYOUT) and not nosso_anterior:
+                continue
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(layout_novo, "utf-8")
+        try:
+            from . import vdf
+            dados = vdf.load_text(configset.read_text("utf-8"))
+            controle = dados.setdefault("controller_config", {})
+            controle[NOME_ATALHO.lower()] = {"autosave": "1"}
+            configset.write_text(vdf.dump_text(dados), "utf-8")
+        except (OSError, ValueError):
+            destino.unlink(missing_ok=True)
+            continue
+        feitos.append(conta)
+    return feitos
+
+
+def _trocar_binding_de_entrada(texto: str, entrada: str, antes: str, depois: str) -> str:
+    """Troca um binding somente na entrada Steam Input indicada, não no template inteiro."""
+    padrao = rf'("{re.escape(entrada)}"\s*\{{.*?"binding"\s*"?){re.escape(antes)}'
+    return re.sub(padrao, lambda m: m.group(1) + depois, texto, count=1, flags=re.DOTALL)
+
+
+def _trocar_binding_de_grupo(texto: str, grupo: int, antes: str, depois: str) -> str:
+    padrao = rf'("id"\s*"{grupo}".*?"binding"\s*"?){re.escape(antes)}'
+    return re.sub(padrao, lambda m: m.group(1) + depois, texto, count=1, flags=re.DOTALL)
+
+
+def _layout_controle(texto: str) -> str:
+    """Adapta o modelo Web Browser às ações declaradas pelo Commander Play."""
+    # B fecha a página; L1/R1 trocam abas. O template de navegador trata os
+    # três como histórico, o que deixa os ombros sem efeito dentro do Play.
+    texto = _trocar_binding_de_entrada(texto, "button_b", "mouse_button BACK, ◀️", "key_press ESCAPE, ◀️")
+    texto = _trocar_binding_de_entrada(texto, "left_bumper", "mouse_button BACK, ◀️", "key_press PAGE_UP")
+    texto = _trocar_binding_de_entrada(texto, "right_bumper", "mouse_button FORWARD, ▶️", "key_press PAGE_DOWN")
+    # L2/R2 não são ações do Play. Não devem acionar os cliques esquerdo e
+    # direito que o modelo Web Browser associa aos gatilhos.
+    texto = _trocar_binding_de_grupo(texto, 4, "mouse_button RIGHT", "key_press F24")
+    return _trocar_binding_de_grupo(texto, 5, "mouse_button LEFT", "key_press F24")
+
+
 def instalar_atalho(paths, linhas: list[str], home: Path | None = None) -> Path:
     """Escreve o lançador e pede ao plugin do Decky o atalho "Commander Play" na Steam (uma vez)."""
     from . import api, plugin_bridge
@@ -1108,12 +1185,14 @@ def instalar_atalho(paths, linhas: list[str], home: Path | None = None) -> Path:
     alvo.parent.mkdir(parents=True, exist_ok=True)
     alvo.write_text(script_lancador(Path(__file__).resolve().parents[1], api.PORTA), "utf-8")
     alvo.chmod(0o755)
+    if instalar_layout_controle(home):
+        linhas.append("Commander Play: layout Steam Input de navegação instalado")
     if LANCADOR in plugin_bridge.known(paths) or LANCADOR in plugin_bridge.pending(paths):
         linhas.append("Commander Play: lançador atualizado")
         if aplicar_arte(paths, home):
             linhas.append("Commander Play: artes aplicadas na Steam")
         return alvo
-    n = plugin_bridge.enqueue(paths, [{"AppName": "Commander Play", "exe": f'"{alvo}"', "StartDir": f'"{alvo.parent}/"',
+    n = plugin_bridge.enqueue(paths, [{"AppName": NOME_ATALHO, "exe": f'"{alvo}"', "StartDir": f'"{alvo.parent}/"',
                                        "LaunchOptions": LANCADOR}], with_art=False)
     linhas.append("Commander Play: atalho pedido ao plugin da Steam" if n else "Commander Play: atalho já na fila")
     return alvo

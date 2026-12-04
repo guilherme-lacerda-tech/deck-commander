@@ -257,6 +257,32 @@ async function carregarPerfil() {
   c.querySelector(".chip")?.focus();
 }
 
+// ---------------------------------------------------------------------------------------------- ports nativos
+async function carregarNative() {
+  const corpo = $("#native-corpo");
+  corpo.replaceChildren(el("p", { class: "carregando" }, "Carregando ports nativos…"));
+  const dados = await api("/v1/play/native");
+  if (dados.erro) { corpo.replaceChildren(el("p", { class: "falha" }, dados.erro)); return; }
+  const instalar = (p) => el("button", { class: "btn f", onclick: async () => {
+    if (!window.confirm("Instalar esta edição experimental no Deck? Ela não será a opção padrão de jogar.")) return;
+    const r = await api("/v1/play/acao", { acao: "instalar_native_experimental", projeto: p.id, confirmar: true });
+    aviso(r.texto || r.erro || "ok", !r.ok);
+  } }, "Instalar experimental no Deck");
+  const projetos = (dados.projetos || []).map((p) => el("section", { class: "secao native-projeto" },
+    el("h2", null, p.titulo),
+    el("p", null, `${p.origem === "comunidade" ? "Port da comunidade" : "Port automático"} · ${p.edicao}`),
+    el("p", { class: "apoio" }, `Estado: ${p.estado} · revisão: ${p.revisao || "não informada"}`),
+    p.etapas_comprovadas?.length ? el("p", { class: "apoio" }, `Comprovado: ${p.etapas_comprovadas.length} etapa(s).`) : null,
+    p.bloqueios?.length ? el("p", { class: "apoio" }, `Bloqueios: ${p.bloqueios.length}.`) : null,
+    p.estado === "EXPERIMENTAL" ? el("p", { class: "apoio" }, "Experimental: não substitui a forma padrão de jogar.") : null,
+    p.pode_instalar_experimental ? instalar(p) : null,
+    !p.pode_jogar ? el("p", { class: "apoio" }, "Sem botão de jogar até a certificação.") : null));
+  corpo.replaceChildren(el("h1", null, "Ports nativos"),
+    el("p", { class: "apoio" }, "Status dos ports sem alterar sua biblioteca padrão."),
+    ...(projetos.length ? projetos : [el("p", { class: "vazio" }, "Nenhum port nativo cadastrado.")]));
+  focarPrimeiro();
+}
+
 // ---------------------------------------------------------------------------------------------- busca
 let tBusca;
 $("#q").addEventListener("input", () => {
@@ -520,12 +546,17 @@ function irAba(nome) {
   else if (nome === "descobrir") carregarDescobrir();
   else if (nome === "agora") carregarAgora();
   else if (nome === "perfil") carregarPerfil();
+  else if (nome === "native") carregarNative();
   else if (nome === "buscar") $("#q").focus();
   else focarPrimeiro();
 }
 for (const b of document.querySelectorAll(".aba")) b.addEventListener("click", () => irAba(b.dataset.aba));
-const ABAS = ["inicio", "descobrir", "agora", "lista", "buscar", "perfil"];
+const ABAS = ["inicio", "descobrir", "agora", "lista", "native", "buscar", "perfil"];
 const abaAtual = () => ABAS.find((a) => !document.getElementById(a).hidden) || "inicio";
+function mudarAba(passo) {
+  const i = ABAS.indexOf(abaAtual());
+  irAba(ABAS[(i + passo + ABAS.length) % ABAS.length]);
+}
 
 // ---------------------------------------------------------------------------------------------- navegação espacial
 function focaveis() {
@@ -609,12 +640,28 @@ function acharItem(titulo) {
   return null;
 }
 
-document.addEventListener("keydown", (e) => {
-  const map = { ArrowRight: "dir", ArrowLeft: "esq", ArrowDown: "baixo", ArrowUp: "cima" };
-  const campo = e.target.tagName === "INPUT";
-  if (map[e.key] && !(campo && (e.key === "ArrowLeft" || e.key === "ArrowRight"))) { e.preventDefault(); mover(map[e.key]); }
-  else if (e.key === "Escape" || e.key === "Backspace" && !campo) { e.preventDefault(); voltar(); }
-});
+function ativarFoco() {
+  const alvo = document.activeElement;
+  if (alvo && typeof alvo.click === "function") alvo.click();
+  else { focarPrimeiro(); document.activeElement?.click?.(); }
+}
+function teclaDoControle(e) {
+  // Steam Input pode chegar como teclado no navegador do modo jogo.
+  const campo = e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA";
+  const map = { ArrowRight: "dir", ArrowLeft: "esq", ArrowDown: "baixo", ArrowUp: "cima",
+    Right: "dir", Left: "esq", Down: "baixo", Up: "cima" };
+  const direcao = map[e.key] || map[e.code];
+  if (direcao && !(campo && (direcao === "esq" || direcao === "dir"))) { e.preventDefault(); mover(direcao); return; }
+  if (campo) return;
+  if (["PageUp", "L1", "GamepadL1"].includes(e.key) || ["PageUp", "GamepadL1"].includes(e.code)) { e.preventDefault(); mudarAba(-1); return; }
+  if (["PageDown", "R1", "GamepadR1"].includes(e.key) || ["PageDown", "GamepadR1"].includes(e.code)) { e.preventDefault(); mudarAba(1); return; }
+  if (["Enter", "NumpadEnter", " ", "Spacebar", "Accept", "GamepadA"].includes(e.key)) { e.preventDefault(); ativarFoco(); return; }
+  if (["Escape", "BrowserBack", "Cancel", "GamepadB", "Backspace"].includes(e.key)) { e.preventDefault(); voltar(); return; }
+  if (["y", "Y", "GamepadY"].includes(e.key)) { e.preventDefault(); acaoY(); return; }
+  if (["x", "X", "GamepadX"].includes(e.key)) { e.preventDefault(); acaoX(); }
+}
+document.addEventListener("keydown", teclaDoControle, true);
+window.addEventListener("gamepadconnected", () => setTimeout(focarPrimeiro, 0));
 
 // controle (Gamepad API): A=0 B=1 X=2 Y=3 LB=4 RB=5, direcional 12-15, analógico esquerdo
 const REP = { atraso: 380, passo: 120 };
@@ -626,21 +673,30 @@ function botao(id, ativo, fn, repetir) {
   else if (ativo && repetir && agora > s.t) { fn(); s.t = agora + REP.passo; }
   s.ativo = ativo;
 }
+function gamepads() {
+  try { return navigator.getGamepads?.() || navigator.webkitGetGamepads?.() || []; } catch (e) { return []; }
+}
+function botaoPressionado(g, i) {
+  const b = g.buttons && g.buttons[i];
+  return !!(b && (b.pressed || Number(b.value) > 0.55));
+}
 function laco() {
-  for (const g of navigator.getGamepads ? navigator.getGamepads() : []) {
+  for (const g of gamepads()) {
     if (!g) continue;
-    const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed);
-    const ax = g.axes[0] || 0, ay = g.axes[1] || 0;
-    botao("dir", b(15) || ax > 0.55, () => mover("dir"), true);
-    botao("esq", b(14) || ax < -0.55, () => mover("esq"), true);
-    botao("baixo", b(13) || ay > 0.55, () => mover("baixo"), true);
-    botao("cima", b(12) || ay < -0.55, () => mover("cima"), true);
-    botao("a", b(0), () => document.activeElement && document.activeElement.click());
-    botao("b", b(1), voltar);
-    botao("y", b(3), acaoY);
-    botao("x", b(2), acaoX);
-    botao("lb", b(4), () => irAba(ABAS[(ABAS.indexOf(abaAtual()) + ABAS.length - 1) % ABAS.length]));
-    botao("rb", b(5), () => irAba(ABAS[(ABAS.indexOf(abaAtual()) + 1) % ABAS.length]));
+    // Steam Deck normalmente segue o mapeamento padrão (12–15), mas alguns
+    // layouts expõem o direcional como eixos 6/7 e apenas atualizam `value`.
+    const ax = Number(g.axes?.[0]) || 0, ay = Number(g.axes?.[1]) || 0;
+    const dx = Number(g.axes?.[6]) || 0, dy = Number(g.axes?.[7]) || 0;
+    botao("dir", botaoPressionado(g, 15) || ax > 0.55 || dx > 0.55, () => mover("dir"), true);
+    botao("esq", botaoPressionado(g, 14) || ax < -0.55 || dx < -0.55, () => mover("esq"), true);
+    botao("baixo", botaoPressionado(g, 13) || ay > 0.55 || dy > 0.55, () => mover("baixo"), true);
+    botao("cima", botaoPressionado(g, 12) || ay < -0.55 || dy < -0.55, () => mover("cima"), true);
+    botao("a", botaoPressionado(g, 0), ativarFoco);
+    botao("b", botaoPressionado(g, 1), voltar);
+    botao("y", botaoPressionado(g, 3), acaoY);
+    botao("x", botaoPressionado(g, 2), acaoX);
+    botao("lb", botaoPressionado(g, 4), () => mudarAba(-1));
+    botao("rb", botaoPressionado(g, 5), () => mudarAba(1));
     break;
   }
   requestAnimationFrame(laco);

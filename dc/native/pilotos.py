@@ -28,6 +28,10 @@ REGISTROS = (
      {"relatorio": "docs/native-engine/PILOTO_GOW.md"}),
     ("gow-ps2-automatico", "comparacao_deck_pendente", "pendente", "Port automático e comparação na mesma cena aguardam autorização para o experimento e teste físico no Deck.",
      {"relatorio": "docs/native-engine/PILOTO_GOW.md"}),
+    ("gow-ps2-vnnc1", "compatibilidade_texto", "comprovado", "O .text do SCUS_973.99 dublado coincide com o perfil do gow-native-pc v0.6.1; a diferença de hashes integrais está nos dados do disco.",
+     {"relatorio": "docs/native-engine/GOW_CANDIDATO_VNNC1_2026-12-02.md", "text_sha1": "8c6e61a95e84e88b01a0cea25b3824cf6b2cbe00", "versao": "v0.6.1"}),
+    ("gow-ps2-vnnc1", "build_linux_wsl", "bloqueio", "O preflight passou, mas o launcher Linux não configura sem Qt6 >= 6.5 no WSL. Não foram instaladas dependências nem gerado jogo.",
+     {"relatorio": "docs/native-engine/GOW_CANDIDATO_VNNC1_2026-12-02.md", "bloqueio": "Qt6 ausente"}),
 )
 
 # Snapshot lido do cache real em D:\DeckCommander\native\remaster\gow1\saida-tv

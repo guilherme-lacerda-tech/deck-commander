@@ -1,0 +1,38 @@
+diff --git a/engine/runtime/PS2Recomp/ps2xRuntime/src/lib/gs/gpu/gs_hw_backend.cpp b/engine/runtime/PS2Recomp/ps2xRuntime/src/lib/gs/gpu/gs_hw_backend.cpp
+index 0000000..0000000 100644
+--- a/engine/runtime/PS2Recomp/ps2xRuntime/src/lib/gs/gpu/gs_hw_backend.cpp
++++ b/engine/runtime/PS2Recomp/ps2xRuntime/src/lib/gs/gpu/gs_hw_backend.cpp
+@@ -1606,8 +1606,18 @@ namespace ps2x::gs
+         static int texDumped = 0;
+         if (texDumped < texDumpLimit && s.textureWidth > 16)
+         {
+             char name[96];
+-            std::snprintf(name, sizeof(name), "gs_hw_tex_%02d_tbp%x_psm%u_%ux%u.ppm", texDumped++, t.tbp0, t.psm, s.textureWidth, s.textureHeight);
++            PackKey key;
++            if (pcsx2Key(s, tex, key))
++            {
++                if (key.pal)
++                    std::snprintf(name, sizeof(name), "%016llx-%016llx-%08x.ppm", static_cast<unsigned long long>(key.tex), static_cast<unsigned long long>(key.pal), key.bits);
++                else
++                    std::snprintf(name, sizeof(name), "%016llx-%08x.ppm", static_cast<unsigned long long>(key.tex), key.bits);
++            }
++            else
++                std::snprintf(name, sizeof(name), "unmapped-%02d_tbp%x_psm%u_%ux%u.ppm", texDumped, t.tbp0, t.psm, s.textureWidth, s.textureHeight);
++            ++texDumped;
+             if (FILE *f = std::fopen(name, "wb"))
+             {
+                 std::fprintf(f, "P6 %u %u 255 ", s.textureWidth, s.textureHeight);
+diff --git a/tools/test/session-game-smoke.py b/tools/test/session-game-smoke.py
+index 0000000..0000000 100644
+--- a/tools/test/session-game-smoke.py
++++ b/tools/test/session-game-smoke.py
+@@ -31,3 +31,4 @@
+ parser.add_argument("--fxaa", action="store_true", help="Exercise the launcher's FXAA setting")
++parser.add_argument("--texture-dump", type=int, default=0, choices=range(0, 257), help="Dump a bounded number of PCSX2-keyed source textures for remaster authoring")
+ args = parser.parse_args()
+@@ -91,3 +92,5 @@
+            GOW_GS_EARLY_FINISH="1" if args.early_finish else "0", TOBIICHI_FXAA="1" if args.fxaa else "0",
+            TOBIICHI_ANCHO="1280", TOBIICHI_ALTO="720", TOBIICHI_VENTANA_FPS=str(args.host_fps))
++if args.texture_dump:
++    env["GOW_GS_HW_TEXDUMP"] = str(args.texture_dump)
+ if args.normal_boot:

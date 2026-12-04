@@ -147,6 +147,19 @@ def test_frontend_so_chama_rotas_que_existem():
     assert "window.confirm" in js and "Instalar experimental no Deck" in js
 
 
+def test_frontend_aceita_setas_e_direcional_do_steam_input():
+    """O Play não pode depender de um único formato que o Steam Input exponha."""
+    js = (Path(api.PLAY_DIR) / "play.js").read_text("utf-8")
+    for tecla in ('ArrowRight: "dir"', 'ArrowLeft: "esq"', 'Right: "dir"', 'Left: "esq"'):
+        assert tecla in js
+    assert "g.axes?.[6]" in js and "g.axes?.[7]" in js
+    assert "botaoPressionado" in js and "navigator.webkitGetGamepads" in js
+    assert '"Accept", "GamepadA"' in js and '"Cancel", "GamepadB"' in js
+    assert "gamepadconnected" in js
+    assert '"PageUp", "L1", "GamepadL1"' in js
+    assert '"PageDown", "R1", "GamepadR1"' in js and "mudarAba" in js
+
+
 def test_atalho_na_steam_uma_vez_e_script_seguro(paths, tmp_path):
     linhas = []
     alvo = play.instalar_atalho(paths, linhas, home=tmp_path / "home")
@@ -157,6 +170,31 @@ def test_atalho_na_steam_uma_vez_e_script_seguro(paths, tmp_path):
     assert plugin_bridge.pending(paths) == ["commander-play"]
     play.instalar_atalho(paths, linhas, home=tmp_path / "home")
     assert plugin_bridge.pending(paths) == ["commander-play"] and linhas[-1] == "Commander Play: lançador atualizado"
+
+
+def test_layout_steam_input_do_play_usa_setas_e_escape(tmp_path):
+    home = tmp_path / "home"
+    modelo = home / ".local/share/Steam/controller_base/templates/controller_neptune_webbrowser.vdf"
+    modelo.parent.mkdir(parents=True)
+    modelo.write_text('''"controller_mappings"
+{
+"button_b" { "binding" "mouse_button BACK, ◀️" }
+"left_bumper" { "binding" "mouse_button BACK, ◀️" }
+"right_bumper" { "binding" "mouse_button FORWARD, ▶️" }
+"id" "4" "binding" "mouse_button RIGHT"
+"id" "5" "binding" "mouse_button LEFT"
+}''', "utf-8")
+    base = home / ".local/share/Steam/steamapps/common/Steam Controller Configs/42/config"
+    base.mkdir(parents=True)
+    (base / "configset_controller_neptune.vdf").write_text('"controller_config"\n{\n}\n', "utf-8")
+    (home / ".local/share/Steam/userdata/42").mkdir(parents=True)
+    assert play.instalar_layout_controle(home) == ["42"]
+    layout = (base / "commander play/controller_neptune.vdf").read_text("utf-8")
+    assert "key_press ESCAPE" in layout and "key_press PAGE_UP" in layout and "key_press PAGE_DOWN" in layout
+    assert layout.count("key_press F24") == 2
+    from dc import vdf
+    assert vdf.load_text((base / "configset_controller_neptune.vdf").read_text("utf-8"))["controller_config"]["commander play"] == {"autosave": "1"}
+    assert play.instalar_layout_controle(home) == []  # não sobrescreve ajuste posterior do dono
 
 
 def test_artes_do_atalho_vao_para_a_pasta_de_capas_da_steam(paths, tmp_path):

@@ -12,6 +12,7 @@ ARQUIVO = "native/projetos.json"
 PROJETOS_INICIAIS = (
     {"id": "soh-oot", "titulo": "Ship of Harkinian — Zelda: Ocarina of Time", "revisao": "NTSC 1.2", "metodo": "port de fonte", "origem": "comunidade"},
     {"id": "gow-ps2-comunidade", "titulo": "God of War", "revisao": "PS2", "metodo": "recompilação estática", "origem": "comunidade"},
+    {"id": "gow-ps2-vnnc1", "titulo": "God of War", "revisao": "NTSC-U SCUS-97399", "metodo": "recompilação estática", "origem": "comunidade"},
     {"id": "gow-ps2-automatico", "titulo": "God of War", "revisao": "PS2", "metodo": "recompilação estática", "origem": "automático"},
     {"id": "dmc-ps2-automatico", "titulo": "Devil May Cry 1 / Devil May Cry 3 Special Edition", "revisao": "PS2", "metodo": "recompilação estática", "origem": "automático"},
 )

@@ -236,9 +236,9 @@ def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
 def _play(paths, metodo, sub, q, corpo):
     from . import play
     if metodo == "GET" and sub == "native":
-        if not q.get("titulo"):
-            return 400, {"erro": "falta o título"}
         from .native import consulta
+        if not q.get("titulo"):
+            return 200, {"projetos": consulta.todos(paths)}
         return 200, consulta.por_titulo(paths, q["titulo"])
     if metodo == "GET" and sub == "home":
         return 200, play.home(paths)

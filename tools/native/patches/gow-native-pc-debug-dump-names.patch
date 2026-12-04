@@ -1,0 +1,38 @@
+diff --git a/engine/runtime/PS2Recomp/ps2xRuntime/src/lib/gs/gpu/gs_hw_backend.cpp b/engine/runtime/PS2Recomp/ps2xRuntime/src/lib/gs/gpu/gs_hw_backend.cpp
+--- a/engine/runtime/PS2Recomp/ps2xRuntime/src/lib/gs/gpu/gs_hw_backend.cpp
++++ b/engine/runtime/PS2Recomp/ps2xRuntime/src/lib/gs/gpu/gs_hw_backend.cpp
+@@ -1604,20 +1604,34 @@ namespace ps2x::gs
+         decodeDirect(s, pixels);
+         ++stats.directDecodes;
+         stats.directTexels += static_cast<uint64_t>(pixels.size());
+         static int texDumped = 0;
+         if (texDumped < texDumpLimit && s.textureWidth > 16)
+         {
++            const int dumpNo = texDumped++;
++            const bool debugNames = std::getenv("GOW_GS_HW_TEXDUMP_DEBUG") != nullptr;
+             char name[96];
+             PackKey key;
+             if (pcsx2Key(s, tex, key))
+             {
+                 if (key.pal)
+-                    std::snprintf(name, sizeof(name), "%016llx-%016llx-%08x.ppm", static_cast<unsigned long long>(key.tex), static_cast<unsigned long long>(key.pal), key.bits);
++                {
++                    if (debugNames)
++                        std::snprintf(name, sizeof(name), "probe_%03d_%016llx-%016llx-%08x.ppm", dumpNo, static_cast<unsigned long long>(key.tex), static_cast<unsigned long long>(key.pal), key.bits);
++                    else
++                        std::snprintf(name, sizeof(name), "%016llx-%016llx-%08x.ppm", static_cast<unsigned long long>(key.tex), static_cast<unsigned long long>(key.pal), key.bits);
++                }
+                 else
+-                    std::snprintf(name, sizeof(name), "%016llx-%08x.ppm", static_cast<unsigned long long>(key.tex), key.bits);
++                {
++                    if (debugNames)
++                        std::snprintf(name, sizeof(name), "probe_%03d_%016llx-%08x.ppm", dumpNo, static_cast<unsigned long long>(key.tex), key.bits);
++                    else
++                        std::snprintf(name, sizeof(name), "%016llx-%08x.ppm", static_cast<unsigned long long>(key.tex), key.bits);
++                }
+             }
+             else
+-                std::snprintf(name, sizeof(name), "unmapped-%02d_tbp%x_psm%u_%ux%u.ppm", texDumped, t.tbp0, t.psm, s.textureWidth, s.textureHeight);
+-            ++texDumped;
++                std::snprintf(name, sizeof(name), "unmapped-%03d_tbp%x_psm%u_%ux%u.ppm", dumpNo, t.tbp0, t.psm, s.textureWidth, s.textureHeight);
+             if (FILE *f = std::fopen(name, "wb"))

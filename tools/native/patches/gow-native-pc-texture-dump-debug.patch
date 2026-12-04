@@ -1,0 +1,14 @@
+diff --git a/tools/test/session-game-smoke.py b/tools/test/session-game-smoke.py
+--- a/tools/test/session-game-smoke.py
++++ b/tools/test/session-game-smoke.py
+@@ -31,6 +31,7 @@
+ parser.add_argument("--fxaa", action="store_true", help="Exercise the launcher's FXAA setting")
+ parser.add_argument("--texture-dump", type=int, default=0, choices=range(0, 257), help="Dump a bounded number of PCSX2-keyed source textures for remaster authoring")
++parser.add_argument("--texture-dump-debug", action="store_true", help="Enumerate diagnostic texture dumps without changing normal pack filenames")
+ args = parser.parse_args()
+@@ -94,6 +95,8 @@
+ if args.texture_dump:
+     env["GOW_GS_HW_TEXDUMP"] = str(args.texture_dump)
++if args.texture_dump_debug:
++    env["GOW_GS_HW_TEXDUMP_DEBUG"] = "1"
+ if args.normal_boot:

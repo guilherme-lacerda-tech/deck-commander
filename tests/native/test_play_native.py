@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import json
+
 import pytest
 
 from dc import api
@@ -22,6 +25,8 @@ def test_rota_native_exige_mesma_autorizacao_do_play(paths):
         "gow-ps2-comunidade", "gow-ps2-comunidade--enhanced", "gow-ps2-automatico",
     }
     assert all(p["estado"] != "CERTIFICADO" and not p["pode_jogar"] for p in corpo["projetos"])
+    codigo, corpo = api.rotear(paths, "GET", "/v1/play/native", None, "deck")
+    assert codigo == 200 and {p["id"] for p in corpo["projetos"]} >= {"soh-oot", "gow-ps2-comunidade"}
 
 
 def test_evidencias_dos_pilotos_e_comparacao_estatica(paths):
@@ -54,6 +59,43 @@ def test_snapshot_de_video_vira_tarefa_enhanced_sem_dizer_que_integrou(paths):
     assert enhanced["edicao"] == "Enhanced" and enhanced["estado"] == "EM_ANALISE"
     assert any("Ainda em staging; não integrado" in item["texto"] for item in enhanced["etapas_comprovadas"])
     assert any("ainda lê PSS/PSW do disco" in item["texto"] for item in enhanced["pendencias"])
+
+
+def test_cache_de_video_exige_artefato_integro_antes_da_evidencia(paths, tmp_path):
+    video = tmp_path / "abertura.PSS.tv.mp4"
+    video.write_bytes(b"mp4 de teste")
+    cache = {
+        "ABERTURA.PSS": {
+            "chave": "entrada|modelo|v1|tv", "quadros": 120, "segundos": 4.0,
+            "fps_processamento": 30.0, "entrada": "640x480", "saida": "1440x1080",
+            "arquivo": video.name, "sha256_saida": hashlib.sha256(video.read_bytes()).hexdigest(),
+        },
+        "ABERTURA.PSW": {
+            "chave": "entrada|modelo|v1|tv", "quadros": 120, "segundos": 4.0,
+            "fps_processamento": 30.0, "entrada": "640x480", "saida": "1440x1080",
+            "arquivo": video.name, "sha256_saida": hashlib.sha256(video.read_bytes()).hexdigest(),
+            "reaproveitado_de": "ABERTURA.PSS",
+        },
+    }
+    arquivo = tmp_path / "cache.json"
+    arquivo.write_text(json.dumps(cache), "utf-8")
+
+    assert processamento_video.registrar_arquivo(paths, arquivo)["entradas"] == 2
+    video.write_bytes("corrupção".encode())
+    with pytest.raises(ValueError, match="hash divergente"):
+        processamento_video.registrar_arquivo(paths, arquivo)
+
+
+def test_cache_de_video_recusa_saida_fora_do_staging(paths, tmp_path):
+    arquivo = tmp_path / "cache.json"
+    arquivo.write_text(json.dumps({"ABERTURA.PSS": {
+        "chave": "entrada|modelo|v1|tv", "quadros": 1, "segundos": 1.0,
+        "fps_processamento": 1.0, "entrada": "640x480", "saida": "1440x1080",
+        "arquivo": "../fora.mp4", "sha256_saida": "0" * 64,
+    }}), "utf-8")
+
+    with pytest.raises(ValueError, match="inseguro"):
+        processamento_video.registrar_arquivo(paths, arquivo)
 
 
 def test_play_instala_experimental_so_com_confirmacao_e_sem_jogar(paths, monkeypatch):
