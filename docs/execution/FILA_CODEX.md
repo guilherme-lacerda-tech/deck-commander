@@ -114,6 +114,12 @@ testes + ruff a cada commit, diário em docs/native-engine/DIARIO_CODEX.md. Se o
    (`dc/traducao/comunidade.py`) ANTES do build do port, e o que fazer quando o patch muda o executável.
 9. Depois disso: revise o seu próprio código da etapa 1-8 procurando bugs, e siga a diretriz (Fases D→G).
 
+## 📌 QUANDO O PRODUTO VOLTAR: busca de tradução SÓ SOB DEMANDA (dono, 04/12)
+A tarefa agendada "procurar tradução da comunidade" (a cada 2 h) foi DESLIGADA: abria uma sessão do Claude 12×/dia
+mesmo sem jogo novo. Refazer na lógica dos ports nativos: só roda quando um jogo é baixado/recebido. O `receber`
+(dc/receber.py) já põe o jogo na fila `procurar` (dc/traducao/comunidade.py); falta o gatilho: ao entrar item novo
+na fila, o agente do PC dispara UMA rodada de busca (e nada quando a fila está vazia).
+
 ## ⛔ FREIO DO DONO (30/11): leia docs/native-engine/PERFIS_DISPOSITIVOS.md — Remaster só cinemáticas até um port rodar e ser MEDIDO no Deck; toda melhoria tem variante por dispositivo.
 
 ## 🎨 RADAR: COMMANDER REMASTER (pedido do dono 30/11 — no radar, não agora)
