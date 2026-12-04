@@ -1,0 +1,91 @@
+import json
+import itertools
+import pytest
+from dc import empresa_lab as lab, empresa_worker as worker
+
+@pytest.mark.parametrize('src,args,expected',[
+    ('min(5,max(0,x))',(-2,),0),('min(5,max(0,x))',(9,),5),('1 << x',(16,),65536),('128 >> x',(2,),32),('abs(x)',(-2,),2),('x and 4',(0,),0),('x and 4',(1,),4),('x or 9',(2,),2),('0 and (1//0)',(0,),0),('1 or (1//0)',(0,),1),
+])
+def test_restricted_python_semantics(src,args,expected):
+    assert lab.expression(src,('x',))(args)==expected
+
+@pytest.mark.parametrize('src',['open("x")','min(1,2,key=1)','min(1,2,3,4,5,6,7,8,9)','min(1)','abs(1,2)','min.__call__(1,2)','(1 if 1 else __import__("os"))','1 << 61','1 << -1'])
+def test_unsafe_or_out_of_range(src):
+    with pytest.raises((ValueError,SyntaxError)): lab.expression(src,('x',))((1,))
+
+@pytest.mark.parametrize('case_id,src',[('sign_extend','value - (1 << bits) if value >= (1 << (bits-1)) else value'),('game_health','max(0,min(max_health,health-damage))'),('tilemap_bounds','y*width+x if 0<=x<width and 0<=y<height else -1')])
+def test_correct_old_rejections_now_work(case_id,src):
+    c=lab.CASES[case_id]; assert lab.score(c,src,'public')['failed']==lab.score(c,src,'private')['failed']==0
+
+def test_tilemap_truthiness_still_fails():
+    c=lab.CASES['tilemap_bounds']; assert lab.score(c,'0<=x<width and 0<=y<height and y*width+x or -1','private')['failed']>0
+
+@pytest.mark.parametrize('cid',[c for c in lab.CASES if c.startswith('screen_')])
+def test_new_cases_have_disjoint_holdout_and_bad_baseline(cid):
+    c=lab.CASES[cid]; assert c['public'] and c['private']; assert not(set(c['public'])&set(c['private'])); assert lab.score(c,c['baseline'],'public')['failed']>0; assert all(type(c['oracle'](*v)) is int for v in c['public']+c['private'])
+
+def test_all_profiles_have_initial_probe():
+    profiles={p['id'] for p in worker.catalogo()['perfis']}; assert len(profiles)==122; assert {p for _,p in lab.LAB_TASKS.values()}==profiles; assert len(lab.LAB_TASKS)==123
+
+def test_auditor_executes_real_candidate_and_rejects_fake_claims():
+    calls=[]; candidates=['400 if size < 1 or size > 4096 else 409 if revision != expected else 200','409 if revision != expected else 400 if size < 1 or size > 4096 else 200','400 if size < 1 or size >= 4096 else 409 if revision != expected else 200']; answers=iter([{'verdict':'CLEAN','counterexample':[]},{'verdict':'DEFECT','counterexample':[11,12,0]},{'verdict':'DEFECT','counterexample':[11,11,4096]}])
+    def call(p,m,q):
+        calls.append(q)
+        return {'vectors':[[11,12,0],[11,11,4096]]} if 'Não dê veredito' in q else next(answers)
+    res=lab.audit_assisted({'id':'G02'},['fake'],call,candidates=candidates); assert res['passed'] and len(calls)==6; assert res['attempts'][1]['tool_results'][0]['candidate_output']==409
+    def wrong(p,m,q): return {'vectors':[[11,11,0]]} if 'Não dê veredito' in q else {'verdict':'CLEAN','counterexample':[]}
+    assert not lab.audit_assisted({'id':'G02'},['fake'],wrong,candidates=candidates)['passed']
+
+def test_auditor_false_counterexample_fails():
+    def call(p,m,q): return {'vectors':[[1,1,0]]} if 'Não dê veredito' in q else {'verdict':'DEFECT','counterexample':[1,1,0]}
+    assert not lab.audit_assisted({'id':'G02'},['fake'],call)['passed']
+
+def test_migration_preserves_v2_pass_and_requeues_failure(tmp_path):
+    row=lambda id,state:{'id':id,'acao':'prova_vertical_lab','responsavel':id[7:10],'estado':state,'ultima_evidencia':{'lab_evidence':'prior'},'evidencias':[{'old':1}]}
+    f={'produto':'SUSPENSO','empresa_lab_version':'lab-v2','tarefas':[row('EV-LAB-B02','CONCLUIDA'),row('EV-LAB-G02','FALHOU'),{'id':'EV-009','estado':'CONCLUIDA','acao':'org_piloto_software'}]}
+    worker.migrar_lab(f,tmp_path/'log'); worker.migrar_lab(f,tmp_path/'log'); assert f['tarefas'][0]['estado']=='CONCLUIDA' and f['tarefas'][1]['estado']=='PENDENTE'; assert sum(t['id']==lab.TEAM_TASK_ID for t in f['tarefas'])==1; assert f['produto']=='SUSPENSO'
+
+def test_team_handoff_and_real_review_gate(tmp_path):
+    profiles=[{'id':'A02','permissoes':['R']},{'id':'B02','permissoes':['W']},{'id':'G02','permissoes':['R']}]; seen=[]
+    def call(p,m,q):
+        seen.append((p['id'],q))
+        if p['id']=='A02': return {'tests':[{'input':[1,1,1],'expected':422},{'input':[1,2,2],'expected':412},{'input':[1,1,2],'expected':204}]}
+        if p['id']=='B02': return {'expression':'422 if not 2<=size<=1024 else 412 if revision!=expected else 204'}
+        if 'Não dê veredito' in q: return {'vectors':[[1,1,1],[1,1,2]]}
+        if 'Candidato: 412 if revision' in q: return {'verdict':'DEFECT','counterexample':[1,1,1]}
+        return {'verdict':'CLEAN','counterexample':[]}
+    res=lab.team_pilot({'id':lab.TEAM_TASK_ID},profiles,tmp_path,call=call,models=['fake']); assert res['ok']; assert any('Handoff validado' in q for p,q in seen if p=='B02'); assert {p for p,_ in seen}=={'A02','B02','G02'}
+    def bad(p,m,q):
+        if p['id']=='G02' and 'Não dê veredito' not in q: return {'verdict':'CLEAN','counterexample':[]}
+        return call(p,m,q)
+    assert not lab.team_pilot({'id':lab.TEAM_TASK_ID},profiles,tmp_path,call=bad,models=['fake'])['ok']
+
+
+def test_auditoria_aceita_vetores_nomeados_e_aprova_auditor_correto():
+    """04/12 (EV-LAB-G02): os modelos trocavam a ordem posicional (revision, expected, size). Com campos nomeados,
+    um auditor que acerta tem de passar; contrato, oráculo e casos privados não mudam."""
+    from dc import empresa_lab as L
+
+    def auditor(profile, model, prompt):
+        if 'Planeje' in prompt:
+            return {"vectors": [{"revision": 1, "expected": 1, "size": s} for s in (0, 1, 4095, 4096, 4097)]
+                    + [{"revision": 1, "expected": 2, "size": 0}, {"revision": 1, "expected": 2, "size": 1}],
+                    "reason": "fronteiras"}
+        cand = prompt.split("Candidato: ")[1].split("\n")[0]
+        if cand.startswith("409"):  # revisão antes do tamanho: size=0 com revisão diferente devolve 409, contrato pede 400
+            return {"verdict": "DEFECT", "counterexample": {"revision": 1, "expected": 2, "size": 0}, "reason": "precedência"}
+        if ">= 4096" in cand:
+            return {"verdict": "DEFECT", "counterexample": {"revision": 1, "expected": 1, "size": 4096}, "reason": "limite"}
+        return {"verdict": "CLEAN", "counterexample": {}, "reason": "ok"}
+
+    r = L.audit_assisted({"id": "G02"}, ["fake"], call=auditor)
+    assert r["passed"] is True
+    assert r["attempts"][0]["tool_results"][0]["input"] == {"revision": 1, "expected": 1, "size": 0}
+
+
+def test_auditoria_recusa_campos_errados():
+    from dc import empresa_lab as L
+    import pytest
+    with pytest.raises(ValueError):
+        L._ordenar({"rev": 1, "expected": 1, "size": 1}, ["revision", "expected", "size"])
+    assert L._ordenar([1, 2, 3], ["a", "b", "c"]) == [1, 2, 3]
