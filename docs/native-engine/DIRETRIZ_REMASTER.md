@@ -237,3 +237,10 @@ Minha visão é que o Native Engine e o Commander Remaster sejam partes de uma m
 Quero solicitar um jogo uma única vez e receber uma edição nativa, integralmente funcional, modernizada quando viável e otimizada para o hardware escolhido. Não quero gambiarra, emulação disfarçada, filtros superficiais ou funcionalidades ausentes. Prefiro esperar pelo resultado correto.
 
 Não recomece o projeto. Incorpore esta diretriz, registre a nova dependência integrada entre Native Engine e Remaster, preserve os requisitos anteriores e adicione a expansão à fila de desenvolvimento existente.
+# Consolidação de escopo — 02/12/2026
+
+Leia também `../governance/DIRETRIZES_PERMANENTES.md`. Port nativo, desempenho,
+resolução e upscale são baseline, não prova de remaster. A certificação exige
+modernização integrada e evidência comparativa no dispositivo-alvo; um runtime
+de comunidade permanece candidato experimental até superar os gates definidos
+no plano mestre.

@@ -1,13 +1,21 @@
 {
-  "phase": "PAUSED_BY_USER — relatório de paralisação",
+  "phase": "EMPRESA_E4/E5 — certificação individual e validação organizacional",
+  "empresa": {
+    "statute_version": "1.0",
+    "statute_date": "2026-12-03",
+    "statute_sha256": "892581470C08884F0D26E291C57D3BDB417676328D13F663597696F1E5DDD187",
+    "organizational_addendum_sha256": "8BD3058FB08843B842FCFF659E91C69FE213DF8CE35B40EF68F5407916098E07",
+    "checkpoint": "work/empresa-checkpoints/E0-20261203T115725",
+    "backlog_product_status": "SUSPENSO_REQUER_AUTORIZACAO_EXPLICITA",
+    "vendor_independence": "OBRIGATORIA: catalogo canonico config/empresa/perfis.json; adaptadores Codex/Claude/local; lease persistente de Engenheiro-Chefe"
+  },
   "current": [
-    "P0-NOME",
-    "integrar fluxo automático à release61158ce e validar Telegram/biblioteca"
+    "EMPRESA — implantação de governança, orquestração e qualidade"
   ],
   "baseline": "b8c48d3",
   "baseline_tests": "Windows: 1051 aprovados, 3 pulados, 94.86 s",
   "last": "VM: download Doom interrompido por SIGKILL; 1048576 bytes preservados e retomada Range exata, arquivo4196020 bytes validadoSHA, operação única em2 tentativas. 77 testes focados aprovados. Deck: bot ativo, Prowlarr3.1.0.5799 responde com1 indexadorInternetArchive, mas módulo catalogo_downloads ainda não instalado.",
-  "next": "Corrigir lentidão/fallback da busca real no InternetArchive e preparar release do fluxo por nome sobre61158ce; validar instalação na VM, implantar no Deck preservando saves e testar Telegram até biblioteca autenticada.",
+  "next": "Concluir EMP-003, 011–015, 017, 024, 026, 029–030 em fixtures; backlog de produto permanece suspenso.",
   "checkpoint_git": "d884e20",
   "automation": {
     "id": "retomar-o-deck-commander",
@@ -35,7 +43,7 @@
     "TokenTelegram existe no Deck; fluxo novo ainda não implantado",
     "ServidorDebian sem inventário de implantação identificado"
   ],
-  "resume": "NÃO EXECUTAR. Aguardar novo pedido explícito do usuário. A próxima etapa técnica anterior permanece em next como registro, sem autorização ativa.",
+  "resume": "NÃO EXECUTAR BACKLOG DE PRODUTO. Aguardar autorização explícita do proprietário; somente as fases EMPRESA são autorizadas.",
   "priority_override": "Regressão resolvida em27/11. Retomar P0-NOME no PC/VM. Não repetir abertura/fechamento do DMC para tarefa já concluída.",
   "tests": [
     "Windows suíte completa: 1080 passed, 3 skipped, 68.48 s",
@@ -91,7 +99,7 @@
     "report": "docs/execution/RELATORIO_PARALISACAO_2026-11-28.md"
   },
   "latest_investigation": "Busca Prowlarr/Cardigann pelo InternetArchive apresentou timeout emaprox100s. Mesma query direta comurllib noDeck respondeu emaprox0,9s. Correção/fallback e busca multiplataforma não foram concluídos antes da pausa.",
-  "status": "ACTIVE_CLAUDE",
+  "status": "EMPRESA_E4_EM_ANDAMENTO",
   "reassuncao": {
     "data": "2026-11-28",
     "agente": "Claude",

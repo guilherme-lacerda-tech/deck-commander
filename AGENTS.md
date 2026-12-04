@@ -1,6 +1,36 @@
 # Continuidade do Deck Commander
 
-> **REASSUMIDO POR CLAUDE EM 28/11/2026** (autorização do proprietário). A automação Codex `retomar-o-deck-commander` continua PAUSED e NÃO deve ser reativada (dois agentes no mesmo código). Estado atual: `docs/execution/RELATORIO_REASSUNCAO_2026-11-28.md` e `docs/execution/EXECUTION_STATE.json`. Pausa do Codex: `docs/execution/RELATORIO_PARALISACAO_2026-11-28.md`.
+> **PAUSA GLOBAL — EMPRESA VIRTUAL (03/12/2026):** por ordem explícita do
+> proprietário, toda fila de produto (incluindo Native Engine, GoW, remaster,
+> Commander Play e P0-NOME) está suspensa. A única fila autorizada é a
+> implantação da Empresa Virtual. Não retome backlog, automação ou experimento
+> de produto sem nova autorização explícita. Fonte canônica:
+> `Deck_Commander_Empresa_Virtual_Estatuto_e_Prompt_Codex.txt`, hash e estado
+> registrados em `docs/execution/EXECUTION_STATE.json`.
+
+> **Independência de fornecedor (03/12/2026):** a Empresa Virtual não pertence
+> ao Codex, Claude Code ou a um modelo local. O catálogo canônico está em
+> `config/empresa/perfis.json` e o estado auditável é mantido pelo núcleo
+> `dc.empresa_virtual`. `AGENTS.md`, `CLAUDE.md` e `LOCAL_AI.md` são somente
+> adaptadores; não podem duplicar contratos nem reativar produto. Uma lease
+> persistente de Engenheiro-Chefe impede duas lideranças escritoras simultâneas.
+
+> **Adendo 03 — validação organizacional (03/12/2026):** a qualificação de
+> perfis não prova a empresa como equipe. Antes do estado final, execute e
+> registre pilotos ORG com contratos pré-definidos, oráculos separados,
+> revisores independentes e comparação controlada. Não alegue superioridade
+> organizacional sem medição. Fonte e hash em
+> `docs/governance/ADENDO_03_VALIDACAO_ORGANIZACIONAL.md`.
+
+> **Diretriz vigente (02/12/2026):** `docs/governance/DIRETRIZES_PERMANENTES.md`
+> prevalece sobre este e outros históricos conflitantes. A retomada do Codex é
+> permitida apenas pelo mecanismo seguro e explicitamente vinculado descrito
+> nesse documento; não reative automações antigas nem conecte chats da aplicação
+> a sessões sem associação oficial verificável.
+
+Consulte `docs/execution/PLANO_MESTRE_2026-12-02.md` antes de escolher a próxima
+atividade. Os textos abaixo preservam decisões e evidências anteriores, mas não
+reduzem a definição atual de Remastered a desempenho, upscale ou emulação.
 
 A cada 30 minutos, releia as 24 seções da ordem de execução anexada a esta conversa. Uma cópia integral está em `docs/execution/ORDEM_DE_EXECUCAO.md`. Compare os critérios da ordem e do Documento Mestre com a matriz, as evidências e o código. Use `docs/execution/EXECUTION_STATE.json` para localizar o ponto de retomada e execute a próxima pendência da fila na mesma rodada.
 

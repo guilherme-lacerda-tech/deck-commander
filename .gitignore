@@ -15,9 +15,20 @@ id_*
 .env
 launch-map.json
 plugin-*.json
+.automation-state/
 
 # app Android (mobile/): caminho do SDK e saídas de build são locais
 mobile/local.properties
 mobile/.gradle/
 mobile/build/
 mobile/app/build/
+
+# pastas de trabalho e ferramentas baixadas (auditoria 04/12): nunca no repositório
+work/
+staging/
+applogs/
+outputs-e2e/
+outputs-baseline-win.txt
+.serena/
+assets/remaster-poc/
+test_resumir_metricas.py

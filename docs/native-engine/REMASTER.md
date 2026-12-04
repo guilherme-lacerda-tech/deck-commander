@@ -1,5 +1,11 @@
 # Commander Remaster — integrado ao Native Engine (registrado em 30/11)
 
+> **Atualização de status (02/12/2026):** a diretriz canônica é
+> `../governance/DIRETRIZES_PERMANENTES.md`. O runtime de recompilação usado
+> anteriormente não atingiu o padrão de jogabilidade/visual relatado pelo
+> proprietário; é histórico experimental, não baseline aprovada. O trabalho
+> segue pelo plano mestre com POC de cena real e modernização integrada.
+
 Diretriz completa do dono: `DIRETRIZ_REMASTER.md`. Regra central: remaster SÓ sobre port nativo (nunca emulador como
 execução), no MESMO projeto/árvore de dependências do port, avaliado por padrão em cada pedido de port; baseline
 nativa fiel sempre preservada e separada; publicação estável só com o nativo certificado.

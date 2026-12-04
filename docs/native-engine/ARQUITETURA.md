@@ -36,3 +36,11 @@ A comparação exige a mesma cena e registra, para os dois lados: FPS médio, 1%
 ## Inventário reutilizável
 
 Conforme [INVENTARIO.md](INVENTARIO.md): build no WSL Linux x86-64 para Deck Zen 2/RDNA 2, sem AVX-512; resultados de performance só no Deck. Recursos existentes aproveitáveis futuramente, sempre por adaptadores: `dc/arquivo_json.py`, `dc/paths.py`, `dc/quality.py`, backups/quarentena, isolamento de testes, `ports_nativos.py`, `ports_radar.py` e a infraestrutura de filas já existente. Nenhum foi alterado aqui.
+# Diretriz de consolidação (02/12/2026)
+
+Esta arquitetura é regida por `../governance/DIRETRIZES_PERMANENTES.md` e pelo
+plano mestre. A fila persistente existente é o ponto único de orquestração:
+novas etapas de Native/Enhanced/Remastered devem declarar dependências,
+critérios de aceite, orçamento, recursos, checkpoints e evidências, sem criar
+um segundo controlador. Métricas distinguem trabalho local de escalonamento ao
+Codex e registram motivo, duração, modelo/executor, testes e sucesso.
