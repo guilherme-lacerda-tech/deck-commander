@@ -24,6 +24,7 @@ from .arquivo_json import gravar, ler
 from .paths import get_paths
 from .empresa_virtual import catalogo
 from . import empresa_lab
+from . import empresa_gates
 
 
 def arquivos(paths):
@@ -227,9 +228,11 @@ def _invocar_ollama(profile: dict, task: dict, prompt: str, *, model="qwen2.5-co
     return {"profile": profile["id"], "role": profile["papel"], "model": model, "runner": "ollama-api-chat-0.40.7", "allowed_tools": allowed, "task_context": {"id": task["id"], "action": task["acao"], "criterion": task.get("criterio"), "dependencies": task.get("dependencias", [])}, "raw": raw, "proposal": proposal, "duration_s": round(time.monotonic() - started, 3)}
 
 
-def executar(task: dict, repo: Path):
+def executar(task: dict, repo: Path, fila: dict | None = None):
     """Despacho explícito: cada ação tem executor, gate e evidência observável."""
     acao = task["acao"]
+    if acao in empresa_gates.ACOES:  # 05/12 AUD-011: gates reais no lugar das ações estáticas
+        return empresa_gates.executar_gate(task, repo, fila)
     profiles = _perfis_da_tarefa(task)
     if acao == "prova_colaboracao_lab":
         return empresa_lab.team_pilot(task, profiles, repo)
@@ -351,7 +354,7 @@ def processar_uma(paths, fila_path: Path, logfile: Path, repo: Path) -> bool:
                 gravar(arquivos(paths)[2], {"pid": os.getpid(), "em": time.time(), "atual": current["id"], "pendentes": sum(t.get("estado") == "PENDENTE" for t in tasks), "concluidas": sum(t.get("estado") == "CONCLUIDA" for t in tasks)})
     thread = threading.Thread(target=pulse, daemon=True); thread.start()
     try:
-        result = executar(current, repo)
+        result = executar(current, repo, fila)
     except Exception as exc:
         result = _completed("", repr(exc), 1, checks=["executor_exception"])
     finally:
