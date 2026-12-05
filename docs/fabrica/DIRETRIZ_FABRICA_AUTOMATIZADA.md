@@ -2,6 +2,7 @@
 
 - **Origem:** dono, no chat, em 05/12/2026 (texto integral abaixo, sem edição).
 - **Estado:** objetivo permanente. Substitui qualquer decisão anterior que conflite com ele.
+- **Adendo:** [produção evolutiva e edições](ADENDO_PRODUCAO_EVOLUTIVA.md) (níveis Native → Definitive, 3 modalidades, progresso por evidência).
 - **Quando começa:** logo depois da medição da apresentação compartilhada do GoW1 no Linux (F1, em andamento em 05/12). O primeiro passo é a **auditoria tecnológica** do item 7, seguida da implementação das capacidades que faltam.
 - **Leitura que corrige o plano anterior:** as 1–2 h são o **orçamento de produção por jogo**, depois que a tecnologia da fábrica existir. Não são o prazo para desenvolver a tecnologia. A "Edição Rápida" do GoW1 ([GOW1_DUAS_EDICOES](../remaster/GOW1_DUAS_EDICOES.md)) passa a ser a primeira medição desse orçamento; os gargalos que estourarem o tempo viram tarefas de engenharia.
 
