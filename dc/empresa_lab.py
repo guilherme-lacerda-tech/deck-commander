@@ -195,7 +195,7 @@ def invoke(profile, model, prompt):
     if not isinstance(parsed,dict): raise ValueError('JSON não é objeto')
     return parsed
 
-def repair(case_id, profile, models, call=invoke, rounds=3, handoff=None):
+def repair(case_id, profile, models, call=invoke, rounds=3, handoff=None, checklist=False):
     case=CASES[case_id]
     if profile['id'] != case['profile'] or not ({'R','W'} & set(profile.get('permissoes',[]))): raise PermissionError('perfil não autorizado')
     # Backend delivers a change; read-only experts only return a mathematical proposal.
@@ -205,7 +205,18 @@ def repair(case_id, profile, models, call=invoke, rounds=3, handoff=None):
     attempts=[]
     for model in models:
         feedback=baseline['examples']; previous=None
-        seen=set()
+        seen=set(); regras=None
+        if checklist:
+            # 05/12 (decisão do dono): decompor. Passo 1 lista as regras do contrato; passo 2 escreve a fórmula
+            # cumprindo o checklist. Os modelos copiavam a expressão defeituosa e esqueciam cláusulas explícitas.
+            ck=(f"Contrato: {case['mission']}\nVariáveis: {case['names']}\n"
+                "Passo 1 de 2: NÃO escreva fórmula. Liste TODAS as regras do contrato como checklist: cada condição de "
+                "validade/limite (inclusive ou exclusivo) e o valor de saída de cada ramo, inclusive o caso inválido. "
+                'JSON {"regras":["regra 1","regra 2"]}')
+            try:
+                r=call(profile,model,ck).get('regras')
+                if isinstance(r,list) and r and all(isinstance(x,str) for x in r): regras=r[:12]
+            except (ValueError,KeyError,TypeError,AttributeError,OSError): regras=None
         for attempt_no in range(1, rounds+1):
             prompt=(f"Contrato: {case['mission']}\nVariáveis: {case['names']}\nExpressão defeituosa: {case['baseline']}\n"
                     f"Casos públicos (campos nomeados) e resultado esperado: {[{'entrada':_nomear(v,case['names']),'esperado':case['oracle'](*v)} for v in case['public']]}\n"
@@ -215,7 +226,9 @@ def repair(case_id, profile, models, call=invoke, rounds=3, handoff=None):
                     "Antes de responder, confira todos os limites e a ordem das condições. Retorne um INTEIRO, não True/False. Use expressão condicional X if COND else Y para valores de saída distintos. and/or retornam operandos em Python. Não repita uma solução reprovada.\n"
                     'Entregue JSON {"expression":"expressão Python inteira", "diagnosis":"causa", "source":"referência usada"}. Use inteiros, aritmética (+,-,*,//,%,&,|,^,<<,>>), comparações, condicionais e min/max (2 a 8 argumentos inteiros), abs (1 inteiro). Deslocamentos 0..60. Sem imports, outras chamadas, atributos ou atribuições.')
             if handoff is not None: prompt += '\nHandoff validado do analista: '+json.dumps(handoff,ensure_ascii=False)
-            record={'model':model,'profile':profile['id'],'prompt_sha256':digest(prompt),'feedback_publico':feedback}
+            if regras: prompt += ('\nPasso 2 de 2. Checklist das regras (sua análise do contrato): '+json.dumps(regras,ensure_ascii=False)
+                                  +'\nEscreva a expressão do zero cumprindo CADA item; não parta da expressão defeituosa.')
+            record={'model':model,'profile':profile['id'],'prompt_sha256':digest(prompt),'feedback_publico':feedback,'checklist':regras}
             try:
                 proposal=call(profile,model,prompt); record['proposal']=proposal; previous=proposal
                 src=proposal['expression']; public=score(case,src,'public'); hidden=score(case,src,'private')
@@ -288,6 +301,13 @@ for _cid, _spec in CASES.items():
         except (ArithmeticError, ValueError): _bad.append(_v)
     if not _bad: raise RuntimeError('fixture sem defeito: '+_cid)
     _pub = list(dict.fromkeys([_bad[0],_all[len(_all)//2],_all[-1]]))
+    # 05/12 (decisão do dono): com só 3 amostras o modelo ajustava aos exemplos (p.ex. propunha '0').
+    # Acrescenta o primeiro vetor de cada valor de saída ainda não exibido (no máximo 6 públicos).
+    _vistos = {_spec['oracle'](*_v) for _v in _pub}
+    for _v in _all:
+        if len(_pub) >= 6: break
+        _o = _spec['oracle'](*_v)
+        if _o not in _vistos and _v not in _pub: _pub.append(_v); _vistos.add(_o)
     _spec['public'] = _pub
     _spec['private'] = [_v for _v in _all if _v not in _pub]
 
@@ -360,7 +380,7 @@ def run_task(task, profile, repo, *, call=invoke, models=None):
     if profile['id']!=expected: raise PermissionError('perfil diverge da prova')
     start=time.monotonic(); available=models_available(profile) if models is None else models
     if not available: return {'ok':False,'blocked':True,'code':1,'stdout':'Nenhum modelo configurado está instalado','stderr':'','duration_s':0,'checks':[]}
-    result=audit_assisted(profile,available,call) if case_id=='audit' else repair(case_id,profile,available,call,rounds=3 if case_id in {'backend','ps2_clock','ps2_wrap','tilemap_bounds','sign_extend','game_health'} else 2)
+    result=audit_assisted(profile,available,call) if case_id=='audit' else repair(case_id,profile,available,call,checklist=True,rounds=3 if case_id in {'backend','ps2_clock','ps2_wrap','tilemap_bounds','sign_extend','game_health'} else 2)
     result.update(version=VERSION,profile=expected,task=task['id'],scope='LAB_CAPACIDADE_ESPECIFICA',models_available=available)
     evidence_dir=repo/'work'/EVIDENCE_SUBDIR/task['id']/str(time.time_ns())
     if 'artifact' in result:

@@ -96,3 +96,16 @@ def test_prompt_de_reparo_mostra_campos_nomeados():
     assert _nomear((0, 1, 0), ('requested', 'downloaded', 'launched')) == {'requested': 0, 'downloaded': 1, 'launched': 0}
     fb = _nomear_feedback([{'input': [1, 1, 0], 'expected': 0, 'got': 1}, 'texto'], ('a', 'b', 'c'))
     assert fb[0]['input'] == {'a': 1, 'b': 1, 'c': 0} and fb[1] == 'texto'
+
+
+def test_publicos_mostram_cada_valor_de_saida_e_checklist_entra_no_prompt():
+    from dc import empresa_lab as lab
+    c = lab.CASES['screen_g19']
+    assert {c['oracle'](*v) for v in c['public']} == {c['oracle'](*v) for v in c['public'] + c['private']} or len(c['public']) == 6
+    assert not set(map(tuple, c['public'])) & set(map(tuple, c['private']))
+    prompts = []
+    def call(profile, model, prompt):
+        prompts.append(prompt)
+        return {'regras': ['r1']} if 'Passo 1 de 2' in prompt else {'expression': '0'}
+    r = lab.repair('screen_g19', {'id': c['profile'], 'permissoes': ['R']}, ['fake'], call, rounds=1, checklist=True)
+    assert 'Passo 1 de 2' in prompts[0] and 'Passo 2 de 2' in prompts[1] and r['attempts'][0]['checklist'] == ['r1']
