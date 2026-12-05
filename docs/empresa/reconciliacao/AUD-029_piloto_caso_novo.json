@@ -1,0 +1,314 @@
+{
+ "caso": "team_transfer__req29",
+ "campos": [
+  "expected",
+  "revision",
+  "size"
+ ],
+ "ok": false,
+ "etapas": {
+  "analise": false,
+  "desenvolvimento": null,
+  "revisao": null
+ },
+ "tentativa": 3,
+ "historico": [
+  "1a: analista confundia a ordem dos campos (posicional)",
+  "2a: chave de saída \"expected\" colidia com o campo expected do contrato"
+ ],
+ "resultado": {
+  "task": "AUD-029",
+  "version": "lab-v3",
+  "scope": "COLABORACAO_LAB_DELIMITADA",
+  "passed": false,
+  "models_available": [
+   "qwen2.5-coder:7b",
+   "qwen3-coder-local:latest",
+   "qwen3-coder:30b",
+   "qwen2.5:7b"
+  ],
+  "analysis": [
+   {
+    "profile": "A02",
+    "model": "qwen2.5-coder:7b",
+    "proposal": {
+     "tests": [
+      {
+       "input": [
+        512,
+        1,
+        1024
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        2,
+        512
+       ],
+       "expected": 412
+      },
+      {
+       "input": [
+        512,
+        1,
+        1025
+       ],
+       "expected": 422
+      },
+      {
+       "input": [
+        512,
+        1,
+        1
+       ],
+       "expected": 422
+      },
+      {
+       "input": [
+        512,
+        1,
+        512
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        256
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        768
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        1024
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        1024
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        1024
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        1024
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        1024
+       ],
+       "expected": 204
+      }
+     ],
+     "reason": "Cobertura de testes para diferentes cenários de tamanho e revisão, incluindo sucesso, conflito e entrada inválida."
+    },
+    "passed": false
+   },
+   {
+    "profile": "A02",
+    "model": "qwen3-coder-local:latest",
+    "proposal": {
+     "tests": [
+      {
+       "input": [
+        204,
+        "1",
+        100
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        422,
+        "1",
+        1025
+       ],
+       "expected": 422
+      },
+      {
+       "input": [
+        412,
+        "2",
+        500
+       ],
+       "expected": 412
+      }
+     ],
+     "reason": "Três vetores derivados: 1) Caso válido com size dentro do limite (100), revision única, retorna 204; 2) Entrada inválida com size fora do intervalo (1025), retorna 422; 3) Revisão diferente da esperada, retorna 412."
+    },
+    "passed": false
+   },
+   {
+    "profile": "A02",
+    "model": "qwen3-coder:30b",
+    "proposal": {
+     "tests": [
+      {
+       "input": [
+        204,
+        "1",
+        512
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        422,
+        "1",
+        1025
+       ],
+       "expected": 422
+      },
+      {
+       "input": [
+        412,
+        "2",
+        256
+       ],
+       "expected": 412
+      }
+     ],
+     "reason": "Testes derivados com base nas regras: 1) Caso válido (size entre 2 e 1024, revisão coerente) retorna 204; 2) Tamanho inválido (acima de 1024) retorna 422; 3) Revisão diferente da esperada retorna 412."
+    },
+    "passed": false
+   },
+   {
+    "profile": "A02",
+    "model": "qwen2.5:7b",
+    "proposal": {
+     "tests": [
+      {
+       "input": [
+        512,
+        1,
+        512
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        2,
+        512
+       ],
+       "expected": 412
+      },
+      {
+       "input": [
+        512,
+        1,
+        1025
+       ],
+       "expected": 422
+      },
+      {
+       "input": [
+        512,
+        1,
+        1
+       ],
+       "expected": 422
+      },
+      {
+       "input": [
+        512,
+        1,
+        1024
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        1023
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        1025
+       ],
+       "expected": 422
+      },
+      {
+       "input": [
+        512,
+        2,
+        512
+       ],
+       "expected": 412
+      },
+      {
+       "input": [
+        512,
+        3,
+        512
+       ],
+       "expected": 412
+      },
+      {
+       "input": [
+        512,
+        1,
+        511
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        510
+       ],
+       "expected": 204
+      },
+      {
+       "input": [
+        512,
+        1,
+        513
+       ],
+       "expected": 422
+      }
+     ],
+     "reason": "Cobertura de casos de sucesso, conflito e entrada inválida conforme especificado."
+    },
+    "passed": false
+   }
+  ],
+  "duration_s": 204.094
+ }
+}

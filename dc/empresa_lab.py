@@ -482,8 +482,12 @@ def team_pilot(task, profiles, repo, *, call=invoke, models=None, case_id=TEAM_C
     case=CASES[case_id]; plans=[]; plan=None; result={'task':task['id'],'version':VERSION,'scope':'COLABORACAO_LAB_DELIMITADA','passed':False,'models_available':available}
     for model in available:
         try:
-            q=f"Contrato: {case['mission']} Variáveis: {case['names']}. Analista: derive pelo menos três vetores concretos e resultados esperados, cobrindo sucesso, conflito e entrada inválida. Retorne JSON {{\"tests\":[{{\"input\":[inteiros],\"expected\":inteiro}}],\"reason\":\"...\"}}. Até 12 vetores."
+            q=f"Contrato: {case['mission']} Variáveis: {case['names']}. Analista: derive pelo menos três vetores concretos e resultados esperados, cobrindo sucesso, conflito e entrada inválida. Cada input é um objeto com os campos pelo NOME; o código HTTP resultante vai em \"saida\". Retorne JSON {{\"tests\":[{{\"input\":{{campo: inteiro}},\"saida\":inteiro}}],\"reason\":\"...\"}}. Até 12 vetores."
             ans=call(participants['A02'],model,q); rows=ans.get('tests',[])
+            if isinstance(rows,list):  # 05/12 AUD-029: campos nomeados, como no reparo (ordem dos campos não confunde o analista)
+                rows=[dict(r,input=_ordenar(r['input'],case['names'])) if isinstance(r,dict) and isinstance(r.get('input'),dict) else r for r in rows]
+                # a chave de saída não pode colidir com o campo 'expected' do contrato
+                rows=[{'input':r.get('input'),'expected':r['saida']} if isinstance(r,dict) and 'saida' in r else r for r in rows]; ans=dict(ans,tests=rows)
             valid=isinstance(rows,list) and 3<=len(rows)<=12 and all(isinstance(r,dict) and isinstance(r.get('input'),list) and len(r['input'])==3 and all(type(x) is int and abs(x)<=10**9 for x in r['input']) and type(r.get('expected')) is int and case['oracle'](*r['input'])==r['expected'] for r in rows)
             valid=bool(valid and {r['expected'] for r in rows}=={204,412,422})
             plans.append({'profile':'A02','model':model,'proposal':ans,'passed':valid})

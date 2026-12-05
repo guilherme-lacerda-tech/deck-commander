@@ -1,0 +1,37 @@
+{
+ "medicoes": [
+  {
+   "modelo": "qwen2.5-coder:7b",
+   "carga_s": 10.2,
+   "total_s": 10.7,
+   "tok_s": 25.0,
+   "vram_gb": 4.2,
+   "ram_total_gb": 5.15
+  },
+  {
+   "modelo": "qwen3-coder-local:latest",
+   "carga_s": 39.3,
+   "total_s": 41.6,
+   "tok_s": 12.1,
+   "vram_gb": 4.33,
+   "ram_total_gb": 22.13
+  },
+  {
+   "modelo": "qwen3-coder:30b",
+   "carga_s": 39.2,
+   "total_s": 40.5,
+   "tok_s": 17.6,
+   "vram_gb": 4.26,
+   "ram_total_gb": 19.21
+  },
+  {
+   "modelo": "qwen2.5:7b",
+   "carga_s": 13.1,
+   "total_s": 13.6,
+   "tok_s": 23.6,
+   "vram_gb": 4.2,
+   "ram_total_gb": 5.15
+  }
+ ],
+ "fallback": "repair() percorre os modelos em ordem até um passar"
+}
