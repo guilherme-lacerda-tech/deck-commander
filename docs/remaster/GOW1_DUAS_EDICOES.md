@@ -1,5 +1,7 @@
 # God of War 1 — duas edições para comparação (decisão do dono, 05/12/2026)
 
+> **Atualizado 05/12/2026:** sob a [diretriz da fábrica automatizada](../fabrica/DIRETRIZ_FABRICA_AUTOMATIZADA.md), a régua de 1–2 h é o orçamento de **produção** por jogo depois que a tecnologia existir, não o prazo de desenvolvimento da tecnologia.
+
 | | Edição Rápida | Edição Perfeita |
 |---|---|---|
 | Régua | até 2 h de trabalho automático das IAs locais, sem mão humana | sem limite de tempo |
