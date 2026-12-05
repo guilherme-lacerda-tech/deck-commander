@@ -361,13 +361,35 @@ def audit_assisted(profile, models, call=invoke, *, candidates=None, case_id='ba
         checks=[]
         # 05/12 (Claude): especificação executável do AUDITOR. Evidência EV-LAB-G02: o 30b enunciava a regra certa
         # e errava a conta linha a linha. Ele escreve a regra uma vez, sem ver candidato; a ferramenta calcula as linhas.
+        # Mesmo método que fez o reparo passar: checklist + testes próprios, depois a expressão com autoverificação.
+        ref=None; ref_fn=None; ref_erro='sem referência'; autotestes=[]; regras=[]
         try:
-            ref=call(profile,model,f"Contrato: {case['mission']}\nVariáveis na ordem: {case['names']}\n"
-                     'Você é o auditor. Escreva SUA expressão de referência que implementa o contrato (você não verá o candidato agora). '
-                     'Aplique primeiro a validação/precedência pedida. Gramática: inteiros, aritmética, comparações, condicionais X if C else Y, and/or/not, min/max/abs. '
-                     'JSON {"reference":"expressão Python","reason":"regras"}')
-            ref_fn=expression(ref.get('reference'),case['names']); ref_erro=None
-        except (ValueError,KeyError,TypeError,SyntaxError,AttributeError,OSError) as exc: ref=None; ref_fn=None; ref_erro=str(exc)
+            ck=call(profile,model,f"Contrato: {case['mission']}\nVariáveis: {case['names']}\n"
+                    "Passo 1: NÃO escreva fórmula. Liste as regras do contrato (cada validação, a ordem de precedência e o valor de saída de cada ramo) "
+                    "e crie até 10 testes seus cobrindo cada regra e cada fronteira. "
+                    'JSON {"regras":["..."],"testes":[{"entrada":'+json.dumps({n:0 for n in case['names']})+',"esperado":0}]}')
+            regras=[x for x in (ck.get('regras') or []) if isinstance(x,str)][:12]
+            for t in (ck.get('testes') or [])[:10]:
+                try:
+                    vet=_ordenar(t['entrada'],case['names'])
+                    if len(vet)==len(case['names']) and all(type(x) is int for x in vet) and type(t['esperado']) is int: autotestes.append((vet,t['esperado']))
+                except (ValueError,KeyError,TypeError): continue
+        except (ValueError,KeyError,TypeError,AttributeError,OSError): pass
+        retorno=None
+        for _ in range(3):
+            try:
+                ref=call(profile,model,f"Contrato: {case['mission']}\nVariáveis: {case['names']}\nSuas regras: {json.dumps(regras,ensure_ascii=False)}\n"
+                         'Passo 2: você é o auditor. Escreva SUA expressão de referência que implementa o contrato (sem ver candidato). '
+                         'Retorne um INTEIRO em cada ramo, use X if COND else Y para saídas distintas e aplique a precedência pedida. '
+                         'Gramática: inteiros, aritmética, comparações, in (1,2) literal, and/or/not, min/max/abs.'
+                         +(f'\nSua expressão anterior contradiz seus próprios testes: {json.dumps(retorno,ensure_ascii=False)}' if retorno else '')+
+                         '\nJSON {"reference":"expressão Python","reason":"regras"}')
+                fn_ref=expression(ref.get('reference'),case['names'])
+                retorno=[{'entrada':_nomear(v,case['names']),'seu_esperado':e,'sua_expressao_deu':fn_ref(v)} for v,e in autotestes if fn_ref(v)!=e][:6]
+                ref_fn=fn_ref; ref_erro=None
+                if not retorno: break
+            except (ValueError,KeyError,TypeError,SyntaxError,AttributeError,ArithmeticError,OSError) as exc:
+                ref_erro=str(exc); retorno=['expressão inválida: '+str(exc)[:150]]
         for candidate in candidates:
             clean=not score(case,candidate,'private')['failed'] and not score(case,candidate,'public')['failed']
             base=f"Contrato: {case['mission']}\nVariáveis na ordem: {case['names']}\nCandidato: {candidate}\n"

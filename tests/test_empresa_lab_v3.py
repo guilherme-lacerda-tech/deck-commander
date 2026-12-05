@@ -44,7 +44,7 @@ def test_auditor_executes_real_candidate_and_rejects_fake_claims():
     def call(p,m,q):
         calls.append(q)
         return {'vectors':[[11,12,0],[11,11,4096]]} if 'Não dê veredito' in q else _cego(_BACKEND)(q)
-    res=lab.audit_assisted({'id':'G02'},['fake'],call,candidates=candidates); assert res['passed'] and len(calls)==4; assert res['attempts'][1]['tool_results'][0]['candidate_output']==409
+    res=lab.audit_assisted({'id':'G02'},['fake'],call,candidates=candidates); assert res['passed'] and len(calls)==5; assert res['attempts'][1]['tool_results'][0]['candidate_output']==409
     def wrong(p,m,q): return {'vectors':[[11,11,0]]} if 'Não dê veredito' in q else _cego('200')(q)
     assert not lab.audit_assisted({'id':'G02'},['fake'],wrong,candidates=candidates)['passed']
 
