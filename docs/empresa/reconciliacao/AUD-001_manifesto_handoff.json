@@ -1,0 +1,217 @@
+[
+ {
+  "arquivo": "00_LEIA_PRIMEIRO_COMPLEMENTO_VISUAL_E_AUDITORIA.txt",
+  "bytes": 15640,
+  "sha256": "28280e8a9e0c73830ec9424b39308c4850bea6edba292d930735f6f424685249"
+ },
+ {
+  "arquivo": "ANEXOS/01_MATRIZ_HISTORICA_546.csv",
+  "bytes": 290324,
+  "sha256": "adad7c3224f8e623f7d1ef0137c1f0a1bf5a0784df58cb2a88d30dce201b91d9"
+ },
+ {
+  "arquivo": "ANEXOS/02_CATALOGO_122_E_ESTADO.csv",
+  "bytes": 8992,
+  "sha256": "251c2c9dce8503b0f0eb42fa3dd1fc002f45bbaa5c5ee698c768d432989a8e83"
+ },
+ {
+  "arquivo": "ANEXOS/03_FILA_149_SNAPSHOT.csv",
+  "bytes": 23590,
+  "sha256": "de0f4f786d0152b70ea43675d0b93c25995187b39b3e1f994a95e3b7ca17e1bf"
+ },
+ {
+  "arquivo": "ANEXOS/04_INTEGRIDADE_EVIDENCIAS_60.csv",
+  "bytes": 15099,
+  "sha256": "5649a0896ea22f0f2e0911b0e3a6677dee1e8b5e9e21a3d3bd57af4285fccd33"
+ },
+ {
+  "arquivo": "ANEXOS/05_REPROVACOES_INDIVIDUAIS.csv",
+  "bytes": 973,
+  "sha256": "3b8c2653e016a298e080b844921eace6d7c207334b3b2d312801b5db95ecb878"
+ },
+ {
+  "arquivo": "ANEXOS/06_MODELOS_REGISTROS_DE_TENTATIVAS.csv",
+  "bytes": 381,
+  "sha256": "ba594ae061544eb448288a358b662af663a799465a4d8d8256a8051d23bcae4e"
+ },
+ {
+  "arquivo": "ANEXOS/07_INVENTARIO_INTEGRAL_752.csv",
+  "bytes": 185095,
+  "sha256": "092dd8db79cee0c37fc76195d3492e49a4a269748e380f23ca7d4182b094331d"
+ },
+ {
+  "arquivo": "ANEXOS/08_INDICE_DOCUMENTAL.csv",
+  "bytes": 35446,
+  "sha256": "803312d75a32d535f24acdb479e956458330e5dbbfc7d464823af691c58238e6"
+ },
+ {
+  "arquivo": "ANEXOS/09_FONTES_CANONICAS_SHA256.csv",
+  "bytes": 988,
+  "sha256": "fd76d275eae4206e3df27ed14465088389060a62dc070be34613f796a8c25822"
+ },
+ {
+  "arquivo": "ANEXOS/10_INVENTARIO_FERRAMENTAS_COLETA.json",
+  "bytes": 14277,
+  "sha256": "e64a43d9132c68af73001a66062f52382fc706a919034e56edacbc8687c8d36a"
+ },
+ {
+  "arquivo": "ANEXOS/11_METODO_E_VERIFICACOES.json",
+  "bytes": 716,
+  "sha256": "87c13b41907b2dbaf5aba8768c1140b5aa165589f1cb0dd5e0b02c1667d468ac"
+ },
+ {
+  "arquivo": "ANEXOS/12_REVISAO_DE_COBERTURA_E_PRECEDENCIA.txt",
+  "bytes": 3980,
+  "sha256": "de582660ef14ae9a27fbc36c3cb5223f74d9301e81c53b66e2921323ff277164"
+ },
+ {
+  "arquivo": "ANEXOS/13_FILA_AUDITORIA_EXECUTAVEL.csv",
+  "bytes": 16486,
+  "sha256": "ee2aba339391db14795c21100992efae96c97e046d7240f9a1649a4944a4d728"
+ },
+ {
+  "arquivo": "COLETA_ORIGINAL/DECK_COMMANDER_HANDOFF_COMPLETO.zip",
+  "bytes": 3493480,
+  "sha256": "77858fa1bafc1af927115d1affc49fdf904d363550df2b90de8e098a9b40db7d"
+ },
+ {
+  "arquivo": "Deck_Commander_Documento_Mestre_COMPLETO_Visual_Auditoria_Claude.txt",
+  "bytes": 728804,
+  "sha256": "e0a6b59056cca9646d41f0c0b28ec0d227e6500a412b8b2618a19bff0c4e0a3e"
+ },
+ {
+  "arquivo": "Deck_Commander_Documento_Mestre_Definitivo_Claude.txt",
+  "bytes": 96604,
+  "sha256": "378f1b1d4dbb87e2c58e87f9303ec5828356b32253e3231fcd1724172d2f1fe0"
+ },
+ {
+  "arquivo": "Deck_Commander_Documento_Mestre_Integral_Ampliado_Claude.txt",
+  "bytes": 693508,
+  "sha256": "c9bfe2117ce0788d309eb153965816f30be0c6db63975e4d8a6ac25af696d142"
+ },
+ {
+  "arquivo": "FONTES_ORIGINAIS/Deck_Commander_Correcao_Tecnica_Executor_Agentes.txt",
+  "bytes": 12445,
+  "sha256": "990db8f8befc888d682d66f8d9bf921cefa0c1c4a32e8c835f434d30204e0afc"
+ },
+ {
+  "arquivo": "FONTES_ORIGINAIS/Deck_Commander_Dossie_Integral_com_Anexos.txt",
+  "bytes": 287351,
+  "sha256": "095b8847eeea527d57a5aa7362dd040fbfb98e6b9ae42d0c041ce5e16c8650ca"
+ },
+ {
+  "arquivo": "FONTES_ORIGINAIS/Deck_Commander_Empresa_Virtual_Estatuto_e_Prompt_Codex.txt",
+  "bytes": 220277,
+  "sha256": "892581470c08884f0d26e291c57d3bdb417676328d13f663597696f1e5ddd187"
+ },
+ {
+  "arquivo": "FONTES_ORIGINAIS/Deck_Commander_Native_Engine_Prompt_Claude.txt",
+  "bytes": 24798,
+  "sha256": "c8235f3dbe17fda01f1a67d74c6f4034a3cd953e847d2f602c3d696704a0119d"
+ },
+ {
+  "arquivo": "FONTES_ORIGINAIS/Deck_Commander_Prompt_Mestre.txt",
+  "bytes": 58491,
+  "sha256": "3311566c2a319698f72b866f4046e4f29fc4713735ca3777a5f4d9757226455d"
+ },
+ {
+  "arquivo": "FONTES_ORIGINAIS/Deck_Commander_Qualificacao_e_Validacao_dos_122_Agentes.txt",
+  "bytes": 31298,
+  "sha256": "3f4274d9ada72d3d6a4630802dcee00c973b5f81aec994a5b460ccdd464ab093"
+ },
+ {
+  "arquivo": "FONTES_ORIGINAIS/Deck_Commander_Remaster_Engine_Prompt_Claude.txt",
+  "bytes": 27988,
+  "sha256": "dcebfc2f90d499e28a2a970c053f38665110e747f1dca128627f98f4c90d175d"
+ },
+ {
+  "arquivo": "FONTES_ORIGINAIS/Deck_Commander_Transferencia_Integral_Claude_para_Codex.txt",
+  "bytes": 31887,
+  "sha256": "dbb9dd922425f127fc66219a52882ad9d481709731387594b7d85e98858537e0"
+ },
+ {
+  "arquivo": "FONTES_ORIGINAIS/Deck_Commander_Validacao_Organizacional_e_Evolucao_Continua.txt",
+  "bytes": 39770,
+  "sha256": "8bd3058fb08843b842fcff659e91c69fe213df8ce35b40ef68f5407916098e07"
+ },
+ {
+  "arquivo": "FONTES_VISUAIS_ORIGINAIS/Deck_Commander_Documento_Mestre_Claude.pdf",
+  "bytes": 1340800,
+  "sha256": "e2eab4eda8d4847f944e3d95f661e26dd8c785ad9d3b268dbec0ff3a535658a9"
+ },
+ {
+  "arquivo": "FONTES_VISUAIS_ORIGINAIS/Deck_Commander_Documento_Mestre_Claude_texto.txt",
+  "bytes": 163615,
+  "sha256": "5b4e8143264824188e1810f0ae8e1eeabb27505d9134e88d8f98fd56c20bb787"
+ },
+ {
+  "arquivo": "FONTES_VISUAIS_ORIGINAIS/Deck_Commander_Handoff_Integral_Claude_Referencia_Visual.pdf",
+  "bytes": 1153201,
+  "sha256": "2e1d018ebb8864e9deb5a24a9c9f49f68ec273a9ec792db54103806a2f748ee8"
+ },
+ {
+  "arquivo": "FONTES_VISUAIS_ORIGINAIS/Deck_Commander_Handoff_Integral_Claude_Referencia_Visual_texto.txt",
+  "bytes": 58496,
+  "sha256": "783b5aa8f6f34e1ded2a7be6e2c4287292245a1d3027818a9c74c7116cdb159d"
+ },
+ {
+  "arquivo": "HISTORICO_NAO_INSTALAR/Deck_Commander_Correcao_Direta.zip",
+  "bytes": 22345,
+  "sha256": "3ed7b91e1ee4c57b5b1935b4495a489628241a2a44ac5ceddff82a759aba96b9"
+ },
+ {
+  "arquivo": "HISTORICO_NAO_INSTALAR/Deck_Commander_Dossie_Integral.docx",
+  "bytes": 71117,
+  "sha256": "b7d6b344dd8ee69dc0cfbf9fd1697703893c31c7aa05b15f8cb8022b59b51074"
+ },
+ {
+  "arquivo": "HISTORICO_NAO_INSTALAR/Deck_Commander_Empresa_Completa.zip",
+  "bytes": 1752191,
+  "sha256": "eda970bbe5baae490898a6b043a559971f202c9268e07674d1908e023109b2a5"
+ },
+ {
+  "arquivo": "HISTORICO_NAO_INSTALAR/Deck_Commander_Empresa_LAB_V2.zip",
+  "bytes": 24976,
+  "sha256": "40374ea1465736c157470c4665a89cd6164c080c8decc69442ce6800bbec3caf"
+ },
+ {
+  "arquivo": "LEIA-ME.txt",
+  "bytes": 1304,
+  "sha256": "02922b666b694de004731afdcf8001d28f035a92b693d2b21034cb6fce0ea61f"
+ },
+ {
+  "arquivo": "MANIFESTO_COMPLETO_VISUAL_AUDITORIA.json",
+  "bytes": 7436,
+  "sha256": "44362a7d138d7cd164138eb98fbc36d1556efce45b027fa8d60a468930c41097"
+ },
+ {
+  "arquivo": "MANIFESTO_ENTREGA.json",
+  "bytes": 4367,
+  "sha256": "ffbe50af1189ee5a0d0740276cf82561dcd2004ad29262704c8c57466356a4c3"
+ },
+ {
+  "arquivo": "PROMPT_UNICO_PARA_CLAUDE.txt",
+  "bytes": 1495,
+  "sha256": "4c4e336eee7fe1c2d3f6762b44a8f8270ce9ae93a4c06189e5095ceaa858f31a"
+ },
+ {
+  "arquivo": "REFERENCIAS_VISUAIS/ABRIR_COMPARACAO.html",
+  "bytes": 3567,
+  "sha256": "9c280209ee620599f39fb70af23468e662cd7573a3c262cd537c481681ea21c0"
+ },
+ {
+  "arquivo": "REFERENCIAS_VISUAIS/FONTES_E_COMPARACAO.txt",
+  "bytes": 3045,
+  "sha256": "b1b369bde4379cad1c28f2bbca366afb3093a9a624db3b64bc499115a4622ecc"
+ },
+ {
+  "arquivo": "REFERENCIAS_VISUAIS/Zelda_1998_vs_2026_recuperada.png",
+  "bytes": 825043,
+  "sha256": "55bce048d00d366549bc2621114fbdd210cf2ebdd95fe4c740c4269dc5b494d6"
+ },
+ {
+  "arquivo": "REFERENCIAS_VISUAIS/Zelda_pagina_original_06.png",
+  "bytes": 840639,
+  "sha256": "61f4ad759c24884a7534842cbea6cc8b4431498eb977b8a54c2df8d162a4c7b1"
+ }
+]
