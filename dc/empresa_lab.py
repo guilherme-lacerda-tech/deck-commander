@@ -208,8 +208,9 @@ def repair(case_id, profile, models, call=invoke, rounds=3, handoff=None):
         seen=set()
         for attempt_no in range(1, rounds+1):
             prompt=(f"Contrato: {case['mission']}\nVariáveis: {case['names']}\nExpressão defeituosa: {case['baseline']}\n"
-                    f"Casos públicos e resultados: {[(v,case['oracle'](*v)) for v in case['public']]}\n"
-                    f"Tentativa {attempt_no}. Falhas públicas disponíveis: {feedback}\nFontes de referência: {case['sources']}\n"
+                    f"Casos públicos (campos nomeados) e resultado esperado: {[{'entrada':_nomear(v,case['names']),'esperado':case['oracle'](*v)} for v in case['public']]}\n"
+                    "Implemente o CONTRATO inteiro; os casos públicos são só amostras, não a especificação.\n"
+                    f"Tentativa {attempt_no}. Falhas públicas disponíveis: {_nomear_feedback(feedback,case['names'])}\nFontes de referência: {case['sources']}\n"
                     f"Proposta anterior: {json.dumps(previous,ensure_ascii=False)}\n"
                     "Antes de responder, confira todos os limites e a ordem das condições. Retorne um INTEIRO, não True/False. Use expressão condicional X if COND else Y para valores de saída distintos. and/or retornam operandos em Python. Não repita uma solução reprovada.\n"
                     'Entregue JSON {"expression":"expressão Python inteira", "diagnosis":"causa", "source":"referência usada"}. Use inteiros, aritmética (+,-,*,//,%,&,|,^,<<,>>), comparações, condicionais e min/max (2 a 8 argumentos inteiros), abs (1 inteiro). Deslocamentos 0..60. Sem imports, outras chamadas, atributos ou atribuições.')
@@ -229,6 +230,14 @@ def repair(case_id, profile, models, call=invoke, rounds=3, handoff=None):
                 record['error']=str(e); feedback=['Resposta anterior inválida: '+str(e)[:200]]
             attempts.append(record)
     return {'case':case_id,'passed':False,'attempts':attempts,'baseline':baseline}
+
+def _nomear(v, nomes):
+    """Vetor posicional -> dict nomeado, para o modelo não confundir a ordem dos campos (04/12, mesmo defeito do G02)."""
+    nomes=nomes.split() if isinstance(nomes,str) else list(nomes)
+    return dict(zip(nomes, v)) if len(nomes)==len(v) else list(v)
+
+def _nomear_feedback(feedback, nomes):
+    return [{**f,'input':_nomear(f['input'],nomes)} if isinstance(f,dict) and isinstance(f.get('input'),(list,tuple)) else f for f in feedback]
 
 def _ordenar(v, nomes):
     """Vetor com campos nomeados ({"revision":1,...}) -> lista na ordem do contrato; lista posicional passa intacta."""

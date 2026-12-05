@@ -89,3 +89,10 @@ def test_auditoria_recusa_campos_errados():
     with pytest.raises(ValueError):
         L._ordenar({"rev": 1, "expected": 1, "size": 1}, ["revision", "expected", "size"])
     assert L._ordenar([1, 2, 3], ["a", "b", "c"]) == [1, 2, 3]
+
+
+def test_prompt_de_reparo_mostra_campos_nomeados():
+    from dc.empresa_lab import _nomear, _nomear_feedback
+    assert _nomear((0, 1, 0), ('requested', 'downloaded', 'launched')) == {'requested': 0, 'downloaded': 1, 'launched': 0}
+    fb = _nomear_feedback([{'input': [1, 1, 0], 'expected': 0, 'got': 1}, 'texto'], ('a', 'b', 'c'))
+    assert fb[0]['input'] == {'a': 1, 'b': 1, 'c': 0} and fb[1] == 'texto'
