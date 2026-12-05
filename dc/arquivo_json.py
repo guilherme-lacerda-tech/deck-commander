@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 
 
@@ -20,4 +21,13 @@ def gravar(p: Path, dados) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), "utf-8")
-    os.replace(tmp, p)
+    # Windows: a troca falha com "Acesso negado" se outro processo está lendo o destino naquele instante
+    # (derrubou o worker em 05/12). Tenta de novo por até ~2 s antes de desistir.
+    for tentativa in range(20):
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            if tentativa == 19:
+                raise
+            time.sleep(0.1)
