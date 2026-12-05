@@ -51,3 +51,12 @@ final. Claude Code real permanece BLOCKED porque `claude auth status` retornou
   Nenhum novo defeito de oráculo encontrado. Fraqueza de desenho anotada: só 3 vetores públicos por caso, o que
   permite ajuste aos exemplos (G19/H05 propõem `0` e falham só 1 privado).
 - Decisão pendente do dono (trade-off): modelo maior / decompor tarefa / revisar perfis antes de EV-019.
+
+### Retomada (05/12 ~09h30) — se a sessão parar por falta de crédito ou reinício
+1. Conferir a fila (`tools/empresa/status_worker_lab.py --resumo`); se o worker não estiver vivo (heartbeat > 15 min), religar.
+2. Rodada atual: 9 reenfileiradas (G02 cego, TEAM, B03, D05, D29, E02, E12, H04, H10), commit b517a16.
+3. Próximo: triagem do que sobrar, depois os 11 gates internos (EV-004/005/007/013/018/019/021–025).
+4. Codex: vigia de 48 h em scratchpad/vigia_codex.py (retoma a conversa 01a242dd quando a cota volta); se morreu, religar.
+5. Worker auxiliar (PC antigo 16 GB, sessão "Worker auxiliar de inteligência artificial"): quando terminar o
+   benchmark, decidir se assume provas de modelo pequeno ou testes/compilação. Não mexer na rede dele.
+6. Windows Update pausado até 12/12. Deck: dono deve deixar na tomada (estava na bateria).

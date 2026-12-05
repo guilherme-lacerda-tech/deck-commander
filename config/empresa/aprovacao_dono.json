@@ -1,0 +1,11 @@
+{
+ "aprovado": true,
+ "escopo": "CERTIFICACAO_LABORATORIO",
+ "data": "2026-12-05",
+ "registro": "OK do dono no chat em 05/12/2026: \"Ok, certifica\"",
+ "condicoes": [
+  "115 de 122 perfis APTO_LAB; 7 NAO_APTO_LAB (B03, D29, E02, E12, H10 por limite; B11, D05 frágeis)",
+  "competência profissional = 0 (AUD-023 aberto); não é certificação profissional nem VALIDADO_ALVO",
+  "pendências: docs/empresa/reconciliacao/RECONCILIACAO_AUD.md (11 parciais, 10 abertos) seguem em fila noturna"
+ ]
+}
