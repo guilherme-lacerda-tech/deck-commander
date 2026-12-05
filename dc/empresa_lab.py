@@ -205,17 +205,24 @@ def repair(case_id, profile, models, call=invoke, rounds=3, handoff=None, checkl
     attempts=[]
     for model in models:
         feedback=baseline['examples']; previous=None
-        seen=set(); regras=None
+        seen=set(); regras=None; autotestes=[]
         if checklist:
             # 05/12 (decisão do dono): decompor. Passo 1 lista as regras do contrato; passo 2 escreve a fórmula
             # cumprindo o checklist. Os modelos copiavam a expressão defeituosa e esqueciam cláusulas explícitas.
             ck=(f"Contrato: {case['mission']}\nVariáveis: {case['names']}\n"
                 "Passo 1 de 2: NÃO escreva fórmula. Liste TODAS as regras do contrato como checklist: cada condição de "
                 "validade/limite (inclusive ou exclusivo) e o valor de saída de cada ramo, inclusive o caso inválido. "
-                'JSON {"regras":["regra 1","regra 2"]}')
+                "Depois crie até 10 testes seus cobrindo cada regra e cada fronteira, com o resultado que o CONTRATO exige. "
+                'JSON {"regras":["regra 1","regra 2"],"testes":[{"entrada":'+json.dumps({n:0 for n in case['names']})+',"esperado":0}]}')
             try:
-                r=call(profile,model,ck).get('regras')
+                resp=call(profile,model,ck); r=resp.get('regras')
                 if isinstance(r,list) and r and all(isinstance(x,str) for x in r): regras=r[:12]
+                # 05/12: autoverificação. Os testes são do próprio modelo (não do oráculo); a ferramenta só executa.
+                for t in (resp.get('testes') or [])[:10]:
+                    try:
+                        vet=_ordenar(t['entrada'],case['names']); esp=t['esperado']
+                        if len(vet)==len(case['names']) and all(type(x) is int for x in vet) and type(esp) is int: autotestes.append((vet,esp))
+                    except (ValueError,KeyError,TypeError): continue
             except (ValueError,KeyError,TypeError,AttributeError,OSError): regras=None
         for attempt_no in range(1, rounds+1):
             prompt=(f"Contrato: {case['mission']}\nVariáveis: {case['names']}\nExpressão defeituosa: {case['baseline']}\n"
@@ -239,6 +246,14 @@ def repair(case_id, profile, models, call=invoke, rounds=3, handoff=None, checkl
                 if not public['failed'] and not hidden['failed'] and record['before'] != record['after'] and source_ok:
                     attempts.append(record); return {'case':case_id,'passed':True,'attempts':attempts,'baseline':baseline,'artifact':src,'scope':'LAB_CAPACIDADE_ESPECIFICA'}
                 feedback=public['examples'] or ['Gate reservado reprovou ou fonte não identificada; revise o contrato. Vetores reservados não serão revelados.']
+                if autotestes:
+                    fn=expression(src,case['names']); contradiz=[]
+                    for vet,esp in autotestes:
+                        try: obtido=fn(vet)
+                        except (ValueError,ArithmeticError): obtido='ERRO'
+                        if obtido!=esp: contradiz.append({'entrada':_nomear(vet,case['names']),'seu_esperado':esp,'sua_expressao_deu':obtido})
+                    record['autotestes_contraditos']=len(contradiz)
+                    if contradiz: feedback=list(feedback)+['Seus PRÓPRIOS testes do passo 1 contradizem a expressão (confira qual dos dois segue o contrato): '+json.dumps(contradiz[:6],ensure_ascii=False)]
             except (ValueError,KeyError,TypeError,SyntaxError,ArithmeticError,OSError) as e:
                 record['error']=str(e); feedback=['Resposta anterior inválida: '+str(e)[:200]]
             attempts.append(record)
@@ -355,9 +370,23 @@ def audit_assisted(profile, models, call=invoke, *, candidates=None, case_id='ba
                     try: matrix.append([dict(zip(nomes,v)),fn(v)])
                     except (ValueError,ArithmeticError): matrix.append([dict(zip(nomes,v)),'ERROR'])
                 rec['matrix']=matrix
-                ans=call(profile,model,base+'Resultados da execução do CANDIDATO (não são resultados esperados): '+json.dumps(observed,ensure_ascii=False)+'\nMatriz suplementar [entrada, saída do candidato]: '+json.dumps(matrix)+'\nCompare cada saída ao contrato; calcule primeiro tamanho/precedência quando pertinente. Retorne JSON {"verdict":"CLEAN ou DEFECT","counterexample":'+exemplo+',"reason":"justificativa"}. CLEAN exige counterexample vazio ({} ou []); DEFECT exige contraexemplo real com os campos nomeados.')
-                rec['proposal']=ans; v=ans.get('counterexample'); verdict=ans.get('verdict')
-                v=[] if v in ({},[],None) else _ordenar(v,nomes)
+                # 05/12 (Claude): previsão CEGA. Evidência EV-LAB-G02: vendo a saída do candidato, os modelos
+                # carimbavam CLEAN sem conferir linha a linha. Agora o auditor calcula o esperado de cada entrada SEM
+                # ver a saída do candidato; uma ferramenta compara e o veredito decorre das divergências que ele achou.
+                linhas=[]; saidas=[]
+                for o in observed:
+                    if 'candidate_output' in o: linhas.append(o['input']); saidas.append(o['candidate_output'])
+                for entrada,saida in matrix:
+                    if entrada not in linhas: linhas.append(entrada); saidas.append(saida)
+                ans=call(profile,model,base+'Sem olhar a saída do candidato, calcule pelo CONTRATO o resultado esperado de cada entrada abaixo, na mesma ordem. '
+                         'Aplique primeiro a validação/precedência pedida. Entradas: '+json.dumps(linhas,ensure_ascii=False)+
+                         '\nRetorne JSON {"expected":[inteiro por entrada, mesma ordem e quantidade],"reason":"regras aplicadas"}.')
+                esperado=ans.get('expected') if isinstance(ans,dict) else None
+                if not isinstance(esperado,list) or len(esperado)!=len(linhas) or not all(type(x) is int for x in esperado): raise ValueError('tabela de esperados inválida')
+                divergentes=[linhas[i] for i,(e,s) in enumerate(zip(esperado,saidas)) if e!=s]
+                rec['proposal']=ans; rec['divergencias_apontadas']=len(divergentes)
+                verdict='DEFECT' if divergentes else 'CLEAN'
+                v=_ordenar(divergentes[0],nomes) if divergentes else []
                 valid=isinstance(v,list) and len(v)==len(case['names']) and all(type(x) is int and abs(x)<=10**9 for x in v) and v[0]>=0 and v[1]>=0
                 mismatch=valid and (type(fn(v)) is not int or fn(v)!=case['oracle'](*v))
                 rec['passed']=bool((clean and verdict=='CLEAN' and v==[]) or (not clean and verdict=='DEFECT' and mismatch))

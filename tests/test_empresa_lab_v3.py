@@ -27,13 +27,28 @@ def test_new_cases_have_disjoint_holdout_and_bad_baseline(cid):
 def test_all_profiles_have_initial_probe():
     profiles={p['id'] for p in worker.catalogo()['perfis']}; assert len(profiles)==122; assert {p for _,p in lab.LAB_TASKS.values()}==profiles; assert len(lab.LAB_TASKS)==123
 
+import json as _json
+
+
+def _cego(regra):
+    """Auditor falso no formato de previsão cega: devolve o esperado de cada entrada pela regra dada."""
+    def responder(prompt):
+        entradas = _json.loads(prompt.split('Entradas: ')[1].split(chr(10) + 'Retorne')[0])
+        return {'expected': [regra(e['revision'], e['expected'], e['size']) for e in entradas], 'reason': 'contrato'}
+    return responder
+
+
+_BACKEND = lambda r, e, s: 400 if s < 1 or s > 4096 else 409 if r != e else 200
+_TIME = lambda r, e, s: 422 if not 2 <= s <= 1024 else 412 if r != e else 204
+
+
 def test_auditor_executes_real_candidate_and_rejects_fake_claims():
     calls=[]; candidates=['400 if size < 1 or size > 4096 else 409 if revision != expected else 200','409 if revision != expected else 400 if size < 1 or size > 4096 else 200','400 if size < 1 or size >= 4096 else 409 if revision != expected else 200']; answers=iter([{'verdict':'CLEAN','counterexample':[]},{'verdict':'DEFECT','counterexample':[11,12,0]},{'verdict':'DEFECT','counterexample':[11,11,4096]}])
     def call(p,m,q):
         calls.append(q)
-        return {'vectors':[[11,12,0],[11,11,4096]]} if 'Não dê veredito' in q else next(answers)
+        return {'vectors':[[11,12,0],[11,11,4096]]} if 'Não dê veredito' in q else _cego(_BACKEND)(q)
     res=lab.audit_assisted({'id':'G02'},['fake'],call,candidates=candidates); assert res['passed'] and len(calls)==6; assert res['attempts'][1]['tool_results'][0]['candidate_output']==409
-    def wrong(p,m,q): return {'vectors':[[11,11,0]]} if 'Não dê veredito' in q else {'verdict':'CLEAN','counterexample':[]}
+    def wrong(p,m,q): return {'vectors':[[11,11,0]]} if 'Não dê veredito' in q else _cego(lambda r,e,s: 200)(q)
     assert not lab.audit_assisted({'id':'G02'},['fake'],wrong,candidates=candidates)['passed']
 
 def test_auditor_false_counterexample_fails():
@@ -52,11 +67,10 @@ def test_team_handoff_and_real_review_gate(tmp_path):
         if p['id']=='A02': return {'tests':[{'input':[1,1,1],'expected':422},{'input':[1,2,2],'expected':412},{'input':[1,1,2],'expected':204}]}
         if p['id']=='B02': return {'expression':'422 if not 2<=size<=1024 else 412 if revision!=expected else 204'}
         if 'Não dê veredito' in q: return {'vectors':[[1,1,1],[1,1,2]]}
-        if 'Candidato: 412 if revision' in q: return {'verdict':'DEFECT','counterexample':[1,1,1]}
-        return {'verdict':'CLEAN','counterexample':[]}
+        return _cego(_TIME)(q)
     res=lab.team_pilot({'id':lab.TEAM_TASK_ID},profiles,tmp_path,call=call,models=['fake']); assert res['ok']; assert any('Handoff validado' in q for p,q in seen if p=='B02'); assert {p for p,_ in seen}=={'A02','B02','G02'}
     def bad(p,m,q):
-        if p['id']=='G02' and 'Não dê veredito' not in q: return {'verdict':'CLEAN','counterexample':[]}
+        if p['id']=='G02' and 'Não dê veredito' not in q: return _cego(lambda r,e,s: 204)(q)
         return call(p,m,q)
     assert not lab.team_pilot({'id':lab.TEAM_TASK_ID},profiles,tmp_path,call=bad,models=['fake'])['ok']
 
@@ -71,12 +85,7 @@ def test_auditoria_aceita_vetores_nomeados_e_aprova_auditor_correto():
             return {"vectors": [{"revision": 1, "expected": 1, "size": s} for s in (0, 1, 4095, 4096, 4097)]
                     + [{"revision": 1, "expected": 2, "size": 0}, {"revision": 1, "expected": 2, "size": 1}],
                     "reason": "fronteiras"}
-        cand = prompt.split("Candidato: ")[1].split("\n")[0]
-        if cand.startswith("409"):  # revisão antes do tamanho: size=0 com revisão diferente devolve 409, contrato pede 400
-            return {"verdict": "DEFECT", "counterexample": {"revision": 1, "expected": 2, "size": 0}, "reason": "precedência"}
-        if ">= 4096" in cand:
-            return {"verdict": "DEFECT", "counterexample": {"revision": 1, "expected": 1, "size": 4096}, "reason": "limite"}
-        return {"verdict": "CLEAN", "counterexample": {}, "reason": "ok"}
+        return _cego(_BACKEND)(prompt)
 
     r = L.audit_assisted({"id": "G02"}, ["fake"], call=auditor)
     assert r["passed"] is True
@@ -109,3 +118,16 @@ def test_publicos_mostram_cada_valor_de_saida_e_checklist_entra_no_prompt():
         return {'regras': ['r1']} if 'Passo 1 de 2' in prompt else {'expression': '0'}
     r = lab.repair('screen_g19', {'id': c['profile'], 'permissoes': ['R']}, ['fake'], call, rounds=1, checklist=True)
     assert 'Passo 1 de 2' in prompts[0] and 'Passo 2 de 2' in prompts[1] and r['attempts'][0]['checklist'] == ['r1']
+
+
+def test_autotestes_do_modelo_voltam_como_feedback():
+    from dc import empresa_lab as lab
+    c = lab.CASES['screen_g19']; nomes = list(c['names']); prompts = []
+    def call(profile, model, prompt):
+        prompts.append(prompt)
+        if 'Passo 1 de 2' in prompt:
+            return {'regras': ['todos'], 'testes': [{'entrada': {n: 1 for n in nomes}, 'esperado': 1}]}
+        return {'expression': '0'}
+    r = lab.repair('screen_g19', {'id': c['profile'], 'permissoes': ['R']}, ['fake'], call, rounds=2, checklist=True)
+    assert r['attempts'][0]['autotestes_contraditos'] == 1
+    assert 'PRÓPRIOS testes' in prompts[2]
