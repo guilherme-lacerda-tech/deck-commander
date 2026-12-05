@@ -473,13 +473,13 @@ CASES[TEAM_CASE]['requires_write']=True
 CASES[TEAM_CASE]['private']=[v for v in CASES[TEAM_CASE]['private'] if v not in CASES[TEAM_CASE]['public']]
 
 
-def team_pilot(task, profiles, repo, *, call=invoke, models=None):
+def team_pilot(task, profiles, repo, *, call=invoke, models=None, case_id=TEAM_CASE):
     """Three real distinct invocations, traceable handoffs, independent oracle; no product changes."""
     started=time.monotonic(); participants={p['id']:p for p in profiles}
     if set(participants)!={'A02','B02','G02'}: raise PermissionError('time piloto incorreto')
     available=models_available() if models is None else models
     if not available: return {'ok':False,'blocked':True,'code':1,'stdout':'Nenhum modelo local disponível','stderr':'','duration_s':0,'checks':[]}
-    case=CASES[TEAM_CASE]; plans=[]; plan=None; result={'task':task['id'],'version':VERSION,'scope':'COLABORACAO_LAB_DELIMITADA','passed':False,'models_available':available}
+    case=CASES[case_id]; plans=[]; plan=None; result={'task':task['id'],'version':VERSION,'scope':'COLABORACAO_LAB_DELIMITADA','passed':False,'models_available':available}
     for model in available:
         try:
             q=f"Contrato: {case['mission']} Variáveis: {case['names']}. Analista: derive pelo menos três vetores concretos e resultados esperados, cobrindo sucesso, conflito e entrada inválida. Retorne JSON {{\"tests\":[{{\"input\":[inteiros],\"expected\":inteiro}}],\"reason\":\"...\"}}. Até 12 vetores."
@@ -492,9 +492,9 @@ def team_pilot(task, profiles, repo, *, call=invoke, models=None):
     result['analysis']=plans
     if plan is not None:
         # No expected hidden vectors enter the handoff; analyst's own independently checked plan does.
-        dev=repair(TEAM_CASE,participants['B02'],available,call,rounds=2,handoff=plan); result['development']=dev
+        dev=repair(case_id,participants['B02'],available,call,rounds=2,handoff=plan); result['development']=dev
         if dev['passed']:
-            review=audit_assisted(participants['G02'],available,call,candidates=[case['baseline'],dev['artifact']],case_id=TEAM_CASE)
+            review=audit_assisted(participants['G02'],available,call,candidates=[case['baseline'],dev['artifact']],case_id=case_id)
             result['review']=review; result['passed']=bool(review['passed'])
     result['duration_s']=round(time.monotonic()-started,3)
     folder=repo/'work'/EVIDENCE_SUBDIR/task['id']/str(time.time_ns()); save(folder/'result.json',result)

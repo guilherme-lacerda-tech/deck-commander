@@ -25,6 +25,7 @@ from .paths import get_paths
 from .empresa_virtual import catalogo
 from . import empresa_lab
 from . import empresa_gates
+from .lock import LockTimeout, OperationLock
 
 
 def arquivos(paths):
@@ -393,7 +394,14 @@ def reenfileirar(fila: dict, ids: list[str], motivo: str, logfile: Path) -> list
 def main():
     parser = argparse.ArgumentParser(); parser.add_argument("--root", required=True); parser.add_argument("--repo", required=True); parser.add_argument("--interval", type=float, default=5)
     parser.add_argument("--reenfileirar", help="IDs separados por vírgula (worker parado)"); parser.add_argument("--motivo", default="")
-    args = parser.parse_args(); paths = get_paths(args.root).ensure(); _, fila_path, heartbeat, logfile = inicializar(paths); repo = Path(args.repo)
+    args = parser.parse_args(); paths = get_paths(args.root).ensure(); root, fila_path, heartbeat, logfile = inicializar(paths); repo = Path(args.repo)
+    # AUD-010 (05/12): instância única por fila. Sem isto, um segundo worker devolvia a PENDENTE a tarefa EM_EXECUCAO
+    # do primeiro (pid diferente) e os dois a executavam. O SO solta a trava se o processo morrer (AUD-004).
+    trava = OperationLock(root / "worker.lock", f"empresa-worker-{os.getpid()}", "empresa_worker", timeout=1.0)
+    try:
+        trava.acquire()
+    except LockTimeout as exc:
+        raise SystemExit(f"outro worker já usa esta fila: {exc}")
     if args.reenfileirar:
         if not args.motivo:
             raise SystemExit("--motivo é obrigatório (o que mudou para valer a nova tentativa)")
