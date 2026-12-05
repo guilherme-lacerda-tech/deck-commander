@@ -91,3 +91,12 @@ def test_bloqueios_classifica_com_sondas(tmp_path, monkeypatch):
 def test_deck_sem_host_fica_bloqueado(tmp_path, monkeypatch):
     monkeypatch.delenv("DC_DECK_HOST", raising=False)
     assert g.validacao_alvo_deck(tmp_path, time.monotonic())["blocked"]
+
+
+def test_fragil_na_requalificacao_vira_nao_apto(tmp_path):
+    _lab(tmp_path, "EV-LAB-B11", {"passed": True, "case": "screen_b11", "profile": "B11", "artifact": "0"})
+    d = tmp_path / "work" / "empresa-gates" / "org_requalificacao"; d.mkdir(parents=True)
+    (d / "1.json").write_text(json.dumps({"frageis": ["B11"]}), "utf-8")
+    rel = json.loads(g.qualificacao_122(tmp_path, time.monotonic())["stdout"])
+    linha = [p for p in rel["perfis"] if p["perfil"] == "B11"][0]
+    assert linha["estado"] == "NAO_APTO_LAB" and "EV-013" in linha["motivo"]

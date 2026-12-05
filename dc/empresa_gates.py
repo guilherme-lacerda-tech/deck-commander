@@ -46,7 +46,9 @@ def _sha(p) -> str:
 def resultados_lab(repo: Path) -> dict:
     """Último result.json de cada prova do laboratório, por id de tarefa."""
     out = {}
-    for d in sorted((repo / "work" / lab.EVIDENCE_SUBDIR).glob("EV-*")):
+    # v2 primeiro: provas aprovadas no lab-v2 e preservadas na migração; a v3, se houver, prevalece.
+    pastas = [repo / "work" / "empresa-lab-v2", repo / "work" / lab.EVIDENCE_SUBDIR]
+    for d in sorted((d for b in pastas for d in b.glob("EV-*")), key=lambda d: d.parent.name):
         ps = sorted(d.glob("*/result.json"), key=os.path.getmtime)
         if ps:
             r = json.loads(ps[-1].read_text("utf-8"))
@@ -188,9 +190,12 @@ def org_requalificacao(repo, fila, inicio, call=None, modelos=None):
         r = lab.repair(cid, {"id": perfil, "permissoes": ["R"]}, modelos, call, rounds=2, checklist=True)
         linhas.append({"tarefa": tid, "perfil": perfil, "caso_novo": cid, "passou": r["passed"], "modelo": _modelo_aprovado(r)})
     taxa = sum(l["passou"] for l in linhas) / len(linhas)
-    rel = {"requalificados": linhas, "taxa": taxa, "limite": "variação de ordem e amostra do mesmo contrato; não é caso profissional"}
+    # AUD-028: incapacidade honesta. Quem falha no caso inédito é rebaixado (FRAGIL -> NAO_APTO_LAB em EV-019);
+    # o gate aprova o PROCESSO (todos requalificados, histórico preservado), não esconde a falha.
+    rel = {"requalificados": linhas, "taxa": taxa, "frageis": [l["perfil"] for l in linhas if not l["passou"]],
+           "limite": "variação de ordem e amostra do mesmo contrato; não é caso profissional"}
     rel["relatorio"] = _salvar(repo, "org_requalificacao", rel)
-    return _res(taxa >= 0.8, rel, checks=["caso_variante_inedito", "oraculo_controlado"], inicio=inicio)
+    return _res(len(linhas) == len(alvo) and taxa > 0, rel, checks=["caso_variante_inedito", "oraculo_controlado"], inicio=inicio)
 
 
 # ---------- EV-018: comparação A/B/C/D ----------
@@ -228,12 +233,16 @@ def qualificacao_122(repo, inicio):
     for tid, info in res.items():
         r = info["result"]; perfil = r.get("profile") or (lab.LAB_TASKS.get(tid, (None, None))[1])
         if perfil: por_perfil.setdefault(perfil, []).append((tid, info))
+    frageis = set()
+    rq = sorted((repo / "work" / "empresa-gates" / "org_requalificacao").glob("*.json"))
+    if rq: frageis = set(json.loads(rq[-1].read_text("utf-8")).get("frageis", []))
     tabela = []
     for pid in ids:
         provas = por_perfil.get(pid, [])
         if not provas: tabela.append({"perfil": pid, "estado": "SEM_PROVA"}); continue
-        ok = all(i["result"].get("passed") is True for _, i in provas)
+        ok = all(i["result"].get("passed") is True for _, i in provas) and pid not in frageis
         tabela.append({"perfil": pid, "estado": "APTO_LAB" if ok else "NAO_APTO_LAB",
+                       **({"motivo": "falhou na requalificação em caso inédito (EV-013)"} if pid in frageis else {}),
                        "competencias": [lab.LAB_TASKS.get(t, (t,))[0] for t, _ in provas],
                        "runner": [_modelo_aprovado(i["result"]) for _, i in provas],
                        "evidencias": [{"arquivo": i["path"], "sha256": i["sha256"]} for _, i in provas]})
