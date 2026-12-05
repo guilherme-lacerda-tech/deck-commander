@@ -13,6 +13,7 @@ import csv
 import json
 import math
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -90,11 +91,17 @@ def run_session(game: str, command: list[str]) -> int:
             f"output_folder={folder},autostart_log=1,log_duration=0,log_interval=0,"
             "fps,frametime,cpu_stats,gpu_stats,cpu_temp,gpu_temp,cpu_power,gpu_power,permit_upload=0"
         )
+        # 05/12: jogo OpenGL (SoH) não carrega a camada Vulkan só com MANGOHUD=1; no Modo Jogo o gamescope ainda
+        # aponta MANGOHUD_CONFIGFILE para o overlay dele. O wrapper `mangohud --dlsym` injeta o log também em GL.
+        env.pop("MANGOHUD_CONFIGFILE", None)
+        if shutil.which("mangohud") and command[:1] != ["mangohud"]:
+            command = ["mangohud", "--dlsym", *command]
+        result_wrapper = command[:2]
         if game == "gow":
             env["GOW_FPS"] = "1"
         log = folder / f"runner-{stamp}.log"
         result = {"game": game, "started": stamp, "runner_log": str(log),
-                  "mangohud_config": env["MANGOHUD_CONFIG"], "summaries": [], "errors": []}
+                  "mangohud_config": env["MANGOHUD_CONFIG"], "wrapper": result_wrapper, "summaries": [], "errors": []}
         child = None
         previous = {}
 
