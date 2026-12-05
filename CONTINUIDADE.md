@@ -40,3 +40,14 @@
 Concluir somente os testes locais restantes da matriz e preparar auditoria
 final. Claude Code real permanece BLOCKED porque `claude auth status` retornou
 `loggedIn: false`; validação física continua fora do laboratório.
+
+## Sessão 04/12/2026 (Claude) — fim da fila de provas iniciais
+
+- Fila V3 terminou 23h41: 109 CONCLUIDA, 29 FALHOU, 11 BLOQUEADA (gates internos não implementados).
+- Defeitos de harness corrigidos e reprovados com histórico: G02/auditoria (vetores nomeados), B11 (nome
+  `dependency_met`), prompt de reparo com casos públicos nomeados (1a61b31; 23 reenfileiradas, várias passaram).
+- Triagem das 29 falhas restantes: erro de lógica real dos modelos locais (copiam a expressão defeituosa,
+  esquecem cláusulas explícitas do contrato, p.ex. D19 `x*stride+y`, F09 sem `scale*scale`, D05 sem alinhamento).
+  Nenhum novo defeito de oráculo encontrado. Fraqueza de desenho anotada: só 3 vetores públicos por caso, o que
+  permite ajuste aos exemplos (G19/H05 propõem `0` e falham só 1 privado).
+- Decisão pendente do dono (trade-off): modelo maior / decompor tarefa / revisar perfis antes de EV-019.
