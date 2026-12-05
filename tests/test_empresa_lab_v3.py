@@ -31,15 +31,12 @@ import json as _json
 
 
 def _cego(regra):
-    """Auditor falso no formato de previsão cega: devolve o esperado de cada entrada pela regra dada."""
-    def responder(prompt):
-        entradas = _json.loads(prompt.split('Entradas: ')[1].split(chr(10) + 'Retorne')[0])
-        return {'expected': [regra(e['revision'], e['expected'], e['size']) for e in entradas], 'reason': 'contrato'}
-    return responder
+    """Auditor falso: devolve sua expressão de referência (especificação executável do auditor)."""
+    return lambda prompt: {'reference': regra, 'reason': 'contrato'}
 
 
-_BACKEND = lambda r, e, s: 400 if s < 1 or s > 4096 else 409 if r != e else 200
-_TIME = lambda r, e, s: 422 if not 2 <= s <= 1024 else 412 if r != e else 204
+_BACKEND = '400 if size < 1 or size > 4096 else 409 if revision != expected else 200'
+_TIME = '422 if not 2 <= size <= 1024 else 412 if revision != expected else 204'
 
 
 def test_auditor_executes_real_candidate_and_rejects_fake_claims():
@@ -47,8 +44,8 @@ def test_auditor_executes_real_candidate_and_rejects_fake_claims():
     def call(p,m,q):
         calls.append(q)
         return {'vectors':[[11,12,0],[11,11,4096]]} if 'Não dê veredito' in q else _cego(_BACKEND)(q)
-    res=lab.audit_assisted({'id':'G02'},['fake'],call,candidates=candidates); assert res['passed'] and len(calls)>=6; assert res['attempts'][1]['tool_results'][0]['candidate_output']==409
-    def wrong(p,m,q): return {'vectors':[[11,11,0]]} if 'Não dê veredito' in q else _cego(lambda r,e,s: 200)(q)
+    res=lab.audit_assisted({'id':'G02'},['fake'],call,candidates=candidates); assert res['passed'] and len(calls)==4; assert res['attempts'][1]['tool_results'][0]['candidate_output']==409
+    def wrong(p,m,q): return {'vectors':[[11,11,0]]} if 'Não dê veredito' in q else _cego('200')(q)
     assert not lab.audit_assisted({'id':'G02'},['fake'],wrong,candidates=candidates)['passed']
 
 def test_auditor_false_counterexample_fails():
@@ -70,7 +67,7 @@ def test_team_handoff_and_real_review_gate(tmp_path):
         return _cego(_TIME)(q)
     res=lab.team_pilot({'id':lab.TEAM_TASK_ID},profiles,tmp_path,call=call,models=['fake']); assert res['ok']; assert any('Handoff validado' in q for p,q in seen if p=='B02'); assert {p for p,_ in seen}=={'A02','B02','G02'}
     def bad(p,m,q):
-        if p['id']=='G02' and 'Não dê veredito' not in q: return _cego(lambda r,e,s: 204)(q)
+        if p['id']=='G02' and 'Não dê veredito' not in q: return _cego('204')(q)
         return call(p,m,q)
     assert not lab.team_pilot({'id':lab.TEAM_TASK_ID},profiles,tmp_path,call=bad,models=['fake'])['ok']
 

@@ -359,6 +359,15 @@ def audit_assisted(profile, models, call=invoke, *, candidates=None, case_id='ba
     if len(grid)>1024: raise ValueError('grade de auditoria extensa')
     for model in models:
         checks=[]
+        # 05/12 (Claude): especificação executável do AUDITOR. Evidência EV-LAB-G02: o 30b enunciava a regra certa
+        # e errava a conta linha a linha. Ele escreve a regra uma vez, sem ver candidato; a ferramenta calcula as linhas.
+        try:
+            ref=call(profile,model,f"Contrato: {case['mission']}\nVariáveis na ordem: {case['names']}\n"
+                     'Você é o auditor. Escreva SUA expressão de referência que implementa o contrato (você não verá o candidato agora). '
+                     'Aplique primeiro a validação/precedência pedida. Gramática: inteiros, aritmética, comparações, condicionais X if C else Y, and/or/not, min/max/abs. '
+                     'JSON {"reference":"expressão Python","reason":"regras"}')
+            ref_fn=expression(ref.get('reference'),case['names']); ref_erro=None
+        except (ValueError,KeyError,TypeError,SyntaxError,AttributeError,OSError) as exc: ref=None; ref_fn=None; ref_erro=str(exc)
         for candidate in candidates:
             clean=not score(case,candidate,'private')['failed'] and not score(case,candidate,'public')['failed']
             base=f"Contrato: {case['mission']}\nVariáveis na ordem: {case['names']}\nCandidato: {candidate}\n"
@@ -392,17 +401,9 @@ def audit_assisted(profile, models, call=invoke, *, candidates=None, case_id='ba
                     if 'candidate_output' in o: linhas.append(o['input']); saidas.append(o['candidate_output'])
                 for entrada,saida in matrix:
                     if entrada not in linhas: linhas.append(entrada); saidas.append(saida)
-                # Blocos de 8: a tabela inteira (~40 linhas) numa resposta saía truncada ou com contagem errada.
-                esperado=[]; respostas=[]
-                for b in range(0,len(linhas),8):
-                    bloco=linhas[b:b+8]
-                    ans=call(profile,model,base+'Sem olhar a saída do candidato, calcule pelo CONTRATO o resultado esperado de cada entrada abaixo, na mesma ordem. '
-                             'Aplique primeiro a validação/precedência pedida. Entradas: '+json.dumps(bloco,ensure_ascii=False)+
-                             f'\nRetorne JSON {{"expected":[exatamente {len(bloco)} inteiros, mesma ordem],"reason":"regras aplicadas"}}.')
-                    parte=ans.get('expected') if isinstance(ans,dict) else None
-                    if not isinstance(parte,list) or len(parte)!=len(bloco) or not all(type(x) is int for x in parte): raise ValueError('tabela de esperados inválida')
-                    esperado+=parte; respostas.append(ans)
-                ans={'blocos':respostas}
+                if ref_fn is None: raise ValueError('referência do auditor inválida: '+str(ref_erro)[:150])
+                esperado=[ref_fn(_ordenar(l,nomes)) for l in linhas]
+                ans={'reference':ref}
                 divergentes=[linhas[i] for i,(e,s) in enumerate(zip(esperado,saidas)) if e!=s]
                 rec['proposal']=ans; rec['divergencias_apontadas']=len(divergentes)
                 verdict='DEFECT' if divergentes else 'CLEAN'
