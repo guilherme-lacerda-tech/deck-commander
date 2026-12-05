@@ -47,7 +47,7 @@ def test_auditor_executes_real_candidate_and_rejects_fake_claims():
     def call(p,m,q):
         calls.append(q)
         return {'vectors':[[11,12,0],[11,11,4096]]} if 'Não dê veredito' in q else _cego(_BACKEND)(q)
-    res=lab.audit_assisted({'id':'G02'},['fake'],call,candidates=candidates); assert res['passed'] and len(calls)==6; assert res['attempts'][1]['tool_results'][0]['candidate_output']==409
+    res=lab.audit_assisted({'id':'G02'},['fake'],call,candidates=candidates); assert res['passed'] and len(calls)>=6; assert res['attempts'][1]['tool_results'][0]['candidate_output']==409
     def wrong(p,m,q): return {'vectors':[[11,11,0]]} if 'Não dê veredito' in q else _cego(lambda r,e,s: 200)(q)
     assert not lab.audit_assisted({'id':'G02'},['fake'],wrong,candidates=candidates)['passed']
 
@@ -131,3 +131,14 @@ def test_autotestes_do_modelo_voltam_como_feedback():
     r = lab.repair('screen_g19', {'id': c['profile'], 'permissoes': ['R']}, ['fake'], call, rounds=2, checklist=True)
     assert r['attempts'][0]['autotestes_contraditos'] == 1
     assert 'PRÓPRIOS testes' in prompts[2]
+
+
+def test_pertinencia_literal_permitida_e_resto_recusado():
+    import pytest
+    from dc.empresa_lab import expression
+    f = expression('1 if width in (1, 2, 4) and address % width == 0 else 0', ('address', 'width'))
+    assert f([4, 4]) == 1 and f([4, 3]) == 0 and f([2, 4]) == 0
+    assert expression('width not in [0]', ('width',))([0]) is False
+    for ruim in ('width in (1, address)', '(1, 2)', 'width in range(3)'):
+        with pytest.raises(ValueError):
+            expression(ruim, ('address', 'width'))

@@ -53,6 +53,11 @@ def expression(src, names):
         if isinstance(n, ast.Compare):
             left = walk(n.left, env)
             for op, right_node in zip(n.ops, n.comparators):
+                if isinstance(op, (ast.In, ast.NotIn)):
+                    # 05/12: pertinência só em lista literal de inteiros (EV-LAB-D05: "width in (1,2,4)" estava certo e era recusado).
+                    dentro = left in [integer(e.value) for e in right_node.elts]
+                    if dentro != isinstance(op, ast.In): return False
+                    continue
                 right = walk(right_node, env)
                 if type(op) not in OPS or not OPS[type(op)](left, right): return False
                 left = right
@@ -70,8 +75,17 @@ def expression(src, names):
     # Validate every branch, even unreachable ones, without executing it.
     accepted = (ast.Expression, ast.Constant, ast.Name, ast.Load, ast.BinOp, ast.UnaryOp,
                 ast.Compare, ast.BoolOp, ast.IfExp, ast.And, ast.Or, ast.Not, ast.USub, ast.UAdd, ast.Call, ast.LShift, ast.RShift,
-                *OPS.keys())
+                ast.In, ast.NotIn, ast.Tuple, ast.List, *OPS.keys())
+    listas_ok = set()
     for node in ast.walk(tree):
+        if isinstance(node, ast.Compare):
+            for op, c in zip(node.ops, node.comparators):
+                if isinstance(op, (ast.In, ast.NotIn)):
+                    if not (isinstance(c, (ast.Tuple, ast.List)) and 1 <= len(c.elts) <= 16 and all(isinstance(e, ast.Constant) and type(e.value) is int for e in c.elts)):
+                        raise ValueError('in/not in só com lista literal de até 16 inteiros')
+                    listas_ok.add(id(c))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Tuple, ast.List)) and id(node) not in listas_ok: raise ValueError('lista só como alvo de in/not in')
         if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.func.id not in {'min','max','abs'} or node.keywords or not (len(node.args)==1 if node.func.id=='abs' else 2 <= len(node.args) <= 8)): raise ValueError('chamada proibida: apenas min/max de 2 a 8 inteiros ou abs de 1 inteiro')
         if not isinstance(node, accepted): raise ValueError('AST proibida: ' + type(node).__name__)
         if isinstance(node, ast.Name) and node.id not in names and node.id not in {'min','max','abs'}: raise ValueError('nome proibido')
@@ -231,7 +245,7 @@ def repair(case_id, profile, models, call=invoke, rounds=3, handoff=None, checkl
                     f"Tentativa {attempt_no}. Falhas públicas disponíveis: {_nomear_feedback(feedback,case['names'])}\nFontes de referência: {case['sources']}\n"
                     f"Proposta anterior: {json.dumps(previous,ensure_ascii=False)}\n"
                     "Antes de responder, confira todos os limites e a ordem das condições. Retorne um INTEIRO, não True/False. Use expressão condicional X if COND else Y para valores de saída distintos. and/or retornam operandos em Python. Não repita uma solução reprovada.\n"
-                    'Entregue JSON {"expression":"expressão Python inteira", "diagnosis":"causa", "source":"referência usada"}. Use inteiros, aritmética (+,-,*,//,%,&,|,^,<<,>>), comparações, condicionais e min/max (2 a 8 argumentos inteiros), abs (1 inteiro). Deslocamentos 0..60. Sem imports, outras chamadas, atributos ou atribuições.')
+                    'Entregue JSON {"expression":"expressão Python inteira", "diagnosis":"causa", "source":"referência usada"}. Use inteiros, aritmética (+,-,*,//,%,&,|,^,<<,>>), comparações, pertinência x in (1,2,4) só com inteiros literais, condicionais e min/max (2 a 8 argumentos inteiros), abs (1 inteiro). Deslocamentos 0..60. Sem imports, outras chamadas, atributos ou atribuições.')
             if handoff is not None: prompt += '\nHandoff validado do analista: '+json.dumps(handoff,ensure_ascii=False)
             if regras: prompt += ('\nPasso 2 de 2. Checklist das regras (sua análise do contrato): '+json.dumps(regras,ensure_ascii=False)
                                   +'\nEscreva a expressão do zero cumprindo CADA item; não parta da expressão defeituosa.')
@@ -378,11 +392,17 @@ def audit_assisted(profile, models, call=invoke, *, candidates=None, case_id='ba
                     if 'candidate_output' in o: linhas.append(o['input']); saidas.append(o['candidate_output'])
                 for entrada,saida in matrix:
                     if entrada not in linhas: linhas.append(entrada); saidas.append(saida)
-                ans=call(profile,model,base+'Sem olhar a saída do candidato, calcule pelo CONTRATO o resultado esperado de cada entrada abaixo, na mesma ordem. '
-                         'Aplique primeiro a validação/precedência pedida. Entradas: '+json.dumps(linhas,ensure_ascii=False)+
-                         '\nRetorne JSON {"expected":[inteiro por entrada, mesma ordem e quantidade],"reason":"regras aplicadas"}.')
-                esperado=ans.get('expected') if isinstance(ans,dict) else None
-                if not isinstance(esperado,list) or len(esperado)!=len(linhas) or not all(type(x) is int for x in esperado): raise ValueError('tabela de esperados inválida')
+                # Blocos de 8: a tabela inteira (~40 linhas) numa resposta saía truncada ou com contagem errada.
+                esperado=[]; respostas=[]
+                for b in range(0,len(linhas),8):
+                    bloco=linhas[b:b+8]
+                    ans=call(profile,model,base+'Sem olhar a saída do candidato, calcule pelo CONTRATO o resultado esperado de cada entrada abaixo, na mesma ordem. '
+                             'Aplique primeiro a validação/precedência pedida. Entradas: '+json.dumps(bloco,ensure_ascii=False)+
+                             f'\nRetorne JSON {{"expected":[exatamente {len(bloco)} inteiros, mesma ordem],"reason":"regras aplicadas"}}.')
+                    parte=ans.get('expected') if isinstance(ans,dict) else None
+                    if not isinstance(parte,list) or len(parte)!=len(bloco) or not all(type(x) is int for x in parte): raise ValueError('tabela de esperados inválida')
+                    esperado+=parte; respostas.append(ans)
+                ans={'blocos':respostas}
                 divergentes=[linhas[i] for i,(e,s) in enumerate(zip(esperado,saidas)) if e!=s]
                 rec['proposal']=ans; rec['divergencias_apontadas']=len(divergentes)
                 verdict='DEFECT' if divergentes else 'CLEAN'
