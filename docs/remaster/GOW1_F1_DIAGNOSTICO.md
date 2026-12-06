@@ -28,3 +28,18 @@ Tentativas da comunidade que **não** ajudaram (research-log): VU1 em thread pr�
 Conhecidas na comunidade: a grade do passe de neblina/DOF foi corrigida (patch `gs-fog-hires`, já no nosso build); seguem abertas
 linhas horizontais fracas na borda de sombra e traços verticais em corredores escuros, ausentes na escala 1 (só com resolução
 aumentada). Ferramentas prontas para caçar: `GOW_GS_HW_DISPDUMP`, `GOW_GS_HW_SKIPSIG/SKIPTBP`, `GOW_GS_HW_VERTDUMPSIG`, `GOW_GS_REPLAY_TRACE`.
+
+## Virada de 05/12/2026 (noite): recompilador universal `ps2-native-recomp` no Deck
+Gerado **no próprio Deck** (distrobox `dcbuild`, AVX2), a partir do disco dublado do dono, em ~25 min, sem nenhum ajuste para o jogo.
+Mesma cena (luta no convés com chuva), roteiro por quadro (`--press`), velocidade lida do título da janela (quadros do jogo), 15 W:
+
+| Rodada | Luta: FPS médio | Mínimo | % do tempo ≥ 58 |
+|---|---|---|---|
+| limpa | **60,0** | 59,5 | **100%** |
+| primeira | 57,3 | 22,5 (um tranco de carregamento) | 87% |
+| com fotos a cada segundo (gravação pesa) | 45,5 | 40,8 | 8% |
+
+CPU ~230% (multithread), GPU ~6% em resolução nativa → sobra quase toda a GPU para o visual.
+Port da comunidade na mesma cena: 11,7–13,5 FPS. **Decisão:** a base da fábrica para PS2 passa a ser o `ps2-native-recomp`;
+a apresentação compartilhada Linux do port antigo fica suspensa. Fotos que provam a cena: `scratchpad/fotos/mosaico.png` (local, não publicar).
+Falta medir: resolução 2x/widescreen, som, controles do Deck, tranco de carregamento, campanha além da 1ª luta.
