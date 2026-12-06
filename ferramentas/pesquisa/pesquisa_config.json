@@ -1,0 +1,30 @@
+{
+  "consultas": [
+    "ps2 renderer vulkan",
+    "pcsx2 texture replacement",
+    "ps2 recompiler",
+    "ps2 static recompilation",
+    "texture upscaling esrgan model",
+    "game texture upscale ai",
+    "ps2 model extraction",
+    "god of war ps2 tools",
+    "devil may cry 3 modding",
+    "tim2 texture",
+    "webgpu rasterizer emulator",
+    "reshade shader",
+    "fsr upscaling shader",
+    "steam deck performance",
+    "ps2 gs emulation"
+  ],
+  "demandas": [
+    "portar jogos de PS2 para nativo no Steam Deck a 60 FPS",
+    "renderizar em 2x/3x/4x com a placa de video (rasterizador)",
+    "extrair e aumentar texturas para HD",
+    "extrair e trocar modelos 3D",
+    "filtros de imagem (luz, sombra, nitidez, bordas)",
+    "traducao de jogos para PT-BR"
+  ],
+  "ssh_host": "worker-aux",
+  "modelo": "qwen2.5-coder:7b",
+  "dias": 30
+}
