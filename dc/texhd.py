@@ -1,0 +1,235 @@
+"""Texturas HD automáticas para os ports nativos de PS2 (ps2-native-recomp).
+
+Linha de produção, sem trabalho manual:
+  1. coletar   — traz do Deck as texturas que o port gravou (PS2_TEX_DUMP) enquanto o jogo rodava
+                 (simulação noturna ou o dono jogando: o atalho grava as texturas novas sozinho).
+  2. aumentar  — aumenta cada textura nova com IA (Real-ESRGAN ncnn/Vulkan, roda na placa de vídeo).
+                 Só processa o que ainda não foi feito (cache por nome = chave de conteúdo da textura).
+  3. instalar  — monta o pacote (textures_index.tsv original + PNGs HD com o mesmo nome) e envia ao Deck
+                 em games/<jogo>/tex_hd; o atalho liga PS2_TEX_OVERRIDE_DIR para essa pasta.
+  4. tudo      — 1+2+3 e relatório.
+
+Como o port decide usar a textura HD (runtime/src/gs/gpu/gpu.cpp, resolve_tex_override):
+  - o índice guarda tamanho e data originais de cada PNG; arquivo com tamanho diferente = "modificado" → usado;
+  - o PNG HD precisa ter exatamente 2x, 4x ou 8x a largura/altura original.
+  - a memória de texturas HD na placa é 112 MB (kDecodedOverrideWords); se estourar, o port recarrega do disco
+    (engasgo). Por isso o padrão é 2x; 4x só depois de medir.
+
+Uso (no PC):  python -m dc.texhd tudo gow1 [--escala 2] [--modelo realesrgan-x4plus]
+              python -m dc.texhd estado
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+RAIZ = Path(os.environ.get("TEXHD_RAIZ", r"D:/DeckCommander/texhd"))
+ESRGAN = Path(os.environ.get("TEXHD_ESRGAN", r"D:/DeckCommander/ferramentas/realesrgan-win/realesrgan-ncnn-vulkan.exe"))
+DECK = os.environ.get("TEXHD_DECK", "deck@deck")  # endereço real vem do ambiente; nunca gravar IP no repositório
+CHAVE = os.path.expanduser(os.environ.get("TEXHD_CHAVE", "~/.ssh/deck_commander_ed25519"))
+DUMP_DECK = "native/texdump"          # relativo ao home do Deck
+PORT_DECK = "native/ps2-auto/games"   # games/<jogo>/tex_hd
+MIN_LADO_IA = 8                       # texturas menores que isso não passam pela IA (ampliação simples, sem borrão)
+# Escolhido por comparação lado a lado em texturas do GoW1 (05/12/2026): Siax preserva grão e detalhe; x4plus alisa demais
+# (rosto "de cera"); Nomos8kSC fica no meio; RealESRGAN_General_x4_v3 sai corrompido neste binário ncnn (não usar).
+MODELO_PADRAO = "4x_NMKD-Siax_200k"
+MODELOS = ["4x_NMKD-Siax_200k", "4xNomos8kSC", "realesrgan-x4plus", "4xLSDIRCompactC3", "realesrgan-x4plus-anime"]
+
+
+def _ssh(cmd: str, timeout: int = 600) -> subprocess.CompletedProcess:
+    return subprocess.run(["ssh", "-o", "ConnectTimeout=20", "-i", CHAVE, DECK, cmd],
+                          capture_output=True, timeout=timeout)
+
+
+def pastas(jogo: str) -> dict:
+    base = RAIZ / jogo
+    p = {"orig": base / "orig", "hd": base / "hd", "pacote": base / "pacote", "relatorio": base / "relatorio.json"}
+    for k in ("orig", "hd", "pacote"):
+        p[k].mkdir(parents=True, exist_ok=True)
+    return p
+
+
+# ---------- 1. coletar ----------
+def coletar(jogo: str) -> int:
+    """Traz só os arquivos novos (tar pelo ssh; o Windows não tem rsync)."""
+    p = pastas(jogo)
+    tem = {f.name for f in p["orig"].glob("*.png")}
+    r = _ssh(f"cd ~/{DUMP_DECK}/{jogo} 2>/dev/null && ls", timeout=120)
+    no_deck = [n for n in r.stdout.decode(errors="replace").split() if n.endswith(".png")]
+    novos = [n for n in no_deck if n not in tem]
+    lista = novos + ["textures_index.tsv"]
+    with tempfile.NamedTemporaryFile("w", delete=False, suffix=".txt") as f:
+        f.write("\n".join(lista))
+    try:
+        for i in range(0, len(lista), 2000):  # em partes, para a linha de comando não estourar
+            parte = " ".join(lista[i:i + 2000])
+            tar = subprocess.run(["ssh", "-i", CHAVE, DECK, f"cd ~/{DUMP_DECK}/{jogo} && tar cf - {parte}"],
+                                 capture_output=True, timeout=1800)
+            subprocess.run(["tar", "xf", "-", "-C", str(p["orig"])], input=tar.stdout, check=True)
+    finally:
+        os.unlink(f.name)
+    return len(novos)
+
+
+# ---------- 2. aumentar ----------
+def _escala_simples(src: Path, dst: Path, escala: int) -> None:
+    from PIL import Image
+    im = Image.open(src)
+    im.resize((im.width * escala, im.height * escala), Image.NEAREST).save(dst)
+
+
+def aumentar(jogo: str, escala: int = 2, modelo: str = MODELO_PADRAO) -> dict:
+    """Aumenta as texturas novas. A IA trabalha em 4x; depois reduz para a escala pedida (melhor que pedir 2x direto)."""
+    from PIL import Image
+    p = pastas(jogo)
+    feitos = {f.name for f in p["hd"].glob("*.png")}
+    pend = [f for f in sorted(p["orig"].glob("*.png")) if f.name not in feitos]
+    est = {"pendentes": len(pend), "ia": 0, "simples": 0, "falhas": 0}
+    if not pend:
+        return est
+    with tempfile.TemporaryDirectory() as tmp:
+        ent, sai = Path(tmp) / "in", Path(tmp) / "out"
+        ent.mkdir(); sai.mkdir()
+        for f in pend:
+            with Image.open(f) as im:
+                pequeno = min(im.size) < MIN_LADO_IA
+            if pequeno:
+                _escala_simples(f, p["hd"] / f.name, escala); est["simples"] += 1
+            else:
+                shutil.copy2(f, ent / f.name)
+        if any(ent.iterdir()):
+            cmd = [str(ESRGAN), "-i", str(ent), "-o", str(sai), "-n", modelo, "-s", "4", "-f", "png"]
+            r = subprocess.run(cmd, capture_output=True, cwd=ESRGAN.parent, timeout=6 * 3600)
+            for f in ent.iterdir():
+                o = sai / f.name
+                try:
+                    with Image.open(f) as orig, Image.open(o) as hd:
+                        alvo = (orig.width * escala, orig.height * escala)
+                        hd = hd.convert("RGBA") if orig.mode == "RGBA" else hd.convert(orig.mode if orig.mode in ("RGB", "RGBA") else "RGBA")
+                        if hd.size != alvo:
+                            hd = hd.resize(alvo, Image.LANCZOS)
+                        if orig.mode == "RGBA":  # transparência: aumenta o alfa original sem a IA inventar meio-tons em recortes
+                            a = orig.getchannel("A").resize(alvo, Image.BICUBIC)
+                            hd.putalpha(a)
+                        hd.save(p["hd"] / f.name)
+                    est["ia"] += 1
+                except Exception:
+                    _escala_simples(f, p["hd"] / f.name, escala); est["falhas"] += 1
+            if r.returncode != 0:
+                est["erro_ia"] = r.stderr.decode(errors="replace")[-400:]
+    return est
+
+
+# ---------- 3. instalar ----------
+def instalar(jogo: str) -> int:
+    """Pacote = índice original + PNGs HD com o mesmo nome. Envia ao Deck em games/<jogo>/tex_hd."""
+    p = pastas(jogo)
+    idx = p["orig"] / "textures_index.tsv"
+    if not idx.exists():
+        raise SystemExit(f"{jogo}: sem textures_index.tsv — rode 'coletar' primeiro")
+    shutil.copy2(idx, p["pacote"] / "textures_index.tsv")
+    n = 0
+    for f in p["hd"].glob("*.png"):
+        d = p["pacote"] / f.name
+        if not d.exists() or d.stat().st_size != f.stat().st_size:
+            shutil.copy2(f, d); n += 1
+    # envio: tar do pacote inteiro (só PNG novos mudam de verdade, mas o tar é simples e robusto)
+    _ssh(f"mkdir -p ~/{PORT_DECK}/{jogo}/tex_hd", timeout=60)
+    tar = subprocess.run(["tar", "cf", "-", "-C", str(p["pacote"]), "."], capture_output=True, check=True)
+    r = subprocess.run(["ssh", "-i", CHAVE, DECK, f"tar xf - -C ~/{PORT_DECK}/{jogo}/tex_hd"],
+                       input=tar.stdout, capture_output=True, timeout=1800)
+    if r.returncode != 0:
+        raise SystemExit(r.stderr.decode(errors="replace"))
+    return n
+
+
+def comparar(jogo: str, n: int = 4) -> str:
+    """Folha lado a lado (original | cada modelo) das N maiores texturas, para escolher o modelo de um jogo novo."""
+    from PIL import Image
+    p = pastas(jogo)
+    cmp = RAIZ / jogo / "comparar"; ent = cmp / "in"
+    shutil.rmtree(cmp, ignore_errors=True); ent.mkdir(parents=True)
+    fs = sorted(p["orig"].glob("*.png"), key=lambda f: -f.stat().st_size)[:n]
+    for f in fs:
+        shutil.copy2(f, ent / f.name)
+    for m in MODELOS:
+        (cmp / m).mkdir()
+        subprocess.run([str(ESRGAN), "-i", str(ent), "-o", str(cmp / m), "-n", m, "-s", "4", "-f", "png"],
+                       capture_output=True, cwd=ESRGAN.parent, timeout=3600)
+    W = 200; cols = ["in"] + MODELOS
+    folha = Image.new("RGB", ((W + 8) * len(cols), W * len(fs)), (30, 30, 30))
+    for r, f in enumerate(fs):
+        for c, m in enumerate(cols):
+            try:
+                im = Image.open(cmp / m / f.name).convert("RGB")
+                im = im.crop((0, 0, im.width // 2, im.height // 2)).resize((W, W), Image.NEAREST if m == "in" else Image.LANCZOS)
+                folha.paste(im, (c * (W + 8), r * W))
+            except Exception:
+                pass
+    saida = cmp / "comparacao.png"; folha.save(saida)
+    return f"{saida} (colunas: {', '.join(cols)})"
+
+
+def estado() -> dict:
+    out = {}
+    for d in sorted(RAIZ.glob("*")) if RAIZ.exists() else []:
+        if d.is_dir():
+            out[d.name] = {"orig": len(list((d / "orig").glob("*.png"))), "hd": len(list((d / "hd").glob("*.png")))}
+    return out
+
+
+def tudo(jogo: str, escala: int, modelo: str) -> dict:
+    t0 = time.time()
+    rel = {"jogo": jogo, "escala": escala, "modelo": modelo}
+    rel["novas"] = coletar(jogo)
+    rel["aumento"] = aumentar(jogo, escala, modelo)
+    rel["enviadas"] = instalar(jogo)
+    rel["minutos"] = round((time.time() - t0) / 60, 1)
+    rel["total"] = estado().get(jogo)
+    pastas(jogo)["relatorio"].write_text(json.dumps(rel, ensure_ascii=False, indent=2), encoding="utf-8")
+    return rel
+
+
+def continuo(jogos: list[str], minutos: int = 20) -> None:
+    """Modo fábrica: a cada N minutos coleta texturas novas de cada jogo, aumenta e instala. Erro num jogo não para os outros."""
+    log = RAIZ / "continuo.log"
+    while True:
+        for j in jogos:
+            try:
+                r = tudo(j, 2, MODELO_PADRAO)
+                linha = f"{time.strftime('%Y-%m-%d %H:%M')} {j}: +{r['novas']} novas, total {r['total']}"
+            except Exception as e:  # Deck desligado/ocupado: tenta na próxima volta
+                linha = f"{time.strftime('%Y-%m-%d %H:%M')} {j}: erro {type(e).__name__}: {str(e)[:200]}"
+            with open(log, "a", encoding="utf-8") as f:
+                f.write(linha + "\n")
+        time.sleep(minutos * 60)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="texhd", description="Texturas HD automáticas para ports nativos de PS2")
+    ap.add_argument("acao", choices=["coletar", "aumentar", "instalar", "tudo", "estado", "comparar", "continuo"])
+    ap.add_argument("jogo", nargs="?")
+    ap.add_argument("--escala", type=int, default=2, choices=[2, 4, 8])
+    ap.add_argument("--modelo", default=MODELO_PADRAO)
+    ap.add_argument("--minutos", type=int, default=20)
+    a = ap.parse_args(argv)
+    if a.acao == "continuo":
+        continuo(a.jogo.split(",") if a.jogo else ["gow1", "gow2", "dmc3"], a.minutos)
+        return 0
+    if a.acao != "estado" and not a.jogo:
+        ap.error("informe o jogo (ex.: gow1)")
+    f = {"coletar": lambda: coletar(a.jogo), "aumentar": lambda: aumentar(a.jogo, a.escala, a.modelo),
+         "instalar": lambda: instalar(a.jogo), "comparar": lambda: comparar(a.jogo), "tudo": lambda: tudo(a.jogo, a.escala, a.modelo), "estado": estado}[a.acao]
+    print(json.dumps(f(), ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
