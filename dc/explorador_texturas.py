@@ -56,10 +56,12 @@ def explorar(jogo: str, minutos: int, semente: int, extra: str = "") -> str:
     quadros = minutos * 60 * 60
     args = " ".join(roteiro(quadros, semente))
     seg = minutos * 60 + 30
-    cmd = (f'AUTO_ENV="PS2_TEX_DUMP=/home/deck/native/texdump/{jogo}" '
-           f'bash ~/native/auto_simular.sh {jogo} {seg} explora{semente} {extra} {args} | tail -1; '
+    # O roteiro tem ~90 KB: vai pela entrada padrão para um arquivo no Deck (a linha de comando do Windows aceita só 32 KB).
+    arq = f"/tmp/roteiro-{jogo}-{semente}.txt"
+    cmd = (f'cat > {arq}; AUTO_ENV="PS2_TEX_DUMP=/home/deck/native/texdump/{jogo}" '
+           f'bash ~/native/auto_simular.sh {jogo} {seg} explora{semente} {extra} $(cat {arq}) | tail -1; '
            f'echo "texturas: $(ls ~/native/texdump/{jogo} | grep -c png)"')
-    r = subprocess.run(["ssh", "-o", "ConnectTimeout=20", "-i", CHAVE, DECK, cmd],
+    r = subprocess.run(["ssh", "-o", "ConnectTimeout=20", "-i", CHAVE, DECK, cmd], input=args.encode(),
                        capture_output=True, timeout=seg + 300)
     return r.stdout.decode(errors="replace").strip()
 
