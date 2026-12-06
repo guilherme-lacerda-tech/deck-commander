@@ -27,3 +27,7 @@ Medido no Deck (GoW1, luta do navio): 2x = 96 FPS médio no tocador; no jogo, 60
 - `PS2_PCSX2GS_TEX_BASE=1`: aceita a chave só do desenho (jogos que trocam a paleta em tempo real, ex. SotC).
 - `PS2_PCSX2GS_TEX_LOG=1`: lista cada troca. `PS2_PCSX2GS_TEX_ASYNC=1`: carga em segundo plano (padrão: na hora).
 - Trocas que estragam a imagem: `ferramentas/hd-verifica/bloqueia_trocas_ruins.py` acha e tira do índice sozinha.
+- Depuração: `PS2_PCSX2GS_DUMPDRAW=<quadro>` salva cada desenho do quadro (`PS2_PCSX2GS_DUMPDIR`);
+  `PS2_PCSX2GS_MEMDUMP=<vsync>` grava os 4 MB de memória de vídeo (`PS2_PCSX2GS_MEMDUMP_ARQ`).
+- Causa do chiado no HUD do GoW1 (06/12): PNGs HD que não correspondiam à original (pacote velho) e IA estragando
+  texturas minúsculas. Corrigido na fábrica: `dc/texhd.py checar_hd` (roda em todo `instalar`).

@@ -112,6 +112,12 @@ extern "C" __attribute__((visibility("default"))) int pgs_open(const PgsOpen *p)
         // PS2_PCSX2GS_TEX_ASYNC=1 volta a carregar em segundo plano (padrão do PCSX2).
         { const char* a = std::getenv("PS2_PCSX2GS_TEX_ASYNC"); o.LoadTextureReplacementsAsync = a && *a == '1'; }
     }
+    // Depuração: PS2_PCSX2GS_DUMPDRAW=<quadro> salva cada desenho desse quadro (textura, alvo, info) em PS2_PCSX2GS_DUMPDIR.
+    if (const char* dd = std::getenv("PS2_PCSX2GS_DUMPDRAW")) {
+        o.DumpGSData = true; o.SaveRT = true; o.SaveTexture = true; o.SaveInfo = true;
+        o.SaveFrameStart = std::atoi(dd); o.SaveFrameCount = 1; o.SaveDrawStart = 0; o.SaveDrawCount = -1;
+        const char* dir = std::getenv("PS2_PCSX2GS_DUMPDIR"); o.HWDumpDirectory = dir ? dir : "/tmp/gsdraw";
+    }
     EmuConfig.GS = o;
     EmuConfig.CurrentAspectRatio = o.AspectRatio;
     const GSVSyncMode vs = p->vsync == 1u ? GSVSyncMode::FIFO : p->vsync == 2u ? GSVSyncMode::Mailbox : GSVSyncMode::Disabled;
@@ -151,6 +157,12 @@ extern "C" __attribute__((visibility("default"))) void pgs_vsync(const uint8_t *
     std::memcpy(g_regs, priv8k, sizeof(g_regs));
     const u64 csr = *reinterpret_cast<const u64 *>(g_regs + 0x1000);
     GSvsync((csr & 0x2000u) ? 0u : 1u, true);
+    // Depuração: PS2_PCSX2GS_MEMDUMP=<vsync> grava a memória de vídeo do PS2 (4 MB) em PS2_PCSX2GS_MEMDUMP_ARQ.
+    static long vs = 0; static const char* md = std::getenv("PS2_PCSX2GS_MEMDUMP");
+    if (md && ++vs == std::atol(md) && g_gs_renderer) {
+        const char* arq = std::getenv("PS2_PCSX2GS_MEMDUMP_ARQ");
+        if (std::FILE* f = std::fopen(arq ? arq : "/tmp/gsmem.bin", "wb")) { std::fwrite(g_gs_renderer->m_mem.vm8(), 1, 4u << 20, f); std::fclose(f); }
+    }
 }
 
 extern "C" __attribute__((visibility("default"))) void pgs_read_fifo(uint8_t *dst, uint32_t qwc)

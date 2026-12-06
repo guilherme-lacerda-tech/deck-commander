@@ -36,7 +36,7 @@ DECK = os.environ.get("TEXHD_DECK", "deck@deck")  # endereço real vem do ambien
 CHAVE = os.path.expanduser(os.environ.get("TEXHD_CHAVE", "~/.ssh/deck_commander_ed25519"))
 DUMP_DECK = "native/texdump"          # relativo ao home do Deck
 PORT_DECK = "native/ps2-auto/games"   # games/<jogo>/tex_hd
-MIN_LADO_IA = 8                       # texturas menores que isso não passam pela IA (ampliação simples, sem borrão)
+MIN_LADO_IA = 16                      # menores que isso: ampliação simples (a IA inventa chiado em texturas minúsculas)
 # Escolhido por comparação lado a lado em texturas do GoW1 (05/12/2026): Siax preserva grão e detalhe; x4plus alisa demais
 # (rosto "de cera"); Nomos8kSC fica no meio; RealESRGAN_General_x4_v3 sai corrompido neste binário ncnn (não usar).
 MODELO_PADRAO = "4x_NMKD-Siax_200k"
@@ -123,6 +123,61 @@ def aumentar(jogo: str, escala: int = 2, modelo: str = MODELO_PADRAO) -> dict:
     return est
 
 
+# ---------- 2b. checar ----------
+LADO_MIN_IA_SEGURO = 16  # abaixo disso a IA inventa chiado (barra de vida do GoW1): ampliação simples
+
+
+def checar_hd(pasta_orig: Path, pasta_hd: Path, limiar: float = 12.0) -> dict:
+    """Reduz cada HD ao tamanho original e compara com a original. Se não bate:
+    - textura pequena (lado < 16) ou que a IA já refez uma vez: ampliação simples (Lanczos);
+    - senão o HD vai para <hd>/../hd_rejeitadas (nada é apagado) e o próximo 'aumentar' refaz pela IA.
+
+    Achado de 06/12/2026: a maioria dos HD do pacote não correspondia mais à original de mesmo nome (a original mudou
+    depois do HD, e 'aumentar' não refaz HD existente) e a IA corrompe texturas muito pequenas. Erro = diferença média
+    de cor (pesada pelo alfa original) + metade da diferença de alfa, em 0..255. Cache em .checagem.json.
+    """
+    import json
+    import numpy as np
+    from PIL import Image
+    cache_arq = pasta_hd / ".checagem.json"
+    rejeitadas = pasta_hd.parent / "hd_rejeitadas"
+    try:
+        cache = json.loads(cache_arq.read_text(encoding="utf-8"))
+    except Exception:
+        cache = {}
+    tentativas = cache.setdefault("_tentativas", {})
+    conferidas, refeitas, para_ia = 0, [], 0
+    for fo in sorted(pasta_orig.glob("*.png")):
+        fh = pasta_hd / fo.name
+        if not fh.exists():
+            continue
+        marca = f"{fo.stat().st_size}:{int(fo.stat().st_mtime)}:{fh.stat().st_size}:{int(fh.stat().st_mtime)}"
+        if cache.get(fo.name) == marca:
+            continue
+        conferidas += 1
+        with Image.open(fo) as io_, Image.open(fh) as ih:
+            o = io_.convert("RGBA"); h = ih.convert("RGBA")
+        on = np.asarray(o, dtype=np.float32)
+        rn = np.asarray(h.resize(o.size, Image.BOX), dtype=np.float32)
+        w = on[..., 3] / 255.0
+        erro = float((w * np.abs(rn[..., :3] - on[..., :3]).mean(axis=2)).sum() / max(float(w.sum()), 1.0))
+        erro += float(np.abs(rn[..., 3] - on[..., 3]).mean()) * 0.5
+        if erro > limiar:
+            if min(o.size) < LADO_MIN_IA_SEGURO or tentativas.get(fo.name, 0) >= 1:
+                o.resize(h.size, Image.LANCZOS).save(fh)
+                refeitas.append((round(erro, 1), fo.name))
+            else:
+                rejeitadas.mkdir(exist_ok=True)
+                shutil.move(str(fh), str(rejeitadas / fo.name))  # 'aumentar' refaz pela IA no próximo ciclo
+                tentativas[fo.name] = tentativas.get(fo.name, 0) + 1
+                para_ia += 1
+                continue
+        cache[fo.name] = f"{fo.stat().st_size}:{int(fo.stat().st_mtime)}:{fh.stat().st_size}:{int(fh.stat().st_mtime)}"
+    cache_arq.write_text(json.dumps(cache), encoding="utf-8")
+    refeitas.sort(reverse=True)
+    return {"conferidas": conferidas, "simples": len(refeitas), "para_ia": para_ia, "piores": refeitas[:10]}
+
+
 # ---------- 3. instalar ----------
 def instalar(jogo: str) -> int:
     """Pacote = índice original + PNGs HD com o mesmo nome. Envia ao Deck em games/<jogo>/tex_hd."""
@@ -131,16 +186,23 @@ def instalar(jogo: str) -> int:
     if not idx.exists():
         raise SystemExit(f"{jogo}: sem textures_index.tsv — rode 'coletar' primeiro")
     shutil.copy2(idx, p["pacote"] / "textures_index.tsv")
+    # HD estragado pela IA (texturas pequenas) é refeito por ampliação simples antes de ir para o pacote.
+    chk = checar_hd(p["orig"], p["hd"])
+    if chk["simples"] or chk["para_ia"]:
+        print(f"{jogo}: HD que não batiam com a original: {chk['simples']} por ampliação simples, "
+              f"{chk['para_ia']} voltam para a IA", flush=True)
     # Conferência (7ª coluna): o desenhador só troca quando a textura inteira bate com a original (ver dc/texverif.py).
     from dc import texverif
     texverif.marcar(str(p["pacote"] / "textures_index.tsv"), str(p["orig"]), cache=str(p["pacote"] / ".conferencia.json"))
     # Bloqueadas no Deck por ferramentas/hd-verifica (estragam a imagem no PCSX2): continuam fora do índice.
     r = _ssh(f"cat ~/{PORT_DECK}/{jogo}/tex_hd/textures_index.bloqueadas.tsv 2>/dev/null", timeout=60)
     bloq = {l.split("\t")[0] for l in r.stdout.decode(errors="replace").splitlines() if l and not l.startswith("#")}
-    if bloq:
-        pi = p["pacote"] / "textures_index.tsv"
-        linhas = pi.read_text(encoding="utf-8").splitlines(keepends=True)
-        pi.write_text("".join(l for l in linhas if l.startswith("#") or l.split("\t")[0] not in bloq), encoding="utf-8")
+    # Só entra no índice quem tem HD válido agora (rejeitado aguardando a IA fica de fora; o PNG velho no Deck não é usado).
+    com_hd = {f.name for f in p["hd"].glob("*.png")}
+    pi = p["pacote"] / "textures_index.tsv"
+    linhas = pi.read_text(encoding="utf-8").splitlines(keepends=True)
+    pi.write_text("".join(l for l in linhas if l.startswith("#") or (
+        l.split("\t")[0] not in bloq and len(l.split("\t")) >= 6 and l.split("\t")[5].strip() in com_hd)), encoding="utf-8")
     n = 0
     for f in p["hd"].glob("*.png"):
         d = p["pacote"] / f.name
