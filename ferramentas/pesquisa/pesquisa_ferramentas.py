@@ -112,9 +112,20 @@ def avaliar_itens(itens, demandas, ssh_host, modelo):
         try:
             result = subprocess.run([
                 "ssh", ssh_host,
-                "curl -s -m 900 http://localhost:11434/api/generate -d @-"
-            ], input=json.dumps(payload).encode(), capture_output=True, timeout=1000)
+                "curl -s -m 600 http://localhost:11434/api/generate -d @-"
+            ], input=json.dumps(payload).encode(), capture_output=True, timeout=700)
             
+            if result.returncode != 0 or not result.stdout.strip():
+                # PC auxiliar ocupado/travado: usa o Ollama deste PC (mesmo modelo)
+                import urllib.request
+                try:
+                    req = urllib.request.Request("http://localhost:11434/api/generate", data=json.dumps(payload).encode(),
+                                                 headers={"Content-Type": "application/json"})
+                    out = urllib.request.urlopen(req, timeout=900).read()
+                    result = subprocess.CompletedProcess(args=[], returncode=0, stdout=out, stderr=b"")
+                    print("worker-aux sem resposta: avaliado no Ollama do PC")
+                except Exception as e:
+                    print(f"Ollama local também falhou: {e}")
             if result.returncode == 0:
                 response_text = result.stdout.decode()
                 try:
