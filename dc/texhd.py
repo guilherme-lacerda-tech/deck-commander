@@ -65,16 +65,12 @@ def coletar(jogo: str) -> int:
     no_deck = [n for n in r.stdout.decode(errors="replace").split() if n.endswith(".png")]
     novos = [n for n in no_deck if n not in tem]
     lista = novos + ["textures_index.tsv"]
-    with tempfile.NamedTemporaryFile("w", delete=False, suffix=".txt") as f:
-        f.write("\n".join(lista))
-    try:
-        for i in range(0, len(lista), 2000):  # em partes, para a linha de comando não estourar
-            parte = " ".join(lista[i:i + 2000])
-            tar = subprocess.run(["ssh", "-i", CHAVE, DECK, f"cd ~/{DUMP_DECK}/{jogo} && tar cf - {parte}"],
-                                 capture_output=True, timeout=1800)
-            subprocess.run(["tar", "xf", "-", "-C", str(p["orig"])], input=tar.stdout, check=True)
-    finally:
-        os.unlink(f.name)
+    # Lista pela entrada padrão (com milhares de nomes a linha de comando do Windows estoura em 32 KB).
+    for i in range(0, len(lista), 3000):
+        parte = chr(10).join(lista[i:i + 3000]).encode()
+        tar = subprocess.run(["ssh", "-i", CHAVE, DECK, f"cd ~/{DUMP_DECK}/{jogo} && tar cf - -T -"],
+                             input=parte, capture_output=True, timeout=3600)
+        subprocess.run(["tar", "xf", "-", "-C", str(p["orig"])], input=tar.stdout, check=True)
     return len(novos)
 
 
