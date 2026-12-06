@@ -20,6 +20,21 @@ Variáveis: `TEXHD_DECK` (usuário@endereço do Deck; não gravar o endereço no
 Os atalhos do Deck (`~/Applications/<jogo>_nativo.sh`) ligam `PS2_TEX_OVERRIDE_DIR=games/<jogo>/tex_hd` e
 `PS2_TEX_DUMP=~/native/texdump/<jogo>`: cada sessão do dono amplia a cobertura sozinha.
 
+## Jogo inteiro direto do disco (06/12/2026)
+
+O port identifica cada textura pelo conteúdo exato (índices de cor + paleta). Dá para calcular essa chave
+direto dos arquivos do disco, sem jogar:
+
+| Jogo | Formato no disco | Ferramenta | Texturas extraídas | Coletadas jogando que batem |
+|---|---|---|---|---|
+| GoW1 | WAD (PART1.PAK + GODOFWAR.TOC) | `ferramentas/gow-texdump` (Go) | 2.386 | 106 de 147 |
+| GoW2 | igual | igual | 2.775 | 151 de 153 |
+| DMC3 | TIM2 dentro de GDATA.AFS | `python -m dc.textim2` (serve para qualquer jogo com TIM2) | 4.806 | 204 de 528 |
+
+As que não batem são letras/ícones montados na hora (32x32) e telas desenhadas pelo próprio jogo; essas
+continuam vindo do explorador e das sessões do dono. Fluxo: extrair → copiar para `~/native/texdump/<jogo>`
+(só chaves novas) → `dc.texhd continuo` aumenta e instala.
+
 ## Medições (05/12/2026, GoW1 no Deck)
 
 - 88 de 90 texturas HD carregadas; FPS igual com e sem HD (sem custo medido).
