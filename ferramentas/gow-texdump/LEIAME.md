@@ -13,3 +13,11 @@ Montar (no PC, precisa de Go):
 
 Usar (no Deck):  ~/native/gowtex -iso <disco.iso> -texdump <pasta>
 Resultado de 06/12/2026: GoW1 2.386 texturas (106 de 147 coletadas jogando batem), GoW2 2.775 (151 de 153).
+
+## Modelos 3D (frente 4 do remaster: base para refazer modelos e rostos)
+
+`mdldump.go` (IA local qwen3-coder, compilou de primeira) exporta todos os modelos como .glb (abre no Blender):
+    ~/native/gowtex -iso <disco.iso> -mdldump <pasta>    # opção -mdldump ligada em god_of_war_browser.go
+Resultado de 06/12/2026: GoW1 6.183 modelos (3,0 GB), GoW2 8.362 (5,2 GB), em `~/native/modelos/<jogo>/<WAD>/MDL_*.glb`.
+Ex.: Kratos do GoW1 = `R_HERO4/MDL_hero.glb`, 11 partes, 4.461 triângulos.
+Falta (pesquisa de dias): o caminho de volta — trocar um modelo no jogo. O projeto tem um início disso (`pack/wad/mesh/dmacompiler`), ainda sem uso.
