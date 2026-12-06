@@ -6,12 +6,71 @@
 #include "GS/GS.h"
 #include "GS/Renderers/Common/GSRenderer.h"
 #include "GS/Renderers/HW/GSTextureCache.h"
+#include "GS/Renderers/HW/GSTextureReplacements.h"
 #include "common/WindowInfo.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+
+
+#include <fstream>
+#include <string>
+// Correções do PCSX2 por jogo (bin/resources/GameIndex.yaml, seção gsHWFixes do serial): as mesmas que o PCSX2 aplica.
+static void apply_gamedb(Pcsx2Config::GSOptions &o, const std::string &resources, const std::string &serial)
+{
+    if (serial.empty()) return;
+    std::ifstream f(resources + "/GameIndex.yaml");
+    if (!f) { std::fprintf(stderr, "[pcsx2-gs] GameIndex.yaml não encontrado\n"); return; }
+    std::string line; bool in_game = false, in_fix = false; int n = 0;
+    while (std::getline(f, line)) {
+        if (!line.empty() && line[0] != ' ' && line[0] != '#') {
+            if (in_game) break;
+            in_game = line.rfind(serial + ":", 0) == 0;
+            continue;
+        }
+        if (!in_game) continue;
+        if (line.rfind("  gsHWFixes:", 0) == 0) { in_fix = true; continue; }
+        if (line.size() > 2 && line[2] != ' ') in_fix = false;
+        if (!in_fix) continue;
+        const auto c = line.find(':'); if (c == std::string::npos) continue;
+        std::string key = line.substr(0, c); key.erase(0, key.find_first_not_of(' '));
+        const int v = std::atoi(line.c_str() + c + 1);
+        bool ok = true;
+        if (key == "autoFlush") o.UserHacks_AutoFlush = static_cast<GSHWAutoFlushLevel>(v);
+        else if (key == "halfPixelOffset") o.UserHacks_HalfPixelOffset = static_cast<GSHalfPixelOffset>(v);
+        else if (key == "nativeScaling") o.UserHacks_NativeScaling = static_cast<GSNativeScaling>(v);
+        else if (key == "roundSprite") o.UserHacks_RoundSprite = static_cast<s8>(v);
+        else if (key == "alignSprite") o.UserHacks_AlignSpriteX = v > 0;
+        else if (key == "mergeSprite") o.UserHacks_MergePPSprite = v > 0;
+        else if (key == "forceEvenSpritePosition") o.UserHacks_ForceEvenSpritePosition = v > 0;
+        else if (key == "bilinearUpscale") o.UserHacks_BilinearHack = static_cast<GSBilinearDirtyMode>(v);
+        else if (key == "nativePaletteDraw") o.UserHacks_NativePaletteDraw = v > 0;
+        else if (key == "textureInsideRT") o.UserHacks_TextureInsideRt = static_cast<GSTextureInRtMode>(v);
+        else if (key == "accurateAlphaTest") o.HWAccurateAlphaTest = v > 0;
+        else if (key == "cpuFramebufferConversion") o.UserHacks_CPUFBConversion = v > 0;
+        else if (key == "preloadFrameData") o.PreloadFrameWithGSData = v > 0;
+        else if (key == "disablePartialInvalidation") o.UserHacks_DisablePartialInvalidation = v > 0;
+        else if (key == "estimateTextureRegion") o.UserHacks_EstimateTextureRegion = v > 0;
+        else if (key == "PCRTCOffsets") o.PCRTCOffsets = v > 0;
+        else if (key == "PCRTCOverscan") o.PCRTCOverscan = v > 0;
+        else if (key == "mipmap") o.HWMipmap = v > 0;
+        else if (key == "cpuCLUTRender") o.UserHacks_CPUCLUTRender = v;
+        else if (key == "cpuSpriteRenderBW") o.UserHacks_CPUSpriteRenderBW = v;
+        else if (key == "cpuSpriteRenderLevel") o.UserHacks_CPUSpriteRenderLevel = v;
+        else if (key == "gpuTargetCLUT") o.UserHacks_GPUTargetCLUTMode = static_cast<GSGPUTargetCLUTMode>(v);
+        else if (key == "rewriteLargeSTCoords") o.UserHacks_RewriteLargeSTCoords = v > 0;
+        else if (key == "recommendedBlendingLevel" || key == "minimumBlendingLevel") {
+            if (v > static_cast<int>(o.AccurateBlendingUnit)) o.AccurateBlendingUnit = static_cast<AccBlendLevel>(v);
+        } else if (key == "maximumBlendingLevel") {
+            if (v < static_cast<int>(o.AccurateBlendingUnit)) o.AccurateBlendingUnit = static_cast<AccBlendLevel>(v);
+        } else ok = false;
+        std::fprintf(stderr, "[pcsx2-gs] GameIndex %s: %s = %d%s\n", serial.c_str(), key.c_str(), v, ok ? "" : " (ignorado)");
+        n += ok;
+    }
+    std::fprintf(stderr, "[pcsx2-gs] GameIndex %s: %d correções aplicadas\n", serial.c_str(), n);
+}
 
 extern Pcsx2Config EmuConfig;
 namespace {
@@ -43,10 +102,15 @@ extern "C" __attribute__((visibility("default"))) int pgs_open(const PgsOpen *p)
     Pcsx2Config::GSOptions o;
     o.Renderer = GSRendererType::VK;
     o.UpscaleMultiplier = std::max(1.0f, p->scale);
-    o.AspectRatio = p->widescreen ? AspectRatioType::R16_9 : AspectRatioType::R4_3;
+    // A imagem preenche a tela inteira (Deck 1280x800): PS2_PCSX2GS_ASPECT=fit mantém a proporção com faixas pretas.
+    const char *asp = std::getenv("PS2_PCSX2GS_ASPECT");
+    o.AspectRatio = (asp && std::strcmp(asp, "fit") == 0) ? (p->widescreen ? AspectRatioType::R16_9 : AspectRatioType::R4_3) : AspectRatioType::Stretch;
+    { const char *sr = std::getenv("PS2_PCSX2GS_SERIAL"); apply_gamedb(o, p->resources ? p->resources : "", sr ? sr : ""); }
     if (p->texture_dir && *p->texture_dir) {
         pcsx2gs::SetTextureFolder(p->texture_dir);
         o.LoadTextureReplacements = true;
+        // PS2_PCSX2GS_TEX_ASYNC=1 volta a carregar em segundo plano (padrão do PCSX2).
+        { const char* a = std::getenv("PS2_PCSX2GS_TEX_ASYNC"); o.LoadTextureReplacementsAsync = a && *a == '1'; }
     }
     EmuConfig.GS = o;
     EmuConfig.CurrentAspectRatio = o.AspectRatio;
@@ -56,6 +120,7 @@ extern "C" __attribute__((visibility("default"))) int pgs_open(const PgsOpen *p)
         return 0;
     }
     g_open = true;
+    if (p->texture_dir && *p->texture_dir) GSTextureReplacements::DCLoadEngineIndex(p->texture_dir);
     static bool exit_reg = false;
     if (!exit_reg) {
         exit_reg = true;
@@ -106,7 +171,7 @@ extern "C" __attribute__((visibility("default"))) int pgs_snapshot(const char *p
     if (!g_open || !path) return 0;
     u32 w = 0, h = 0; std::vector<u32> px;
     int iw = 0, ih = 0; GSgetInternalResolution(&iw, &ih);
-    if (!GSSaveSnapshotToMemory(iw, ih, false, true, &w, &h, &px) || px.empty()) return 0;
+    if (!GSSaveSnapshotToMemory(g_window.surface_width, g_window.surface_height, true, false, &w, &h, &px) || px.empty()) return 0;
     std::FILE *f = std::fopen(path, "wb"); if (!f) return 0;
     std::fprintf(f, "P6 %u %u 255%c", w, h, 10);
     for (u32 v : px) { const unsigned char c[3] = {static_cast<unsigned char>(v), static_cast<unsigned char>(v >> 8), static_cast<unsigned char>(v >> 16)}; std::fwrite(c, 1, 3, f); }

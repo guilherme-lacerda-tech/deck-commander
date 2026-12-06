@@ -19,3 +19,11 @@ Variáveis: `PS2_PCSX2GS_LIB`, `PS2_PCSX2GS_RES` (shaders), `PS2_PCSX2GS_TEX` (t
 `PS2_PCSX2GS_VSYNC` (0/1/2), `PS2_PCSX2GS_WIDE`, `PS2_PCSX2GS_SNAP=<pasta>` (foto a cada 600 vsyncs).
 
 Medido no Deck (GoW1, luta do navio): 2x = 96 FPS médio no tocador; no jogo, 60 FPS travados em 2x.
+
+## HD dos pacotes do motor (06/12/2026)
+- `pcsx2-patch/DCEngineKey.h` + `pcsx2-patch/hd-motor.diff` (aplicar no PCSX2 oficial 646df00): o desenhador calcula a
+  mesma chave de textura do motor nativo e troca pelo PNG do `textures_index.tsv` do pacote (`PS2_PCSX2GS_TEX=<pasta>`).
+- 7ª coluna do índice = conferência do conteúdo inteiro (gerada por `dc/texverif.py` no `texhd instalar`).
+- `PS2_PCSX2GS_TEX_BASE=1`: aceita a chave só do desenho (jogos que trocam a paleta em tempo real, ex. SotC).
+- `PS2_PCSX2GS_TEX_LOG=1`: lista cada troca. `PS2_PCSX2GS_TEX_ASYNC=1`: carga em segundo plano (padrão: na hora).
+- Trocas que estragam a imagem: `ferramentas/hd-verifica/bloqueia_trocas_ruins.py` acha e tira do índice sozinha.

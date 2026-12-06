@@ -131,6 +131,16 @@ def instalar(jogo: str) -> int:
     if not idx.exists():
         raise SystemExit(f"{jogo}: sem textures_index.tsv — rode 'coletar' primeiro")
     shutil.copy2(idx, p["pacote"] / "textures_index.tsv")
+    # Conferência (7ª coluna): o desenhador só troca quando a textura inteira bate com a original (ver dc/texverif.py).
+    from dc import texverif
+    texverif.marcar(str(p["pacote"] / "textures_index.tsv"), str(p["orig"]), cache=str(p["pacote"] / ".conferencia.json"))
+    # Bloqueadas no Deck por ferramentas/hd-verifica (estragam a imagem no PCSX2): continuam fora do índice.
+    r = _ssh(f"cat ~/{PORT_DECK}/{jogo}/tex_hd/textures_index.bloqueadas.tsv 2>/dev/null", timeout=60)
+    bloq = {l.split("\t")[0] for l in r.stdout.decode(errors="replace").splitlines() if l and not l.startswith("#")}
+    if bloq:
+        pi = p["pacote"] / "textures_index.tsv"
+        linhas = pi.read_text(encoding="utf-8").splitlines(keepends=True)
+        pi.write_text("".join(l for l in linhas if l.startswith("#") or l.split("\t")[0] not in bloq), encoding="utf-8")
     n = 0
     for f in p["hd"].glob("*.png"):
         d = p["pacote"] / f.name
