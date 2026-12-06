@@ -26,7 +26,7 @@ DEFAULT_DEMANDAS = [
 ]
 
 def carregar_configuracao():
-    config_file = pathlib.Path("pesquisa_config.json")
+    config_file = (pathlib.Path(__file__).parent / "pesquisa_config.json")
     if not config_file.exists():
         config = {
             "consultas": DEFAULT_CONSULTAS,
@@ -43,7 +43,7 @@ def carregar_configuracao():
             return json.load(f)
 
 def carregar_estado():
-    estado_file = pathlib.Path("pesquisa_estado.json")
+    estado_file = (pathlib.Path(__file__).parent / "pesquisa_estado.json")
     if not estado_file.exists():
         return set()
     else:
@@ -51,7 +51,7 @@ def carregar_estado():
             return set(json.load(f))
 
 def salvar_estado(vistos):
-    with open("pesquisa_estado.json", "w", encoding="utf-8") as f:
+    with open(pathlib.Path(__file__).parent / "pesquisa_estado.json", "w", encoding="utf-8") as f:
         json.dump(list(vistos), f, indent=2, ensure_ascii=False)
 
 def buscar_repositorios(consulta, dias, vistos):
@@ -128,8 +128,8 @@ def avaliar_itens(itens, demandas, ssh_host, modelo):
                         porque = item["porque"]
                         demanda = item["demanda"]
                         resultados.append({
-                            "n": n,
-                            "nota": nota,
+                            "n": i + int(n),
+                            "nota": float(nota) if str(nota).replace(".", "", 1).lstrip("-").isdigit() else -1,
                             "porque": porque,
                             "demanda": demanda
                         })
@@ -137,7 +137,7 @@ def avaliar_itens(itens, demandas, ssh_host, modelo):
                     print(f"Erro ao processar resposta: {e}")
                     for j, _ in enumerate(batch):
                         resultados.append({
-                            "n": j+1,
+                            "n": i + j + 1,
                             "nota": -1,
                             "porque": "sem avaliação",
                             "demanda": ""
@@ -146,7 +146,7 @@ def avaliar_itens(itens, demandas, ssh_host, modelo):
                 print("Falha na chamada SSH")
                 for j, _ in enumerate(batch):
                     resultados.append({
-                        "n": j+1,
+                        "n": i + j + 1,
                         "nota": -1,
                         "porque": "sem avaliação",
                         "demanda": ""
@@ -155,7 +155,7 @@ def avaliar_itens(itens, demandas, ssh_host, modelo):
             print(f"Erro ao chamar o modelo: {e}")
             for j, _ in enumerate(batch):
                 resultados.append({
-                    "n": j+1,
+                    "n": i + j + 1,
                     "nota": -1,
                     "porque": "sem avaliação",
                     "demanda": ""
@@ -186,9 +186,8 @@ def main():
         todos_novos.extend(novos)
         time.sleep(7)
     
-    salvar_estado(vistos)
-    
     if not todos_novos:
+        salvar_estado(vistos)
         print("Nenhum novo item encontrado.")
         return
     
@@ -224,9 +223,9 @@ def main():
     
     # Resumo
     novos_com_nota = [r for r in resultados if r["nota"] >= 7]
+    salvar_estado(vistos)
     print(f"Novos itens: {len(todos_novos)}")
     print(f"Itens com nota >= 7: {len(novos_com_nota)}")
 
 if __name__ == "__main__":
     main()
-

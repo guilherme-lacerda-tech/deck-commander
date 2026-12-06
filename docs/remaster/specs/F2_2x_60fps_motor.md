@@ -69,10 +69,33 @@ que roda GoW1 a 2x/60 no Deck — validar tocando o mesmo fluxo convertido para 
 | 4x | 122 | 49 | 46 | 85% |
 | 6x | 56 | 23 | 22 | 90% |
 
-Sem limite de velocidade. **3x fica acima de 60 até no 1% pior**; 2x tem folga de 4x.
+Sem limite de velocidade. **ATENÇÃO:** foto posterior mostrou que vsync 4700–5400 (contagem de pacotes vsync) é a
+abertura da tradução (STR Brasil), não a luta — estes números do PCSX2 app são da abertura. A luta é vsync 6000–7200.
+(O replayer do paraLLEl-GS conta vsyncs de outro jeito: o fim dele, 4800–5400, é a luta — os 26 ms dele valem.)
 Ressalva: o trecho começa sem a VRAM anterior (texturas antigas faltando) e o quadro ainda não foi
 conferido em imagem (no modo jogo a janela não aparece; o dump de quadros do PCSX2 não aceitou a pasta).
 **Decisão técnica:** o desenhador certo para 2x–3x a 60 é o rasterizador de placa do PCSX2 (GPL-3.0+),
 embutido no motor como biblioteca (como fazem PS2Recomp-Fixer / jackass-ps2-recomp), alimentado com o mesmo
 fluxo GIF/priv/vsync que o `gsdump.cpp` já grava. Consequência: as texturas HD precisam da chave do PCSX2
 (hash do TEX0 + CLUT) em vez da nossa; o filtro vira um shader de pós-processamento do GS.
+
+### Biblioteca `libpcsx2gs.so` (Linux/Vulkan) — feita hoje
+
+Porte da ponte `pcsx2gs` do PS2Recomp-Fixer (GPL-3) para Linux/Vulkan, sobre o PCSX2 **oficial** (commit 646df00, sem
+os truques do jogo deles). No Deck: `~/native/ext/pcsx2gs/linux` (CMakeLists.txt, `src/pcsx2gs_linux.{h,cpp}`,
+`src/linux_stubs.cpp`, `src/pgs_replay.cpp`), PCSX2 em `~/native/ext/pcsx2`. Interface C: `pgs_open` (janela X11 ou
+Wayland, escala, shaders, pasta de texturas HD do PCSX2), `pgs_gif`, `pgs_vsync(priv 8 KB)`, `pgs_read_fifo`,
+`pgs_set_scale`, `pgs_snapshot`. Cuidado: os dados GIF precisam estar alinhados em 16 bytes.
+
+Tocador `pgs_replay dump.gsraw ESCALA INICIO` com o fluxo inteiro do GoW1 (VRAM correta), **luta do navio**
+(vsync 6000–7200, imagem conferida por foto):
+
+| Escala | FPS médio | pior janela de 300 vsyncs |
+|---|---|---|
+| 1x | 105,6 | 11,6 ms |
+| 2x | 96,3 | 12,3 ms |
+| 3x | 67,7 | 16,1 ms |
+| 4x | 40,9 | 26,7 ms |
+
+**2x a 60 com folga (≈10 ms contra 27 ms do painter); 3x no limite.** Próximo: ligar no motor
+(`PS2_GS_BACKEND=pcsx2`: mesmos ganchos do `gsdump.cpp` — transfer, privileged, vsync — e a janela do motor).

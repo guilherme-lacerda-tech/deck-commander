@@ -176,6 +176,12 @@ def main():
                         write_png(rgba, w, h, key, args.saida)
                         with open(index_file, 'a') as f:
                             f.write(f"{key:016x}\t{w}\t{h}\t0\t0\t{key:016x}.png\n")
+                            # Chave só do desenho (sem paleta): o motor tenta esta quando o jogo troca as cores
+                            # da paleta em tempo real (SotC escurece/clareia). A primeira paleta vista vence.
+                            bk = content_key(base)
+                            if bk not in keys_seen and bk != key:
+                                keys_seen.add(bk)
+                                f.write(f"{bk:016x}\t{w}\t{h}\t0\t0\t{key:016x}.png\n")
                     except Exception as e:
                         print(f"Erro ao escrever {key:016x}: {e}")
 
