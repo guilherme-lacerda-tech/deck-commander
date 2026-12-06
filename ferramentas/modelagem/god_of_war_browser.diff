@@ -1,0 +1,34 @@
+diff --git a/god_of_war_browser.go b/god_of_war_browser.go
+index 3498bfe..2f1c288 100644
+--- a/god_of_war_browser.go
++++ b/god_of_war_browser.go
+@@ -54,6 +54,10 @@ func main() {
+ 	flag.StringVar(&psarcpath, "psarc", "", "Path to ps3 psarc file")
+ 	flag.StringVar(&psversion, "ps", "ps2", "Playstation version (ps2, ps3, psvita, pc)")
+ 	flag.IntVar(&gowversion, "gowversion", 0, "0 - auto, 1 - 'gow1', 2 - 'gow2', 2018 - 'gow2018'")
++	var texdumpdir, mdldumpdir, refdumpfile string
++	flag.StringVar(&refdumpfile, "refdump", "", "Write hash of every mesh DMA REF packet (FNV-1a 64 over 64-bit words) to this TSV and exit")
++	flag.StringVar(&mdldumpdir, "mdldump", "", "Export all models as .glb to this dir and exit")
++	flag.StringVar(&texdumpdir, "texdump", "", "Export all textures with ps2 runtime keys to this dir and exit")
+ 	flag.BoolVar(&parsecheck, "parsecheck", false, "Check every file for parse errors (for devs)")
+ 	flag.BoolVar(&listencodings, "listencodings", false, "List text encodings")
+ 	flag.StringVar(&encoding, "encoding", "Windows 1252", "Select text encodings")
+@@ -133,6 +137,18 @@ func main() {
+ 	}
+ 
+ 	// parsecheck = true
++	if refdumpfile != "" {
++		refDump(gameDir, refdumpfile)
++		return
++	}
++	if mdldumpdir != "" {
++		mdlDump(gameDir, mdldumpdir)
++		return
++	}
++	if texdumpdir != "" {
++		texDump(gameDir, texdumpdir)
++		return
++	}
+ 	if parsecheck {
+ 		parseCheck(gameDir)
+ 	}
