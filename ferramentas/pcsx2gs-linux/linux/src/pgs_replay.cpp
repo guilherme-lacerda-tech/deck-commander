@@ -37,7 +37,7 @@ int main(int argc, char **argv)
         else if (id == 1) { p += 1; pgs_vsync(priv); ++vs;
             if (vs == ini) { tm = std::chrono::steady_clock::now(); vm = 0; }
             if (vs > ini) ++vm;
-            static const char *snap = std::getenv("PGS_SNAP"); if (snap && vs % 100 == 0 && vs >= ini) { char fn[256]; std::snprintf(fn, sizeof fn, "%s_%ld.ppm", snap, vs); pgs_snapshot(fn); }
+            static const char *snap = std::getenv("PGS_SNAP"); static const long step = std::getenv("PGS_SNAP_STEP") ? std::atol(std::getenv("PGS_SNAP_STEP")) : 100; if (snap && vs % step == 0 && vs >= ini) { char fn[256]; std::snprintf(fn, sizeof fn, "%s_%ld.ppm", snap, vs); pgs_snapshot(fn); }
             if (vs % 300 == 0) { auto n = std::chrono::steady_clock::now();
                 std::fprintf(stderr, "vsync %ld: %.2f ms/vsync\n", vs, std::chrono::duration<double, std::milli>(n - t0).count() / 300.0); t0 = n; }
             if (fim > 0 && vs >= fim) break; }

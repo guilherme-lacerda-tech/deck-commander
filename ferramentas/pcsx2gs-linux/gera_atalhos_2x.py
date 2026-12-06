@@ -10,7 +10,7 @@ JOGOS = {  # jogo: (nome, serial, opções do ps2run, extra de ambiente)
 }
 for g, (nome, serial, opc, extra) in JOGOS.items():
     sh = f"{H}/Applications/{g}_nativo_2x.sh"
-    env = (f"PS2_GS=pcsx2 PS2_SCALE=2 PS2_PCSX2GS_VSYNC=1 PS2_PCSX2GS_SERIAL={serial} "
+    env = (f"PS2_GS=pcsx2 PS2_SCALE=2 PS2_PCSX2GS_VSYNC=1 PS2_PCSX2GS_REMASTER=1 PS2_PCSX2GS_SERIAL={serial} "
            f"PS2_PCSX2GS_TEX=$HOME/native/ps2-auto/games/{g}/tex_hd {extra}").strip()
     open(sh, "w").write(f"""#!/usr/bin/env bash
 # {nome} (port nativo) em 2x com o GS de placa do PCSX2 (libpcsx2gs) + texturas HD do pacote. Gerado por gera_atalhos_2x.py.

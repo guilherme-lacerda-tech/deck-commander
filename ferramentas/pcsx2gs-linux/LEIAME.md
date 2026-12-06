@@ -31,3 +31,15 @@ Medido no Deck (GoW1, luta do navio): 2x = 96 FPS médio no tocador; no jogo, 60
   `PS2_PCSX2GS_MEMDUMP=<vsync>` grava os 4 MB de memória de vídeo (`PS2_PCSX2GS_MEMDUMP_ARQ`).
 - Causa do chiado no HUD do GoW1 (06/12): PNGs HD que não correspondiam à original (pacote velho) e IA estragando
   texturas minúsculas. Corrigido na fábrica: `dc/texhd.py checar_hd` (roda em todo `instalar`).
+
+## Filtro de remaster (06/12/2026)
+- `PS2_PCSX2GS_REMASTER=1` (ligado nos atalhos "nativo 2x"): nitidez adaptativa (CAS do PCSX2), bordas suaves (FXAA) e a
+  correção de cor do filtro antigo do motor (brilho nas luzes, contraste, vivacidade, vinheta) como shader de tela `ps_remaster`.
+- Ajustes: `PS2_PCSX2GS_CAS=<0-100>` (padrão 40), `PS2_PCSX2GS_FXAA=0/1`, `PS2_PCSX2GS_COR=0/1`.
+- Custo medido no tocador (GoW1, luta do navio, 2x+HD): 98,5 → 92,5 FPS médios.
+- Patch: `pcsx2-patch/filtro-remaster.diff` (enum `PresentShader::REMASTER`, TVShader 8, `present.glsl`).
+
+## Chiado de "TV velha" (06/12/2026)
+- Causa no motor (ps2-auto `runtime/src/gs/gs.cpp`): os registradores de tela iam direto e os desenhos pela fila; agora vão
+  junto com o vsync. Dumps `PS2_GS_DUMP` gravados antes disso têm a ordem errada. `pgs_replay`: `PGS_SNAP_STEP=<n>`.
+- Ferramenta: `ferramentas/hd-verifica/detecta_tv_velha.py` acha quadros de chiado nas fotos do tocador.

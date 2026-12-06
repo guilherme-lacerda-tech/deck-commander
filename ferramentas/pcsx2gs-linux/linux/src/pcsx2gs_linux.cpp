@@ -118,6 +118,15 @@ extern "C" __attribute__((visibility("default"))) int pgs_open(const PgsOpen *p)
         o.SaveFrameStart = std::atoi(dd); o.SaveFrameCount = 1; o.SaveDrawStart = 0; o.SaveDrawCount = -1;
         const char* dir = std::getenv("PS2_PCSX2GS_DUMPDIR"); o.HWDumpDirectory = dir ? dir : "/tmp/gsdraw";
     }
+    // Visual de remaster (PS2_PCSX2GS_REMASTER=1): nitidez adaptativa (CAS do PCSX2), bordas suaves (FXAA) e a correção de cor
+    // do filtro antigo do motor (shader de tela ps_remaster). Ajustes: PS2_PCSX2GS_CAS=<0-100>, PS2_PCSX2GS_FXAA=0/1, PS2_PCSX2GS_COR=0/1.
+    if (const char* rm = std::getenv("PS2_PCSX2GS_REMASTER"); rm && *rm == '1') {
+        auto num = [](const char* k, int d) { const char* v = std::getenv(k); return v && *v ? std::atoi(v) : d; };
+        const int cas = num("PS2_PCSX2GS_CAS", 40);
+        if (cas > 0) { o.CASMode = GSCASMode::SharpenOnly; o.CAS_Sharpness = static_cast<u8>(std::min(cas, 100)); }
+        o.FXAA = num("PS2_PCSX2GS_FXAA", 1) != 0;
+        if (num("PS2_PCSX2GS_COR", 1) != 0) o.TVShader = 8;
+    }
     EmuConfig.GS = o;
     EmuConfig.CurrentAspectRatio = o.AspectRatio;
     const GSVSyncMode vs = p->vsync == 1u ? GSVSyncMode::FIFO : p->vsync == 2u ? GSVSyncMode::Mailbox : GSVSyncMode::Disabled;
