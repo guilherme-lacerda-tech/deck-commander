@@ -22,6 +22,8 @@ const std::uint8_t *frame() { return nullptr; }
 #include <thread>
 #include <vector>
 
+namespace ps2::quedas { __attribute__((weak)) void video(const char *); } // registro de quedas, se ligado
+
 namespace ps2::cutscene {
 namespace {
 constexpr std::size_t kBytes = 1280u * 960u * 4u;
@@ -104,6 +106,7 @@ void disc_read(std::uint32_t sector, std::uint32_t count) {
     s->dec = std::make_shared<Decoder>();
     s->active = true;
     std::thread(decode, s->dec, it->second).detach();
+    if (ps2::quedas::video) ps2::quedas::video(it->second.c_str());
     std::fprintf(stderr, "[cutscene-hd] inicio %s\n", it->second.c_str());
 }
 
