@@ -57,6 +57,7 @@ PADRAO = {
     # alias do PS4 -> modelo do Ollama quando o PS4 cai no meio do serviço
     "ollama_reserva": {"ps4-9b": "qwen2.5:7b", "ps4-27b": "qwen3-coder:30b"},
     "heartbeat_s": 15,
+    "tolerancia_queda_s": 90,     # Garlic fica fora do ar alguns segundos ao trocar de modelo
     "troca_max_espera_s": 600,     # pedido do outro modelo esperando mais que isso força a troca
     "prioridade_max_espera_s": 120,
     "fila_max": 50,
@@ -262,6 +263,16 @@ class No:
     # --- heartbeat
     def batimento(self) -> dict:
         r = sondar(self.cfg["endereco"], self.chave)
+        # o Garlic recusa conexões por alguns segundos ao trocar de modelo: queda curta não é morte
+        if r["vivo"]:
+            self._falha_desde = None
+        elif self.vivo:
+            agora = time.monotonic()
+            if getattr(self, "_falha_desde", None) is None:
+                self._falha_desde = agora
+            if agora - self._falha_desde < float(self.cfg.get("tolerancia_queda_s", 90)):
+                self._escrever_estado()
+                return {**r, "vivo": True, "queda_tolerada": True}
         mudou = r["vivo"] != self.vivo
         with self.cond:
             self.vivo, self.modelos = r["vivo"], r.get("modelos", [])
@@ -346,6 +357,7 @@ class No:
         espera_fila = time.monotonic() - p.chegada
         inicio = time.monotonic()
         tentativas = 0
+        falha_desde = None
         while True:
             try:
                 resp = self.http(self.cfg["endereco"] + "/v1/chat/completions", corpo, self.chave,
@@ -358,6 +370,12 @@ class No:
                     return
                 time.sleep(min(e.espera, 30))
             except Indisponivel as e:
+                agora = time.monotonic()
+                falha_desde = falha_desde or agora
+                restante = float(self.cfg.get("tolerancia_queda_s", 90)) - (agora - falha_desde)
+                if restante > 0:  # troca de modelo no Garlic: espera ele voltar em vez de desviar
+                    time.sleep(min(0.5, restante))
+                    continue
                 with self.cond:
                     self.vivo = False
                 self.reg.anotar("heartbeat.jsonl", vivo=False, motivo=f"caiu durante inferência: {e}")

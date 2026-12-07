@@ -215,6 +215,7 @@ def test_prioridade_nao_fica_presa_e_ninguem_espera_para_sempre(ambiente):
 
 def test_ps4_desligado_vai_para_ollama_e_volta_sozinho(ambiente):
     no, g = ambiente["no"], ambiente["garlic"]
+    no.cfg["tolerancia_queda_s"] = 0.1  # queda longa (a curta é tolerada: test_no_ps4_queda_curta)
     g.ligado = False
     time.sleep(0.6)
     assert not no.vivo
