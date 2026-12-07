@@ -88,3 +88,11 @@ extern "C" __attribute__((visibility("default"))) void pgs_video(const uint8_t *
 
 """)
 print("ok")
+
+# a foto (SaveSnapshotToMemory) tem de ver o mesmo que a tela
+t = gsr.read_text()
+ancora = "GSTexture* const current = g_gs_device->GetCurrent();"
+if ancora in t:
+    assert t.count(ancora) == 1, "GSRenderer.cpp: foto não encontrada"
+    grava(gsr, t.replace(ancora, "GSTexture* const current = s_dc_video_on ? s_dc_video : g_gs_device->GetCurrent();"))
+print("ok foto")

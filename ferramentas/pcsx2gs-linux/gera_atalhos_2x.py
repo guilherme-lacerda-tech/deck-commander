@@ -2,7 +2,7 @@
 import os
 H = os.path.expanduser("~")
 JOGOS = {  # jogo: (nome, serial, opções do ps2run, extra de ambiente)
-    "gow1": ("God of War", "SCUS-97399", "--fullscreen --widescreen", "PS2_PCSX2GS_WIDE=1 PS2_MESH_SWAP=$HOME/native/modelos/kratos_sub1"),
+    "gow1": ("God of War", "SCUS-97399", "--fullscreen --widescreen", "PS2_SCALE=3 PS2_PCSX2GS_WIDE=1 PS2_MESH_SWAP=$HOME/native/modelos/kratos_sub1 PS2_CUTSCENE_HD=$HOME/native/ps2-auto/games/gow1/cutscenes_hd"),
     "gow2": ("God of War II", "SCUS-97481", "--fullscreen --widescreen", "PS2_PCSX2GS_WIDE=1"),
     "dmc3": ("Devil May Cry 3", "SLUS-21361", "--fullscreen --ntsc", ""),
     # SotC troca as cores da paleta em tempo real: aceita a chave só do desenho.

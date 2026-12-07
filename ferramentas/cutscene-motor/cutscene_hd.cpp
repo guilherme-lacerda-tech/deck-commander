@@ -64,7 +64,10 @@ State *state() { // nunca destruído: a thread do jogo ainda pode chamar durante
 
 void decode(std::shared_ptr<Decoder> d, std::string path) {
     const char *ff = std::getenv("PS2_CUTSCENE_FFMPEG");
-    const std::string cmd = std::string(ff && *ff ? ff : "ffmpeg") + " -v error -nostdin -i '" + path + "' -f rawvideo -pix_fmt rgba -";
+    // no distrobox do Deck não há ffmpeg: usa o do SteamOS com o carregador dele
+    const char *host = std::filesystem::exists("/run/host/usr/bin/ffmpeg")
+        ? "/run/host/usr/lib/ld-linux-x86-64.so.2 --library-path /run/host/usr/lib /run/host/usr/bin/ffmpeg" : "ffmpeg";
+    const std::string cmd = std::string(ff && *ff ? ff : host) + " -v error -nostdin -i '" + path + "' -f rawvideo -pix_fmt rgba -";
     std::FILE *pipe = popen(cmd.c_str(), "r");
     if (!pipe) return;
     for (std::uint32_t n = 0; !d->stop; ++n) {

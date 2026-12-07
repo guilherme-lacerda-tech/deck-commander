@@ -18,6 +18,8 @@
 ## Risco a conferir antes
 - Se o jogo desenha legenda/ícone por cima do vídeo, a troca esconde. Conferir nas cenas com legenda ligada.
 
-Estado (07/12): passo 1 pronto em `dc/cutscene_hd.py` (retomável; ~0,55 s/quadro, ~13 h), lote na fila do Gerente:
-`python -m dc.cutscene_hd D:/DeckCommander/native/discos/gow1.iso D:/DeckCommander/cutscenes/gow1`.
-Saída: `<NOME>_<lba>.mp4` + `manifesto.json` (lba, setores, quadros) para o motor reconhecer o vídeo. Passos 2 e 3 a fazer.
+Estado (07/12): os três passos prontos e conferidos no jogo (vídeo de teste no lugar da cutscene, 1518 quadros em sincronia).
+- Ampliar: `python -m dc.cutscene_hd D:/DeckCommander/native/discos/gow1.iso D:/DeckCommander/cutscenes/gow1` (retomável).
+- Enviar ao Deck: `ferramentas/cutscene-motor/envia.sh deck@<host>` (repetível).
+- Motor/biblioteca: `ferramentas/cutscene-motor/aplica.py`; liga com `PS2_CUTSCENE_HD=<pasta>` (já no atalho do GoW1).
+- A conferir: legendas sobre vídeo com a troca ligada; pular cutscene (volta ao jogo em 0,5 s).
