@@ -12,4 +12,20 @@ Sem jogador: `PS2_PAD_SCRIPT=gow1_entra.pad` + `SDL_GAMECONTROLLER_IGNORE_DEVICE
 da porta 1) leva o GoW1 sozinho até a luta no navio.
 
 Prova (06/12/2026): Kratos 25% maior e vermelho no jogo, animação e golpes normais.
-Próximo: blocos com MAIS vértices (mais lotes do VU1) — usar `pack/wad/mesh/dmacompiler` do god_of_war_browser.
+## Subdivisão (mais triângulos)
+
+`python dc/malha_sub.py <blocos originais> <saída> --hashes h.txt --niveis 1` (nível 0 = remontagem de conferência).
+No Deck: `~/native/ferramentas/testa_malha.sh <saída> <fotos> 200`.
+
+Kratos (06/12/2026): 5429 -> 21716 triângulos, 60 FPS (59,8-60 em 2x; só os primeiros 10 s caem para ~51), sem o erro
+"XGKICK packet without an end".
+
+Formato que custou caro descobrir:
+- Pares de grupos (byte 5 do primeiro com 0x10): os vértices dos dois grupos vêm INTERCALADOS (A, B, A, B...), e o VU1
+  anda de dois em dois. Ler em sequência troca os ossos; copiar a marca para um grupo comum trava o jogo.
+- O limite do lote é G + 4n <= 244 (as matrizes ficam a partir de base+246). Os "programas 0x1258/0x1440" não são
+  passadas diferentes: são pontos de retorno dentro do mesmo programa.
+- Se os blocos originais se perderem, dá para recuperá-los do disco: casar os 16 primeiros bytes de um bloco do mesmo
+  tamanho e conferir o hash FNV do motor.
+
+Próximo: aplicar aos inimigos/armas (mesmo formato) e ligar a troca no atalho 2x do jogo.
