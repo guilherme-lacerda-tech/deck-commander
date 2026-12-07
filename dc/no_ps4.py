@@ -555,7 +555,8 @@ def perguntar(papel: str, texto: str, *, projeto="dc", max_tokens=1024, modelo: 
 
 
 def limpar_resposta(texto: str) -> str:
-    return re.sub(r"<think>.*?</think>", "", texto, flags=re.S).strip()
+    # só o raciocínio do INÍCIO da resposta: "<think>" dentro de código gerado não pode ser apagado
+    return re.sub(r"^\s*<think>.*?</think>", "", texto, count=1, flags=re.S).strip()
 
 
 # ----------------------------------------------------------------------------- linha de comando

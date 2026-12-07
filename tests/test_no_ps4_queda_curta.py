@@ -61,3 +61,12 @@ def test_queda_longa_continua_indo_para_o_ollama(ambiente):
 def test_tolerancia_padrao_existe_e_e_positiva():
     from dc import no_ps4
     assert float(no_ps4.carregar_config().get("tolerancia_queda_s", 0)) > 0
+
+
+def test_think_dentro_do_codigo_e_preservado():
+    from dc import no_ps4
+    fn = [v for k, v in vars(no_ps4).items() if callable(v) and getattr(v, "__code__", None)
+          and "<think>" in str(v.__code__.co_consts)]
+    assert fn, "função que remove <think> não encontrada"
+    r = fn[0]("<think>raciocinio</think>```python\nre.sub(r'<think>.*?</think>', '', t)\n```")
+    assert r.startswith("```python") and "<think>.*?</think>" in r

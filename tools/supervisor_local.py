@@ -63,7 +63,8 @@ def main() -> int:
             if gateway_vivo():
                 break
         log(f"gateway {'ok' if gateway_vivo() else 'NAO respondeu'}")
-    if (REPO / "dc/native/worker_ia.py").exists() and not os.environ.get("DC_SEM_WORKER") and not worker_vivo():
+    # o worker só sobe depois de aprovado pelo oráculo (o coordenador cria o marcador)
+    if (BASE / "worker_ia.habilitado").exists() and not worker_vivo():
         lancar(["-m", "dc.native.worker_ia", "--loop"], "worker_ia")
     return 0
 
