@@ -81,6 +81,22 @@ def _escala_simples(src: Path, dst: Path, escala: int) -> None:
     im.resize((im.width * escala, im.height * escala), Image.NEAREST).save(dst)
 
 
+def _juntar(orig, hd, escala: int):
+    """Saída 4x da IA -> textura final na escala pedida.
+
+    A cor é reduzida SEM o alfa: a IA também refaz o alfa (chega a 0 em pontos soltos) e o redimensionamento do PIL em
+    RGBA pesa a cor pelo alfa, o que abria pontos pretos no chão do SotC. O alfa vem sempre da original.
+    """
+    from PIL import Image
+    alvo = (orig.width * escala, orig.height * escala)
+    cor = hd.convert("L" if orig.mode == "L" else "RGB")
+    if cor.size != alvo:
+        cor = cor.resize(alvo, Image.LANCZOS)
+    if "A" in orig.getbands():  # sem meio-tons inventados em recortes
+        cor.putalpha(orig.getchannel("A").resize(alvo, Image.BICUBIC))
+    return cor
+
+
 def aumentar(jogo: str, escala: int = 2, modelo: str = MODELO_PADRAO) -> dict:
     """Aumenta as texturas novas. A IA trabalha em 4x; depois reduz para a escala pedida (melhor que pedir 2x direto)."""
     from PIL import Image
@@ -107,14 +123,7 @@ def aumentar(jogo: str, escala: int = 2, modelo: str = MODELO_PADRAO) -> dict:
                 o = sai / f.name
                 try:
                     with Image.open(f) as orig, Image.open(o) as hd:
-                        alvo = (orig.width * escala, orig.height * escala)
-                        hd = hd.convert("RGBA") if orig.mode == "RGBA" else hd.convert(orig.mode if orig.mode in ("RGB", "RGBA") else "RGBA")
-                        if hd.size != alvo:
-                            hd = hd.resize(alvo, Image.LANCZOS)
-                        if orig.mode == "RGBA":  # transparência: aumenta o alfa original sem a IA inventar meio-tons em recortes
-                            a = orig.getchannel("A").resize(alvo, Image.BICUBIC)
-                            hd.putalpha(a)
-                        hd.save(p["hd"] / f.name)
+                        _juntar(orig, hd, escala).save(p["hd"] / f.name)
                     est["ia"] += 1
                 except Exception:
                     _escala_simples(f, p["hd"] / f.name, escala); est["falhas"] += 1
