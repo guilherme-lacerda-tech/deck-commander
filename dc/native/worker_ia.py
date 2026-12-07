@@ -203,6 +203,7 @@ def resumo_metricas(base: Path) -> dict:
 def loop(cfg: Config, *, parar: threading.Event | None = None, chamar: callable, rodar: callable, intervalo: float = 20) -> int:
     if parar and parar.is_set():
         return 0
+    parar = parar or threading.Event()
 
     lock_path = cfg.base / "worker_ia.lock"
     with TravaUnica(lock_path) as ok:
