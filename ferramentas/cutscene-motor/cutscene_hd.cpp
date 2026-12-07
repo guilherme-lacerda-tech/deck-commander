@@ -26,6 +26,8 @@ namespace ps2::cutscene {
 namespace {
 constexpr std::size_t kBytes = 1280u * 960u * 4u;
 constexpr std::uint32_t kMacroblocks = 1200; // 640x480
+// o GoW1 deixa cenas pré-carregadas (2 quadros) durante a luta: só vale como vídeo tocando a partir daqui
+constexpr std::uint32_t kPlaying = 6;
 
 struct Frame { std::uint32_t number; std::vector<std::uint8_t> rgba; };
 struct Decoder {
@@ -116,7 +118,8 @@ const std::uint8_t *frame() {
     State *s = state();
     if (!s || !s->active) return nullptr;
     std::lock_guard lock(s->m);
-    if (!s->dec || s->macroblocks < kMacroblocks) return nullptr; // ainda carregando: mostra o jogo
+    // carregando ou pré-carregado: mostra o jogo e espera, sem prazo (a cena pode tocar minutos depois)
+    if (!s->dec || s->macroblocks < kMacroblocks * kPlaying) return nullptr;
     s->idle = s->macroblocks == s->last ? s->idle + 1 : 0;
     s->last = s->macroblocks;
     if (s->idle > 900) finish(*s);             // 15 s sem quadro novo: vídeo acabou ou foi pulado
