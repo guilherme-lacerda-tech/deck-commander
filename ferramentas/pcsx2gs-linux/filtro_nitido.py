@@ -19,6 +19,11 @@ for nome, valor in VALORES.items():
 # sombras frias / luzes quentes mudavam as cores originais
 novo = re.sub(r"\n    // Gradação de cinema[^\n]*\n    c \*= mix[^\n]*\n", "", novo)
 assert "Gradação de cinema" not in novo
+# a nitidez escurecia os detalhes nas sombras: só escurece onde já há luz
+if "d < 0.0" not in novo:
+    alvo = "    return c + d * 0.55;"
+    assert novo.count(alvo) == 1, alvo
+    novo = novo.replace(alvo, "    if (d < 0.0) d *= smoothstep(0.08, 0.45, rm_luma(c));\n" + alvo)
 if novo != t:
     guarda = p.with_name(p.name + ".bak-antes-nitido")
     if not guarda.exists():
