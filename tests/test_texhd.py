@@ -49,3 +49,37 @@ def test_nao_refaz_o_que_ja_foi_feito_e_estado(monkeypatch, tmp_path):
     texhd.aumentar("g", 2, "m")
     assert texhd.aumentar("g", 2, "m")["pendentes"] == 0
     assert texhd.estado() == {"g": {"orig": 1, "hd": 1}}
+
+
+def test_sombra_pontilhada_vira_translucida():
+    from PIL import Image
+    from dc.texhd import sombra_suave
+
+    def arte(sombra):
+        im = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
+        for x in range(8, 56):
+            for y in range(4, 12):
+                im.putpixel((x, y), (120, 90, 60, 255))
+            for y in range(12, 22):
+                if sombra(x, y):
+                    im.putpixel((x, y), (0, 0, 0, 255))
+        return im
+
+    orig = arte(lambda x, y: (x + y) % 2 == 0)
+    novo = sombra_suave(orig, orig.resize((128, 64), Image.NEAREST))
+    assert novo is not None
+    assert 60 < novo.getpixel((64, 33))[3] < 200 and novo.getpixel((64, 33))[:3] == (0, 0, 0)
+    assert novo.getpixel((64, 16)) == (120, 90, 60, 255)  # a arte não muda
+    contorno = arte(lambda x, y: y == 12)
+    assert sombra_suave(contorno, contorno) is None  # contorno simples não é pontilhado
+
+
+def test_textura_nao_potencia_de_2_ganha_versao_preenchida(tmp_path):
+    from PIL import Image
+    from dc.texhd import _para_pacote
+    Image.new("RGB", (64, 24), (10, 200, 10)).save(tmp_path / "o.png")
+    Image.new("RGB", (128, 48), (10, 200, 10)).save(tmp_path / "h.png")
+    assert _para_pacote(tmp_path / "o.png", tmp_path / "h.png", tmp_path / "d.png")
+    with Image.open(tmp_path / "d.pot.png") as pot:
+        assert pot.size == (128, 64) and pot.getpixel((0, 40))[3] == 255 and pot.getpixel((0, 56))[3] == 0
+    assert not _para_pacote(tmp_path / "o.png", tmp_path / "h.png", tmp_path / "d.png")

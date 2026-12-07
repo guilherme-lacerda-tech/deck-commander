@@ -43,3 +43,15 @@ Medido no Deck (GoW1, luta do navio): 2x = 96 FPS médio no tocador; no jogo, 60
 - Causa no motor (ps2-auto `runtime/src/gs/gs.cpp`): os registradores de tela iam direto e os desenhos pela fila; agora vão
   junto com o vsync. Dumps `PS2_GS_DUMP` gravados antes disso têm a ordem errada. `pgs_replay`: `PGS_SNAP_STEP=<n>`.
 - Ferramenta: `ferramentas/hd-verifica/detecta_tv_velha.py` acha quadros de chiado nas fotos do tocador.
+
+## Foto do que vai para a tela
+
+`PS2_PCSX2GS_SNAP_FINAL=1` faz a foto passar pelo CAS e pelo shader (a foto comum é anterior). Roteiro pronto:
+`foto_final.sh <pasta> <segundos> [VAR=valor]` no Deck (GoW1: HUD no vsync 7200; vídeos entre 1200 e 3000).
+
+## Cuidados das texturas HD (06/12/2026)
+
+- Alfa: nos pacotes do motor 255 = opaco; no GS 128 já é opaco. A ponte divide por 2 ao carregar.
+- Textura com lado que não é potência de 2 (HUD): o motor guarda só as linhas usadas; a ponte testa essas alturas e usa
+  `<nome>.pot.png` (preenchido até a potência de 2 por `dc/texhd.py`).
+- Sombra pontilhada (preto/transparente alternados) vira risco no HD: `dc/texhd.py sombra_suave` troca por sombra translúcida.

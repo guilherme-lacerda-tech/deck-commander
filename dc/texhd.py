@@ -178,6 +178,91 @@ def checar_hd(pasta_orig: Path, pasta_hd: Path, limiar: float = 12.0) -> dict:
     return {"conferidas": conferidas, "simples": len(refeitas), "para_ia": para_ia, "piores": refeitas[:10]}
 
 
+# ---------- 2c. sombra pontilhada ----------
+def sombra_suave(orig, hd):
+    """Troca a sombra PONTILHADA do PS2 (preto e transparente alternados, que a TV misturava) por sombra translúcida.
+
+    No HD o pontilhado vira riscos pretos duros (espada da vida do GoW1, 06/12/2026). Recebe imagens PIL e devolve o HD
+    corrigido, ou None quando a textura não tem pontilhado (contorno preto simples de 1 pixel não conta).
+    """
+    import numpy as np
+    from PIL import Image
+    if "A" not in orig.getbands():
+        return None
+    o = np.asarray(orig.convert("RGBA"))
+    preto = (o[..., 3] >= 96) & (o[..., :3].max(axis=2) < 24)
+    vazio = o[..., 3] < 16
+
+    # Só arte 2D recortada com sombra em volta: bastante fundo transparente e a borda do recorte quase toda preta.
+    # (Pele/cabelo de personagem quase não tem fundo; folha de árvore tem borda colorida; grade tem preto maciço.)
+    c = np.pad(vazio, 1)
+    na_borda = c[:-2, 1:-1] | c[2:, 1:-1] | c[1:-1, :-2] | c[1:-1, 2:]
+    cheio = preto[1:, 1:] & preto[1:, :-1] & preto[:-1, 1:] & preto[:-1, :-1]  # blocos 2x2 pretos
+    q = np.pad(cheio, 1)
+    macico = q[1:, 1:] | q[1:, :-1] | q[:-1, 1:] | q[:-1, :-1]
+    if (vazio.mean() < 0.2 or (preto & na_borda).sum() <= ((o[..., 3] >= 96) & ~preto & na_borda).sum()
+            or (preto & ~macico).sum() < 0.25 * preto.sum()):
+        return None
+
+    def soma(m, raio):
+        n = 2 * raio + 1
+        q = np.pad(m.astype(np.float32), raio)
+        q = np.pad(q.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        return q[n:, n:] - q[:-n, n:] - q[n:, :-n] + q[:-n, :-n]
+
+    troca = np.zeros(preto.shape, np.float32)  # trocas preto<->vazio entre vizinhos
+    for eixo in (0, 1):
+        a, b = [slice(None)] * 2, [slice(None)] * 2
+        a[eixo], b[eixo] = slice(0, -1), slice(1, None)
+        t = (preto[tuple(a)] & vazio[tuple(b)]) | (vazio[tuple(a)] & preto[tuple(b)])
+        troca[tuple(a)] += t
+    # numa janela 5x5, um contorno simples dá ~10 trocas; pontilhado (linhas ou xadrez de 1 pixel) dá 20 a 40
+    zona = (soma(troca, 2) >= 14) & (soma(preto, 2) >= 5) & (soma(vazio, 2) >= 5)
+    zona = (soma(zona, 1) > 0) & (preto | vazio)
+    if int((zona & preto).sum()) < 24:
+        return None
+    alfa = soma(preto & zona, 1) / np.maximum(soma(zona, 1), 1.0)  # fração de preto ao redor = opacidade da sombra
+    alfa = Image.fromarray((np.clip(alfa, 0, 1) * 255 * zona).astype(np.uint8)).resize(hd.size, Image.BILINEAR)
+    marca = Image.fromarray(zona.astype(np.uint8) * 255).resize(hd.size, Image.NEAREST)
+    h = np.asarray(hd.convert("RGBA")).copy()
+    m = np.asarray(marca) > 0
+    h[m, :3] = 0
+    h[m, 3] = np.asarray(alfa)[m]
+    return Image.fromarray(h)
+
+
+def _para_pacote(orig: Path, hd: Path, destino: Path) -> bool:
+    """Copia o HD para o pacote (com a sombra suavizada quando há pontilhado). Devolve True se o arquivo mudou."""
+    import io
+    from PIL import Image
+    dados = None
+    if orig.exists():
+        with Image.open(orig) as o, Image.open(hd) as h:
+            novo = sombra_suave(o, h)
+        if novo is not None:
+            buf = io.BytesIO(); novo.save(buf, "PNG"); dados = buf.getvalue()
+    if dados is None:
+        dados = hd.read_bytes()
+    mudou = not destino.exists() or destino.read_bytes() != dados
+    if mudou:
+        destino.write_bytes(dados)
+    # Textura com lado que não é potência de 2 (HUD): o GS do PCSX2 estica o PNG sobre a textura declarada inteira, então
+    # ele precisa de uma versão preenchida até a potência de 2 (<nome>.pot.png).
+    if orig.exists():
+        with Image.open(orig) as o:
+            w, h = o.size
+        pw, ph = (1 << (w - 1).bit_length()), (1 << (h - 1).bit_length())
+        pot = destino.with_suffix(".pot.png")
+        if (pw, ph) != (w, h) and (mudou or not pot.exists()):
+            with Image.open(io.BytesIO(dados)) as hd:
+                hd = hd.convert("RGBA")
+                tela = Image.new("RGBA", (hd.width * pw // w, hd.height * ph // h), (0, 0, 0, 0))
+                tela.paste(hd, (0, 0))
+                tela.save(pot)
+            mudou = True
+    return mudou
+
+
 # ---------- 3. instalar ----------
 def instalar(jogo: str) -> int:
     """Pacote = índice original + PNGs HD com o mesmo nome. Envia ao Deck em games/<jogo>/tex_hd."""
@@ -205,9 +290,7 @@ def instalar(jogo: str) -> int:
         l.split("\t")[0] not in bloq and len(l.split("\t")) >= 6 and l.split("\t")[5].strip() in com_hd)), encoding="utf-8")
     n = 0
     for f in p["hd"].glob("*.png"):
-        d = p["pacote"] / f.name
-        if not d.exists() or d.stat().st_size != f.stat().st_size:
-            shutil.copy2(f, d); n += 1
+        n += _para_pacote(p["orig"] / f.name, f, p["pacote"] / f.name)
     # envio: tar do pacote inteiro (só PNG novos mudam de verdade, mas o tar é simples e robusto)
     _ssh(f"mkdir -p ~/{PORT_DECK}/{jogo}/tex_hd", timeout=60)
     tar = subprocess.run(["tar", "cf", "-", "-C", str(p["pacote"]), "."], capture_output=True, check=True)

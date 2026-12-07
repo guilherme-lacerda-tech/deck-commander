@@ -39,10 +39,18 @@ index 28f2ff2..efcccde 100644
  		std::pair<u8, u8> alpha_minmax;
  		GSTexture* replacement_tex = GSTextureReplacements::LookupReplacementTexture(key, lod != nullptr,
 diff --git a/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp b/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
-index 41c98ca..96edff8 100644
+index 41c98ca..f39ed6e 100644
 --- a/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
 +++ b/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
-@@ -17,6 +17,7 @@
+@@ -1,6 +1,7 @@
+ // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
+ // SPDX-License-Identifier: GPL-3.0+
+ 
++#include <set>
+ #include "common/AlignedMalloc.h"
+ #include "common/Console.h"
+ #include "common/HashCombine.h"
+@@ -17,6 +18,7 @@
  #include "GS/GSLocalMemory.h"
  #include "GS/Renderers/HW/GSTextureReplacements.h"
  #include "VMManager.h"
@@ -50,7 +58,7 @@ index 41c98ca..96edff8 100644
  
  #include <cinttypes>
  #include <condition_variable>
-@@ -151,6 +152,14 @@ namespace GSTextureReplacements
+@@ -151,6 +153,15 @@ namespace GSTextureReplacements
  	static bool s_worker_thread_running = false;
  }; // namespace GSTextureReplacements
  
@@ -60,12 +68,13 @@ index 41c98ca..96edff8 100644
 +	static std::unordered_map<u64, DCEntry> s_dc_index;
 +	static std::unordered_set<TextureName> s_dc_checked;
 +	static u32 s_dc_hits = 0;
++	static std::string s_dc_dir; // pacote do motor: PNG com alfa 255 = opaco
 +} // namespace GSTextureReplacements
 +
  TextureName GSTextureReplacements::CreateTextureName(const GSTextureCache::HashCacheKey& hash, u32 miplevel)
  {
  	TextureName name;
-@@ -381,6 +390,7 @@ void GSTextureReplacements::ReloadReplacementMap()
+@@ -381,6 +392,7 @@ void GSTextureReplacements::ReloadReplacementMap()
  	{
  		s_replacement_texture_filenames.clear();
  		s_replacement_textures_without_clut_hash.clear();
@@ -73,7 +82,7 @@ index 41c98ca..96edff8 100644
  
  		std::unique_lock<std::mutex> lock(s_replacement_texture_cache_mutex);
  		s_replacement_texture_cache.clear();
-@@ -493,7 +503,7 @@ u32 GSTextureReplacements::CalcMipmapLevelsForReplacement(u32 width, u32 height)
+@@ -493,7 +505,7 @@ u32 GSTextureReplacements::CalcMipmapLevelsForReplacement(u32 width, u32 height)
  
  bool GSTextureReplacements::HasAnyReplacementTextures()
  {
@@ -82,7 +91,27 @@ index 41c98ca..96edff8 100644
  }
  
  bool GSTextureReplacements::HasReplacementTextureWithOtherPalette(const GSTextureCache::HashCacheKey& hash)
-@@ -977,3 +987,82 @@ void GSTextureReplacements::CancelPendingLoadsAndDumps()
+@@ -644,6 +656,19 @@ std::optional<GSTextureReplacements::ReplacementTexture> GSTextureReplacements::
+ 
+ 	SetReplacementTextureAlphaMinMax(rtex);
+ 
++	// Deck Commander: no pacote do motor o alfa vai de 0 a 255; no GS, 128 já é opaco. PNG sem canal alfa já vem em 128.
++	if (!s_dc_dir.empty() && filename.rfind(s_dc_dir, 0) == 0 && rtex.format == GSTexture::Format::Color &&
++		!(rtex.alpha_minmax.first == 0x80 && rtex.alpha_minmax.second == 0x80))
++	{
++		for (u32 y = 0; y < rtex.height; y++)
++		{
++			u8* px = rtex.data.data() + static_cast<size_t>(y) * rtex.pitch;
++			for (u32 x = 0; x < rtex.width; x++)
++				px[x * 4 + 3] = static_cast<u8>((px[x * 4 + 3] + 1u) >> 1);
++		}
++		SetReplacementTextureAlphaMinMax(rtex);
++	}
++
+ 	return rtex;
+ }
+ 
+@@ -977,3 +1002,110 @@ void GSTextureReplacements::CancelPendingLoadsAndDumps()
  	s_async_loaded_textures.clear();
  	s_pending_async_load_textures.clear();
  }
@@ -91,6 +120,7 @@ index 41c98ca..96edff8 100644
 +{
 +	s_dc_index.clear();
 +	s_dc_checked.clear();
++	s_dc_dir = dir + "/";
 +	std::FILE* f = std::fopen((dir + "/textures_index.tsv").c_str(), "r");
 +	if (!f)
 +		return;
@@ -143,24 +173,51 @@ index 41c98ca..96edff8 100644
 +	static const bool base_fallback = [] { const char* e = std::getenv("PS2_PCSX2GS_TEX_BASE"); return e && *e == '1'; }();
 +	if (it == s_dc_index.end() && pal != base && base_fallback)
 +		it = s_dc_index.find(base);
-+	if (it == s_dc_index.end() || it->second.w != (1u << TEX0.TW) || it->second.h != (1u << TEX0.TH))
-+		return false;
++	u32 hh_real = 0;
++	std::string path;
++	if (it != s_dc_index.end() && it->second.w == (1u << TEX0.TW) && it->second.h == (1u << TEX0.TH))
++		path = it->second.path;
++	else
++	{
++		// O motor usa só as linhas desenhadas (HUD do GoW1: 256x96 numa textura declarada 256x128). Tenta essas alturas;
++		// a troca é o PNG preenchido até a potência de 2 (<nome>.pot.png, gerado por dc/texhd.py).
++		const u32 w = 1u << TEX0.TW, full = 1u << TEX0.TH;
++		std::set<u32> alturas;
++		for (const auto& [k, e] : s_dc_index)
++			if (e.w == w && e.h < full && e.h * 2 > full)
++				alturas.insert(e.h);
++		for (const u32 h : alturas)
++		{
++			const u64 b2 = DCEngineKey::BaseKey(mem, TEX0, h);
++			if (b2 <= 1)
++				continue;
++			it = s_dc_index.find(DCEngineKey::PalKey(b2, clut, TEX0));
++			if (it != s_dc_index.end() && it->second.w == w && it->second.h == h)
++			{
++				hh_real = h;
++				path = it->second.path.substr(0, it->second.path.size() - 4) + ".pot.png";
++				break;
++			}
++		}
++		if (!hh_real || !FileSystem::FileExists(path.c_str()))
++			return false;
++	}
 +	// A chave só amostra ~64 pontos: confere a textura inteira quando o pacote tem a conferência (evita trocar a barra de vida pelo céu).
 +	u64 rgba = 0;
-+	if (it->second.verify && DCEngineKey::RgbaHash(mem, TEX0, clut, rgba) && rgba != it->second.verify)
++	if (it->second.verify && DCEngineKey::RgbaHash(mem, TEX0, clut, rgba, hh_real) && rgba != it->second.verify)
 +	{
 +		static u32 s_dc_rejected = 0;
 +		if ((++s_dc_rejected % 25) == 1)
 +			std::fprintf(stderr, "[pcsx2-gs] HD: %u recusadas (chave igual, textura diferente)\n", s_dc_rejected);
 +		return false;
 +	}
-+	s_replacement_texture_filenames.emplace(name, it->second.path);
++	s_replacement_texture_filenames.emplace(name, path);
 +	TextureName without_clut = name;
 +	without_clut.CLUTHash = 0;
 +	s_replacement_textures_without_clut_hash.insert(without_clut);
 +	static const bool dc_log = std::getenv("PS2_PCSX2GS_TEX_LOG") != nullptr;
 +	if (dc_log)
-+		std::fprintf(stderr, "[pcsx2-gs] HD troca psm=%u %ux%u tbp=%u %s\n", TEX0.PSM, it->second.w, it->second.h, TEX0.TBP0, it->second.path.c_str());
++		std::fprintf(stderr, "[pcsx2-gs] HD troca psm=%u %ux%u tbp=%u %s\n", TEX0.PSM, it->second.w, it->second.h, TEX0.TBP0, path.c_str());
 +	if ((++s_dc_hits % 25) == 1)
 +		std::fprintf(stderr, "[pcsx2-gs] HD: %u texturas trocadas\n", s_dc_hits);
 +	return true;

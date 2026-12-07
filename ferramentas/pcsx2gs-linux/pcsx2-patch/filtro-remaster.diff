@@ -88,7 +88,7 @@ index e93db22..27fc323 100644
  };
  
 diff --git a/pcsx2/GS/Renderers/Common/GSRenderer.cpp b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
-index b5c7cc6..47357be 100644
+index b5c7cc6..20799a5 100644
 --- a/pcsx2/GS/Renderers/Common/GSRenderer.cpp
 +++ b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
 @@ -32,11 +32,11 @@
@@ -105,3 +105,25 @@ index b5c7cc6..47357be 100644
  
  static std::deque<std::thread> s_screenshot_threads;
  static std::mutex s_screenshot_threads_mutex;
+@@ -1115,7 +1115,20 @@ bool GSRenderer::SaveSnapshotToMemory(u32 window_width, u32 window_height, bool
+ 		if (dl)
+ 		{
+ 			const GSVector4i rc(0, 0, draw_width, draw_height);
+-			g_gs_device->StretchRect(current, src_uv, rt, GSVector4(rc), ShaderConvert::TRANSPARENCY_FILTER, Biln);
++			// Deck Commander: PS2_PCSX2GS_SNAP_FINAL=1 fotografa o que vai para a tela (CAS + shader de apresentação).
++			if (std::getenv("PS2_PCSX2GS_SNAP_FINAL"))
++			{
++				GSTexture* shown = current;
++				GSVector4i shown_rect = src_rect;
++				GSVector4 shown_uv = src_uv;
++				const GSVector4 out_rect{GSVector4(rc)};
++				if (GSConfig.CASMode != GSCASMode::Disabled && g_gs_device->Features().cas_sharpening)
++					g_gs_device->CAS(shown, shown_rect, shown_uv, out_rect, GSConfig.CASMode == GSCASMode::SharpenOnly);
++				g_gs_device->PresentRect(shown, shown_uv, rt, out_rect, s_tv_shader_indices[GSConfig.TVShader], 0.0f,
++					BilnIf(GSConfig.LinearPresent != GSPostBilinearMode::Off));
++			}
++			else
++				g_gs_device->StretchRect(current, src_uv, rt, GSVector4(rc), ShaderConvert::TRANSPARENCY_FILTER, Biln);
+ 			dl->CopyFromTexture(rc, rt, rc, 0);
+ 			dl->Flush();
+ 

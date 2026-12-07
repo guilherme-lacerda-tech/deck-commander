@@ -35,8 +35,8 @@ inline u64 Mix64(u64 a, u64 b) {
 }
 
 // Mesma chave do motor nativo (gpu.cpp recover_state_vram_tex_key): textura inteira em ordem linear, no formato original.
-inline u64 BaseKey(const GSLocalMemory& mem, const GIFRegTEX0& t) {
-    const u32 w = 1u << t.TW, h = 1u << t.TH;
+inline u64 BaseKey(const GSLocalMemory& mem, const GIFRegTEX0& t, u32 hh_real = 0) {
+    const u32 w = 1u << t.TW, h = hh_real ? hh_real : 1u << t.TH;
     if (w > 1024 || h > 1024) return 0;
     const u32 bp = t.TBP0, bw = t.TBW;
     static thread_local std::vector<u8> buf;
@@ -110,8 +110,8 @@ inline u64 PalKey(u64 base, const u32* clut, const GIFRegTEX0& t) {
 
 // Conferência: FNV-1a 64 dos bytes RGBA da textura inteira, como o PNG original do pacote (alfa PS2: >=128 vira 255, senão x2).
 // Falso = formato que não dá para conferir (paleta de 16 bits, cores diretas que não são 32 bits).
-inline bool RgbaHash(const GSLocalMemory& mem, const GIFRegTEX0& t, const u32* clut, u64& out) {
-    const u32 w = 1u << t.TW, hh = 1u << t.TH;
+inline bool RgbaHash(const GSLocalMemory& mem, const GIFRegTEX0& t, const u32* clut, u64& out, u32 hh_real = 0) {
+    const u32 w = 1u << t.TW, hh = hh_real ? hh_real : 1u << t.TH;
     const bool pal = t.PSM == PSMT8 || t.PSM == PSMT8H || t.PSM == PSMT4 || t.PSM == PSMT4HL || t.PSM == PSMT4HH;
     if (pal && (!clut || t.CPSM != 0)) return false;
     if (!pal && t.PSM != PSMCT32) return false;
