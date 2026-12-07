@@ -44,7 +44,7 @@ if "quedas::vu_compilado" not in t:
     i = t.index("new vector programs compiled in")
     i = t.rindex("\n", 0, i) + 1
     t = t[:i] + "            ::ps2::quedas::vu_compilado(static_cast<std::uint32_t>(batch.size()));\n" + t[i:]
-    k = t.index("\nnamespace ") + 1
+    k = t.index("\n", t.index("namespace lb = ::ps2::live;")) + 1  # antes disso há um bloco só de outra plataforma
     grava(vu, t[:k] + "namespace ps2::quedas { void vu_compilado(std::uint32_t); }\n" + t[k:])
 
 gsd = motor / "runtime/src/gs/gsdump.cpp"

@@ -18,11 +18,12 @@ void vsync(std::uint32_t, std::uint32_t) {}
 #include <filesystem>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace ps2::quedas {
 namespace {
 constexpr double kQuadro = 1000.0 / 59.94, kLento = 17.5, kPerdaMinima = 25.0;
-constexpr int kCalmo = 60, kAquecimento = 600; // quadros
+constexpr int kCalmo = 15, kAquecimento = 600; // quadros
 const char *const kThreads[3] = {"ps2 gpu", "ps2 vu1", "ps2 emulation"};
 
 std::atomic<std::uint64_t> g_setores{0};
@@ -43,9 +44,10 @@ const char *arquivo() {
 
 // nanossegundos de processador de cada thread (primeiro número de schedstat)
 void le_cpu(std::uint64_t (&cpu)[3]) {
-    static std::string caminho[3];
-    static unsigned tentativa = 0;
-    if ((caminho[0].empty() || caminho[1].empty() || caminho[2].empty()) && tentativa++ % 600 == 0) {
+    // há mais de uma thread com o mesmo nome (uma "ps2 gpu" fica parada): soma todas, procuradas uma vez no aquecimento
+    static std::vector<std::string> caminho[3];
+    static unsigned chamada = 0;
+    if (++chamada == kAquecimento) {
         std::error_code ec;
         for (std::filesystem::directory_iterator it("/proc/self/task", ec), fim; !ec && it != fim; it.increment(ec)) {
             char nome[32] = {};
@@ -54,17 +56,17 @@ void le_cpu(std::uint64_t (&cpu)[3]) {
                 std::fclose(f);
             }
             for (int i = 0; i < 3; ++i)
-                if (!std::strcmp(nome, kThreads[i])) caminho[i] = (it->path() / "schedstat").string();
+                if (!std::strcmp(nome, kThreads[i])) caminho[i].push_back((it->path() / "schedstat").string());
         }
     }
     for (int i = 0; i < 3; ++i) {
-        unsigned long long ns = 0;
-        if (!caminho[i].empty())
-            if (std::FILE *f = std::fopen(caminho[i].c_str(), "r")) {
-                if (std::fscanf(f, "%llu", &ns) != 1) ns = 0;
+        cpu[i] = 0;
+        for (const std::string &c : caminho[i])
+            if (std::FILE *f = std::fopen(c.c_str(), "r")) {
+                unsigned long long ns = 0;
+                if (std::fscanf(f, "%llu", &ns) == 1) cpu[i] += ns;
                 std::fclose(f);
             }
-        cpu[i] = ns;
     }
 }
 } // namespace
