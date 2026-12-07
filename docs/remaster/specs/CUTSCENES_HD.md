@@ -18,4 +18,6 @@
 ## Risco a conferir antes
 - Se o jogo desenha legenda/ícone por cima do vídeo, a troca esconde. Conferir nas cenas com legenda ligada.
 
-Estado: não implementado; aguarda o dono decidir (custo: ~14 h de placa do PC + mudança no motor).
+Estado (07/12): passo 1 pronto em `dc/cutscene_hd.py` (retomável; ~0,55 s/quadro, ~13 h), lote na fila do Gerente:
+`python -m dc.cutscene_hd D:/DeckCommander/native/discos/gow1.iso D:/DeckCommander/cutscenes/gow1`.
+Saída: `<NOME>_<lba>.mp4` + `manifesto.json` (lba, setores, quadros) para o motor reconhecer o vídeo. Passos 2 e 3 a fazer.
