@@ -239,7 +239,7 @@ def main(argv=None):
     parser.add_argument("--loop", action="store_true", help="Rodar em loop")
     parser.add_argument("--uma", action="store_true", help="Rodar uma vez por slot e sair")
     parser.add_argument("--metricas", action="store_true", help="Imprimir resumo de métricas")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     base = Path(os.environ.get("DC_RETOMADA_DIR", r"C:\dev\dc-consolida\work\retomada-local"))
     slots_path = base / "slots.json"
@@ -254,7 +254,7 @@ def main(argv=None):
     with open(slots_path, "r", encoding="utf-8") as f:
         slots_dict = json.load(f)
 
-    cfg = Config(base=base, slots=slots_dict)
+    cfg = Config(base=base, slots={k: Path(v) for k, v in slots_dict.items()})
 
     if args.metricas:
         print(json.dumps(resumo_metricas(cfg.base), indent=2))
@@ -272,3 +272,7 @@ def main(argv=None):
 
     print("Uso: --loop | --uma | --metricas")
     return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
