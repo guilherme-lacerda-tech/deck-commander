@@ -54,6 +54,24 @@ def worker_vivo() -> bool:
         return False
 
 
+def garantir_varredura_acervo() -> None:
+    """Uma varredura do acervo por hora (detecta jogos que terminaram de transferir). Sem duplicar."""
+    cfg = BASE / "acervo_caminhos.json"
+    if not cfg.exists():
+        return
+    try:
+        from types import SimpleNamespace
+        from dc.native import fila
+        paths = SimpleNamespace(state=BASE / "estado")
+        etapa = "varredura-" + time.strftime("%Y%m%d%H")
+        fila.pedir(paths, "dc", "acervo", etapa, prioridade=3, max_tentativas=2, recurso_preferido="cpu",
+                   orcamento={"tipo": "deterministico", "timeout_s": 900,
+                              "argv": ["python", "-m", "dc.acervo", "--estado", str(BASE / "acervo_estado.json"),
+                                       "--estavel-s", "600", *json.loads(cfg.read_text(encoding="utf-8"))]})
+    except Exception as e:  # o supervisor nunca cai por isso
+        log(f"varredura do acervo não enfileirada: {e}")
+
+
 def main() -> int:
     sys.path.insert(0, str(REPO))
     if not gateway_vivo():
@@ -63,6 +81,7 @@ def main() -> int:
             if gateway_vivo():
                 break
         log(f"gateway {'ok' if gateway_vivo() else 'NAO respondeu'}")
+    garantir_varredura_acervo()
     # o worker só sobe depois de aprovado pelo oráculo (o coordenador cria o marcador)
     if (BASE / "worker_ia.habilitado").exists() and not worker_vivo():
         lancar(["-m", "dc.native.worker_ia", "--loop"], "worker_ia")
