@@ -1,6 +1,8 @@
 """Fila JSON atômica, retomável e limitada para etapas de engenharia."""
 from __future__ import annotations
 
+import functools
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -13,6 +15,17 @@ PAUSADA = "PAUSADA"
 CANCELADA = "CANCELADA"
 CONCLUIDA = "CONCLUIDA"
 FALHOU = "FALHOU"
+
+# leitura-modificação-gravação da fila é serializada entre threads do mesmo processo (worker com slots)
+_TRAVA = threading.RLock()
+
+
+def _serializado(fn):
+    @functools.wraps(fn)
+    def envolto(*a, **k):
+        with _TRAVA:
+            return fn(*a, **k)
+    return envolto
 
 
 def _arquivo(paths) -> Path:
@@ -27,6 +40,7 @@ def _gravar(paths, tarefas: list[dict]) -> None:
     gravar(_arquivo(paths), tarefas)
 
 
+@_serializado
 def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, max_tentativas: int = 3,
           comando: list[str] | None = None, dependencias: list[str] | None = None,
           entradas: list[str] | None = None, saidas: list[str] | None = None,
@@ -90,6 +104,7 @@ def _tarefa(tarefas: list[dict], tarefa_id: str) -> dict:
     raise ValueError(f"tarefa nativa desconhecida: {tarefa_id}")
 
 
+@_serializado
 def recuperar_leases(paths, *, agora: float | None = None) -> list[str]:
     agora = time.time() if agora is None else agora
     tarefas = _ler(paths)
@@ -103,6 +118,7 @@ def recuperar_leases(paths, *, agora: float | None = None) -> list[str]:
     return recuperadas
 
 
+@_serializado
 def reservar(paths, worker: str, *, lease_segundos: int = 300, agora: float | None = None,
              recursos: set[str] | None = None) -> dict | None:
     """recursos: só tarefas cujo recurso_preferido esteja no conjunto (None = qualquer)."""
@@ -123,6 +139,7 @@ def reservar(paths, worker: str, *, lease_segundos: int = 300, agora: float | No
     return tarefa
 
 
+@_serializado
 def heartbeat(paths, tarefa_id: str, worker: str, *, lease_segundos: int = 300, checkpoint: str | None = None, agora: float | None = None) -> dict:
     agora = time.time() if agora is None else agora
     tarefas = _ler(paths); tarefa = _tarefa(tarefas, tarefa_id)
@@ -135,6 +152,7 @@ def heartbeat(paths, tarefa_id: str, worker: str, *, lease_segundos: int = 300, 
     return tarefa
 
 
+@_serializado
 def concluir(paths, tarefa_id: str, worker: str) -> dict:
     tarefas = _ler(paths); tarefa = _tarefa(tarefas, tarefa_id)
     if tarefa["estado"] != EM_EXECUCAO or tarefa["worker"] != worker:
@@ -144,6 +162,7 @@ def concluir(paths, tarefa_id: str, worker: str) -> dict:
     return tarefa
 
 
+@_serializado
 def falhar(paths, tarefa_id: str, worker: str, erro: str) -> dict:
     tarefas = _ler(paths); tarefa = _tarefa(tarefas, tarefa_id)
     if tarefa["estado"] != EM_EXECUCAO or tarefa["worker"] != worker:
@@ -155,6 +174,7 @@ def falhar(paths, tarefa_id: str, worker: str, erro: str) -> dict:
     return tarefa
 
 
+@_serializado
 def pausar(paths, tarefa_id: str) -> dict:
     tarefas = _ler(paths); tarefa = _tarefa(tarefas, tarefa_id)
     if tarefa["estado"] in (CONCLUIDA, CANCELADA):
@@ -163,6 +183,7 @@ def pausar(paths, tarefa_id: str) -> dict:
     _gravar(paths, tarefas); return tarefa
 
 
+@_serializado
 def retomar(paths, tarefa_id: str) -> dict:
     tarefas = _ler(paths); tarefa = _tarefa(tarefas, tarefa_id)
     if tarefa["estado"] != PAUSADA:
@@ -171,6 +192,7 @@ def retomar(paths, tarefa_id: str) -> dict:
     _gravar(paths, tarefas); return tarefa
 
 
+@_serializado
 def cancelar(paths, tarefa_id: str) -> dict:
     tarefas = _ler(paths); tarefa = _tarefa(tarefas, tarefa_id)
     if tarefa["estado"] == CONCLUIDA:

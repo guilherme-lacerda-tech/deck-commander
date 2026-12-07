@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def gravar(p: Path, dados) -> None:
     """Grava de uma vez (arquivo temporário + troca): quem lê nunca vê o arquivo pela metade."""
     p = Path(p)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + f".{os.getpid()}.tmp")
+    tmp = p.with_name(p.name + f".{os.getpid()}.{threading.get_ident()}.tmp")  # único por thread
     tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), "utf-8")
     # Windows: a troca falha com "Acesso negado" se outro processo está lendo o destino naquele instante
     # (derrubou o worker em 05/12). Tenta de novo por até ~2 s antes de desistir.
