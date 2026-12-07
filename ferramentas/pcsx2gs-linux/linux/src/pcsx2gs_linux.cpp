@@ -112,6 +112,12 @@ extern "C" __attribute__((visibility("default"))) int pgs_open(const PgsOpen *p)
         // PS2_PCSX2GS_TEX_ASYNC=1 volta a carregar em segundo plano (padrão do PCSX2).
         { const char* a = std::getenv("PS2_PCSX2GS_TEX_ASYNC"); o.LoadTextureReplacementsAsync = a && *a == '1'; }
     }
+    // Acima de 1x a última coluna dos vídeos pega lixo da memória de vídeo (risco colorido na borda direita das cutscenes):
+    // corta 1 pixel nativo da direita. PS2_PCSX2GS_CORTE_DIR=0 desliga.
+    if (o.UpscaleMultiplier > 1.0f) {
+        const char* c = std::getenv("PS2_PCSX2GS_CORTE_DIR");
+        o.Crop[2] = c && *c ? std::atoi(c) : 1;
+    }
     // Depuração: PS2_PCSX2GS_DUMPDRAW=<quadro> salva cada desenho desse quadro (textura, alvo, info) em PS2_PCSX2GS_DUMPDIR.
     if (const char* dd = std::getenv("PS2_PCSX2GS_DUMPDRAW")) {
         o.DumpGSData = true; o.SaveRT = true; o.SaveTexture = true; o.SaveInfo = true;
