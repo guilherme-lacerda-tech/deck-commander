@@ -62,15 +62,17 @@ def test_bot_ports_lista_e_detalhe(tmp_path, monkeypatch):
     monkeypatch.setattr(syncer, "_cfg", lambda p: {"downloads_root": str(tmp_path / "dl")})
     from dc import transferir
     monkeypatch.setattr(transferir, "carregar_mapa", lambda *a: {"switch2-dkb": {"title": "Donkey Kong Bananza", "console": "switch2"}})
+    monkeypatch.setattr(ports_nativos, "no_deck", lambda *a: False)
+    versao, data = "v0.5.4", "2026-11-28"
     monkeypatch.setattr(ports_nativos, "releases", lambda paths, ports, **k: {
-        "dkb": {"versao": "v0.5.4", "data": "2026-11-28", "linux": True}})
+        "dkb": {"versao": versao, "data": data, "linux": True}})
     assert "Conferindo" in b.handle_message({"from": {"id": 1}, "chat": {"id": 9}, "text": "ports"})
     for d in b.ports_pedidos.values():
         d["future"].result(timeout=5)
     b.notify_ports()
     txt = b.sent[-1]["text"]
     assert txt.index("Donkey Kong Bananza") < txt.index("Ocarina")  # o que você tem vem primeiro
-    assert "v0.5.4 (2026-11-28)" in txt and "🐧 Linux" in txt and "você tem o jogo" in txt
+    assert f"{versao} ({data})" in txt and "🐧 Linux" in txt and "você tem o jogo" in txt
     det = b.handle_message({"from": {"id": 1}, "chat": {"id": 9}, "text": "/port gow1"})
     assert "SCUS-97399" in det and "github.com/Vnnc1/gow-native-pc" in det
 

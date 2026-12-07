@@ -1,0 +1,36 @@
+{
+  "id": "ncsd",
+  "minimum": 296,
+  "signatures": [
+    {
+      "offset": 256,
+      "hex": "4e435344"
+    }
+  ],
+  "fields": [
+    {
+      "name": "media_size_units",
+      "offset": 260,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "media_id",
+      "offset": 264,
+      "length": 8,
+      "encoding": "uintle"
+    },
+    {
+      "name": "partition0_offset_units",
+      "offset": 288,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "partition0_size_units",
+      "offset": 292,
+      "length": 4,
+      "encoding": "uintle"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "xci_head",
+  "minimum": 320,
+  "signatures": [
+    {
+      "offset": 256,
+      "hex": "48454144"
+    }
+  ],
+  "fields": [
+    {
+      "name": "secure_area_start",
+      "offset": 260,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "root_hfs0_offset",
+      "offset": 304,
+      "length": 8,
+      "encoding": "uintle"
+    },
+    {
+      "name": "root_hfs0_header_size",
+      "offset": 312,
+      "length": 8,
+      "encoding": "uintle"
+    }
+  ]
+}

@@ -2,6 +2,8 @@
 import types
 from pathlib import Path
 
+import pytest
+pytest.importorskip("PIL", reason="processamento de texturas requer Pillow")
 from PIL import Image
 
 import dc.texhd as texhd

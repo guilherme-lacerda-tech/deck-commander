@@ -1,0 +1,42 @@
+{
+  "id": "wii_disc",
+  "minimum": 96,
+  "signatures": [
+    {
+      "offset": 24,
+      "hex": "5d1c9ea3"
+    }
+  ],
+  "fields": [
+    {
+      "name": "game_id",
+      "offset": 0,
+      "length": 4,
+      "encoding": "ascii"
+    },
+    {
+      "name": "maker",
+      "offset": 4,
+      "length": 2,
+      "encoding": "ascii"
+    },
+    {
+      "name": "disc_number",
+      "offset": 6,
+      "length": 1,
+      "encoding": "uintle"
+    },
+    {
+      "name": "disc_version",
+      "offset": 7,
+      "length": 1,
+      "encoding": "uintle"
+    },
+    {
+      "name": "title",
+      "offset": 32,
+      "length": 64,
+      "encoding": "ascii"
+    }
+  ]
+}

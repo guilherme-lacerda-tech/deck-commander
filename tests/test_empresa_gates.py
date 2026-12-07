@@ -1,4 +1,5 @@
 import json
+import pytest
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -72,6 +73,7 @@ def test_handoff_claude_confere_soma_e_lider(tmp_path):
 
 
 def test_visual_cego_exige_acertar_os_controles(tmp_path):
+    pytest.importorskip("PIL", reason="controle visual requer Pillow; executar no ambiente visual completo")
     casos = g.imagens_controle()
     gabarito = {b: d for b, d in casos}
     assert g.avaliacao_visual_independente(tmp_path, time.monotonic(), perguntar=lambda b: {"defeito": gabarito[b]})["ok"]

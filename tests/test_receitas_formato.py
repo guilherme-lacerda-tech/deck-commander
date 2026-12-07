@@ -10,7 +10,10 @@ from dc import receitas_formato as rf
 def test_carrega_12_leitores_e_8_calculos():
     rs = rf.carregar()
     ids = [r["id"] for r in rs]
-    assert len(rs) == 12 and ids == sorted(ids)
+    baseline = json.loads((rf.PASTA_PADRAO / "MANIFESTO_BASELINE.json").read_text(encoding="utf-8"))
+    originais = {r["id"] for r in baseline["receitas"] if r["id"] not in rf.CALCULOS}
+    assert len(originais) == 12 and originais <= set(ids)
+    assert ids == sorted(set(ids))
     assert set(rf.carregar_calculos()) == set(rf.CALCULOS)
     assert {"xex2", "ines", "gba", "nds", "dds", "ktx2", "glb", "wav", "n64_z64", "megadrive"} <= set(ids)
 

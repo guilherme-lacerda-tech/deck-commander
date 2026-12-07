@@ -1,0 +1,60 @@
+{
+  "id": "ps4_pkg",
+  "minimum": 128,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "7f434e54"
+    }
+  ],
+  "fields": [
+    {
+      "name": "pkg_type",
+      "offset": 4,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "file_count",
+      "offset": 12,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "entry_count",
+      "offset": 16,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "table_offset",
+      "offset": 24,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "body_offset",
+      "offset": 32,
+      "length": 8,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "body_size",
+      "offset": 40,
+      "length": 8,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "content_id",
+      "offset": 64,
+      "length": 36,
+      "encoding": "ascii"
+    },
+    {
+      "name": "content_type",
+      "offset": 116,
+      "length": 4,
+      "encoding": "uintbe"
+    }
+  ]
+}

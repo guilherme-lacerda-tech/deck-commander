@@ -1,0 +1,24 @@
+{
+  "id": "rvz",
+  "minimum": 12,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "52565a01"
+    }
+  ],
+  "fields": [
+    {
+      "name": "version",
+      "offset": 4,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "compatible_version",
+      "offset": 8,
+      "length": 4,
+      "encoding": "uintbe"
+    }
+  ]
+}

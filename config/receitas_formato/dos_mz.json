@@ -1,0 +1,42 @@
+{
+  "id": "dos_mz",
+  "minimum": 64,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "4d5a"
+    }
+  ],
+  "fields": [
+    {
+      "name": "last_page_bytes",
+      "offset": 2,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "pages",
+      "offset": 4,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "relocation_count",
+      "offset": 6,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "header_paragraphs",
+      "offset": 8,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "pe_candidate_offset",
+      "offset": 60,
+      "length": 4,
+      "encoding": "uintle"
+    }
+  ]
+}

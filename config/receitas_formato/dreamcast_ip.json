@@ -1,0 +1,48 @@
+{
+  "id": "dreamcast_ip",
+  "minimum": 256,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "5345474120534547414b4154414e4120"
+    }
+  ],
+  "fields": [
+    {
+      "name": "maker",
+      "offset": 16,
+      "length": 16,
+      "encoding": "ascii"
+    },
+    {
+      "name": "area",
+      "offset": 48,
+      "length": 8,
+      "encoding": "ascii"
+    },
+    {
+      "name": "product_number",
+      "offset": 64,
+      "length": 10,
+      "encoding": "ascii"
+    },
+    {
+      "name": "version",
+      "offset": 74,
+      "length": 6,
+      "encoding": "ascii"
+    },
+    {
+      "name": "release_date",
+      "offset": 80,
+      "length": 8,
+      "encoding": "ascii"
+    },
+    {
+      "name": "title",
+      "offset": 128,
+      "length": 128,
+      "encoding": "ascii"
+    }
+  ]
+}

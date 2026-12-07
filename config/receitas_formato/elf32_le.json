@@ -1,0 +1,48 @@
+{
+  "id": "elf32_le",
+  "minimum": 52,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "7f454c46010101"
+    }
+  ],
+  "fields": [
+    {
+      "name": "type",
+      "offset": 16,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "machine",
+      "offset": 18,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "version",
+      "offset": 20,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "entry",
+      "offset": 24,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "program_header_offset",
+      "offset": 28,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "section_header_offset",
+      "offset": 32,
+      "length": 4,
+      "encoding": "uintle"
+    }
+  ]
+}

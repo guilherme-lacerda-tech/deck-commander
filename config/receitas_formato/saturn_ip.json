@@ -1,0 +1,48 @@
+{
+  "id": "saturn_ip",
+  "minimum": 208,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "53454741205345474153415455524e20"
+    }
+  ],
+  "fields": [
+    {
+      "name": "maker",
+      "offset": 16,
+      "length": 16,
+      "encoding": "ascii"
+    },
+    {
+      "name": "product_number",
+      "offset": 32,
+      "length": 10,
+      "encoding": "ascii"
+    },
+    {
+      "name": "version",
+      "offset": 42,
+      "length": 6,
+      "encoding": "ascii"
+    },
+    {
+      "name": "release_date",
+      "offset": 48,
+      "length": 8,
+      "encoding": "ascii"
+    },
+    {
+      "name": "area",
+      "offset": 64,
+      "length": 10,
+      "encoding": "ascii"
+    },
+    {
+      "name": "title",
+      "offset": 96,
+      "length": 112,
+      "encoding": "ascii"
+    }
+  ]
+}

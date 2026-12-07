@@ -4,13 +4,14 @@ import json
 from dc import receitas_calculo
 import re
 
+MAX_HEADER_BYTES = 0x10800  # setor 32 XDVDFS + setor de 2048 bytes
 PASTA_PADRAO = Path(__file__).parent.parent / 'config' / 'receitas_formato'
 
 def validar(r: dict) -> dict:
     if not isinstance(r, dict) or set(r) != {'id', 'minimum', 'signatures', 'fields'}             or not isinstance(r['id'], str) or not re.fullmatch(r'[a-z0-9_]{1,40}', r['id']):
         raise ValueError('schema/id')
     m = r['minimum']; sigs = r['signatures']; fields = r['fields']
-    if type(m) != int or not 1 <= m <= 4096 or not isinstance(sigs, list) or not 1 <= len(sigs) <= 4 or not isinstance(fields, list) or not 1 <= len(fields) <= 32:
+    if type(m) != int or not 1 <= m <= MAX_HEADER_BYTES or not isinstance(sigs, list) or not 1 <= len(sigs) <= 4 or not isinstance(fields, list) or not 1 <= len(fields) <= 32:
         raise ValueError('bounds')
     names = set()
     for sig in sigs:
@@ -20,7 +21,7 @@ def validar(r: dict) -> dict:
         if not isinstance(f, dict) or set(f) != {'name', 'offset', 'length', 'encoding'}:
             raise ValueError('field schema')
         n, o, l, e = (f[k] for k in ('name', 'offset', 'length', 'encoding'))
-        if not isinstance(n, str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,39}', n) or n in names or type(o) != int or type(l) != int or not 1 <= l <= 128 or not 0 <= o <= m - l or e not in ('ascii', 'uintle', 'uintbe') or (e != 'ascii' and l > 8):
+        if not isinstance(n, str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,39}', n) or n in names or type(o) != int or type(l) != int or not 1 <= l <= 256 or not 0 <= o <= m - l or e not in ('ascii', 'utf16be', 'uintle', 'uintbe') or (e == 'ascii' and l > 128) or (e == 'utf16be' and l % 2 != 0) or (e in ('uintle', 'uintbe') and l > 8):
             raise ValueError('field bounds')
         names.add(n)
     return r
@@ -36,7 +37,10 @@ def ler(r: dict, dados: bytes) -> dict | None:
     result = {}
     for f in r['fields']:
         b = dados[f['offset']:f['offset']+f['length']]; e = f['encoding']
-        result[f['name']] = b.decode('ascii', 'replace').strip(' \0') if e == 'ascii' else int.from_bytes(b, 'little' if e == 'uintle' else 'big')
+        if e in ('ascii', 'utf16be'):
+            result[f['name']] = b.decode('utf-16-be' if e == 'utf16be' else 'ascii', 'replace').split('\0', 1)[0].strip()
+        else:
+            result[f['name']] = int.from_bytes(b, 'little' if e == 'uintle' else 'big')
     return result
 
 def carregar(pasta: Path | None = None) -> list[dict]:
@@ -55,7 +59,12 @@ def carregar(pasta: Path | None = None) -> list[dict]:
             receitas.append(r)
     return sorted(receitas, key=lambda r: r['id'])
 
-def identificar(alvo: bytes | str | Path, receitas=None, max_bytes=4096) -> list[dict]:
+def identificar(alvo: bytes | str | Path, receitas=None, max_bytes=None) -> list[dict]:
+    receitas = carregar() if receitas is None else receitas
+    if max_bytes is None:
+        max_bytes = max([4096] + [r["minimum"] for r in receitas])
+    if type(max_bytes) is not int or not 0 <= max_bytes <= MAX_HEADER_BYTES:
+        raise ValueError("max_bytes fora do limite")
     if isinstance(alvo, str):
         alvo = Path(alvo)
     if isinstance(alvo, Path):
@@ -63,7 +72,6 @@ def identificar(alvo: bytes | str | Path, receitas=None, max_bytes=4096) -> list
             dados = f.read(max_bytes)
     else:
         dados = alvo[:max_bytes]
-    receitas = receitas or carregar()
     calculos = carregar_calculos()
     resultados = []
     for r in receitas:
@@ -102,3 +110,7 @@ def main(argv=None) -> int:
     resultados = {arquivo: identificar(arquivo) for arquivo in argv}
     print(dumps(resultados, ensure_ascii=False, indent=2))
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,3 +1,5 @@
+import pytest
+pytest.importorskip("PIL", reason="processamento de texturas requer Pillow")
 from PIL import Image
 
 from dc.texhd import _juntar

@@ -1,0 +1,48 @@
+{
+  "id": "lynx_lnx",
+  "minimum": 64,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "4c594e58"
+    }
+  ],
+  "fields": [
+    {
+      "name": "bank0_page_size",
+      "offset": 4,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "bank1_page_size",
+      "offset": 6,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "version",
+      "offset": 8,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "title",
+      "offset": 10,
+      "length": 32,
+      "encoding": "ascii"
+    },
+    {
+      "name": "manufacturer",
+      "offset": 42,
+      "length": 16,
+      "encoding": "ascii"
+    },
+    {
+      "name": "rotation",
+      "offset": 58,
+      "length": 1,
+      "encoding": "uintle"
+    }
+  ]
+}

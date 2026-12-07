@@ -17,6 +17,7 @@ def context(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     paths = get_paths().ensure()
     (paths.config / "deck.json").write_text(json.dumps({"roms_root": str(tmp_path / "roms")}))
+    monkeypatch.setattr(syncer, "rom_roots", lambda: [tmp_path / "roms"])
     store = Store(paths.db)
     monkeypatch.setattr(catalog, "iniciar", lambda p: None)
     monkeypatch.setattr(ops, "game_running", lambda: False)

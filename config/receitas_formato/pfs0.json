@@ -1,0 +1,24 @@
+{
+  "id": "pfs0",
+  "minimum": 16,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "50465330"
+    }
+  ],
+  "fields": [
+    {
+      "name": "file_count",
+      "offset": 4,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "string_table_size",
+      "offset": 8,
+      "length": 4,
+      "encoding": "uintle"
+    }
+  ]
+}

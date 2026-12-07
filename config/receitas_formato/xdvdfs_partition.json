@@ -1,0 +1,28 @@
+{
+  "id": "xdvdfs_partition",
+  "minimum": 67584,
+  "signatures": [
+    {
+      "offset": 65536,
+      "hex": "4d4943524f534f46542a58424f582a4d45444941"
+    },
+    {
+      "offset": 67564,
+      "hex": "4d4943524f534f46542a58424f582a4d45444941"
+    }
+  ],
+  "fields": [
+    {
+      "name": "root_sector",
+      "offset": 65556,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "root_size",
+      "offset": 65560,
+      "length": 4,
+      "encoding": "uintle"
+    }
+  ]
+}

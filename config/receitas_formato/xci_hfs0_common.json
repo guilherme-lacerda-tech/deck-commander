@@ -1,0 +1,28 @@
+{
+  "id": "xci_hfs0_common",
+  "minimum": 61456,
+  "signatures": [
+    {
+      "offset": 256,
+      "hex": "48454144"
+    },
+    {
+      "offset": 61440,
+      "hex": "48465330"
+    }
+  ],
+  "fields": [
+    {
+      "name": "file_count",
+      "offset": 61444,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "string_table_size",
+      "offset": 61448,
+      "length": 4,
+      "encoding": "uintle"
+    }
+  ]
+}
