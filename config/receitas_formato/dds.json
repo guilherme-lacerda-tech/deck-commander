@@ -1,0 +1,42 @@
+{
+  "fields": [
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "header_size",
+      "offset": 4
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "height",
+      "offset": 12
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "width",
+      "offset": 16
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "mipmap_count",
+      "offset": 28
+    },
+    {
+      "encoding": "ascii",
+      "length": 4,
+      "name": "fourcc",
+      "offset": 84
+    }
+  ],
+  "id": "dds",
+  "minimum": 128,
+  "signatures": [
+    {
+      "hex": "44445320",
+      "offset": 0
+    }
+  ]
+}

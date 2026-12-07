@@ -1,0 +1,42 @@
+{
+  "fields": [
+    {
+      "encoding": "ascii",
+      "length": 48,
+      "name": "domestic_title",
+      "offset": 288
+    },
+    {
+      "encoding": "ascii",
+      "length": 48,
+      "name": "overseas_title",
+      "offset": 336
+    },
+    {
+      "encoding": "uintbe",
+      "length": 2,
+      "name": "checksum",
+      "offset": 398
+    },
+    {
+      "encoding": "uintbe",
+      "length": 4,
+      "name": "rom_start",
+      "offset": 416
+    },
+    {
+      "encoding": "uintbe",
+      "length": 4,
+      "name": "rom_end",
+      "offset": 420
+    }
+  ],
+  "id": "megadrive",
+  "minimum": 512,
+  "signatures": [
+    {
+      "hex": "53454741",
+      "offset": 256
+    }
+  ]
+}

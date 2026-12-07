@@ -1,0 +1,36 @@
+{
+  "fields": [
+    {
+      "encoding": "uintle",
+      "length": 1,
+      "name": "prg_banks",
+      "offset": 4
+    },
+    {
+      "encoding": "uintle",
+      "length": 1,
+      "name": "chr_banks",
+      "offset": 5
+    },
+    {
+      "encoding": "uintle",
+      "length": 1,
+      "name": "flags6",
+      "offset": 6
+    },
+    {
+      "encoding": "uintle",
+      "length": 1,
+      "name": "flags7",
+      "offset": 7
+    }
+  ],
+  "id": "ines",
+  "minimum": 16,
+  "signatures": [
+    {
+      "hex": "4e45531a",
+      "offset": 0
+    }
+  ]
+}

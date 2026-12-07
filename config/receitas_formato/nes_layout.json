@@ -1,0 +1,9 @@
+{
+  "expressions": {
+    "chr_bytes": "byte(5)*8192",
+    "chr_offset": "16+(512 if byte(6)&4 else 0)+byte(4)*16384",
+    "prg_bytes": "byte(4)*16384",
+    "prg_offset": "16 + (512 if byte(6)&4 else 0)"
+  },
+  "id": "nes_layout"
+}

@@ -1,0 +1,8 @@
+{
+  "expressions": {
+    "payload_bytes": "u32le(12)",
+    "payload_end": "20+u32le(12)",
+    "payload_offset": "20"
+  },
+  "id": "glb_chunk0"
+}

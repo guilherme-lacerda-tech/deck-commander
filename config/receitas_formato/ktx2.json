@@ -1,0 +1,42 @@
+{
+  "fields": [
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "vk_format",
+      "offset": 12
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "width",
+      "offset": 20
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "height",
+      "offset": 24
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "level_count",
+      "offset": 40
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "supercompression",
+      "offset": 44
+    }
+  ],
+  "id": "ktx2",
+  "minimum": 80,
+  "signatures": [
+    {
+      "hex": "ab4b5458203230bb0d0a1a0a",
+      "offset": 0
+    }
+  ]
+}

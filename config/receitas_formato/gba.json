@@ -1,0 +1,36 @@
+{
+  "fields": [
+    {
+      "encoding": "ascii",
+      "length": 12,
+      "name": "title",
+      "offset": 160
+    },
+    {
+      "encoding": "ascii",
+      "length": 4,
+      "name": "game_code",
+      "offset": 172
+    },
+    {
+      "encoding": "ascii",
+      "length": 2,
+      "name": "maker_code",
+      "offset": 176
+    },
+    {
+      "encoding": "uintle",
+      "length": 1,
+      "name": "version",
+      "offset": 188
+    }
+  ],
+  "id": "gba",
+  "minimum": 192,
+  "signatures": [
+    {
+      "hex": "96",
+      "offset": 178
+    }
+  ]
+}

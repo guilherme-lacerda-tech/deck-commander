@@ -1,0 +1,8 @@
+{
+  "expressions": {
+    "table_bytes": "u32be(20)*8",
+    "table_end": "24+u32be(20)*8",
+    "table_offset": "24"
+  },
+  "id": "xex2_table"
+}

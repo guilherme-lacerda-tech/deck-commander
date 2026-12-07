@@ -1,0 +1,22 @@
+{
+  "fields": [
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "riff_size",
+      "offset": 4
+    }
+  ],
+  "id": "wav",
+  "minimum": 12,
+  "signatures": [
+    {
+      "hex": "52494646",
+      "offset": 0
+    },
+    {
+      "hex": "57415645",
+      "offset": 8
+    }
+  ]
+}

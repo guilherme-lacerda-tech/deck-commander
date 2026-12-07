@@ -1,0 +1,8 @@
+{
+  "expressions": {
+    "metadata_bytes": "u32le(48)",
+    "metadata_offset": "52",
+    "texture_offset": "52+u32le(48)"
+  },
+  "id": "pvr3_payload"
+}

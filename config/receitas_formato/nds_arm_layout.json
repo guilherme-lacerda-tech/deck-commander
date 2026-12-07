@@ -1,0 +1,9 @@
+{
+  "expressions": {
+    "arm7_end": "u32le(48)+u32le(60)",
+    "arm7_offset": "u32le(48)",
+    "arm9_end": "u32le(32)+u32le(44)",
+    "arm9_offset": "u32le(32)"
+  },
+  "id": "nds_arm_layout"
+}
