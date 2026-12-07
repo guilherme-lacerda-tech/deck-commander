@@ -61,7 +61,7 @@ def test_ia_aprovada_grava_saida_conclui_e_registra_metrica(tmp_path):
     assert (repo / "dc/f.py").read_text(encoding="utf-8") == "def f():\n    return 1\n"
     assert chamar.chamadas[0]["modelo"] == "ps4-9b" and "faça f()" in chamar.chamadas[0]["prompt"]
     assert "tests/test_o.py" in " ".join(rodar.vistos[0]["argv"]).replace("\\", "/")
-    assert [x["estado"] for x in fila.listar(paths)] == ["concluida"]
+    assert [x["estado"] for x in fila.listar(paths)] == ["CONCLUIDA"]
     aprovado = cfg.base / "aprovados" / t["id"] / "dc" / "f.py"
     assert aprovado.exists()
     m = [json.loads(l) for l in (cfg.base / "metricas.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -77,7 +77,7 @@ def test_falha_devolve_erro_para_a_proxima_tentativa(tmp_path):
     r1 = worker_ia.rodada(cfg, "ps4", chamar=_fake_chamar(), rodar=_fake_rodar(1, "E   assert 2 == 1\n1 failed"))
     assert r1["estado"] == "falhou"
     t = fila.listar(paths)[0]
-    assert t["estado"] == "pendente" and "assert 2 == 1" in t["erro"]
+    assert t["estado"] == "PENDENTE" and "assert 2 == 1" in t["erro"]
     chamar = _fake_chamar()
     r2 = worker_ia.rodada(cfg, "ps4", chamar=chamar, rodar=_fake_rodar())
     assert r2["estado"] == "concluida"

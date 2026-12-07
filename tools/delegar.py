@@ -25,14 +25,28 @@ SISTEMA = ("Você é um programador Python sênior. Responda SOMENTE com um úni
 
 
 def _codigo(texto: str) -> str:
-    texto = re.sub(r"<think>.*?</think>", "", texto, flags=re.S)
-    # do primeiro ```python até o ÚLTIMO ``` (o código pode conter ``` dentro de strings)
-    m = re.search(r"```(?:python|py)?[ \t]*\n(.*)```", texto, re.S)
-    return (m.group(1) if m else texto).strip() + "\n"
+    """Escolhe o bloco de código: entre os candidatos (cada bloco ```...``` e o trecho do 1º ``` ao último),
+    fica o mais longo que compila; se nenhum compilar, o 1º bloco."""
+    texto = re.sub(r"^\s*<think>.*?</think>", "", texto, count=1, flags=re.S)
+    cands = [m.group(1) for m in re.finditer(r"```(?:python|py)?[ \t]*\n(.*?)```", texto, re.S)]
+    inicio = re.search(r"```(?:python|py)?[ \t]*\n", texto)
+    if inicio:  # do 1º ``` até cada ``` seguinte (código com ``` dentro de strings)
+        cands += [texto[inicio.end():f.start()] for f in re.finditer(r"```", texto) if f.start() > inicio.end()]
+    if not cands:
+        cands = [texto]
+    validos = []
+    for c in cands:
+        try:
+            compile(c, "<candidato>", "exec")
+            validos.append(c)
+        except SyntaxError:
+            pass
+    escolhido = max(validos, key=len) if validos else cands[0]
+    return escolhido.strip() + "\n"
 
 
 def _chamar(modelo: str, prompt: str, timeout: float = 1800) -> dict:
-    corpo = {"model": modelo, "temperature": 0.2, "max_tokens": 4096,
+    corpo = {"model": modelo, "temperature": 0.2, "max_tokens": 8192,
              "messages": [{"role": "system", "content": SISTEMA}, {"role": "user", "content": prompt}]}
     req = urllib.request.Request(GATEWAY, json.dumps(corpo).encode(), {"Content-Type": "application/json",
                                                                          "X-Projeto": "dc", "X-Papel": "codigo"})
@@ -64,7 +78,7 @@ def delegar(spec: Path, oraculo: Path, saida: Path, modelo: str, contexto: list[
         (repo / saida).parent.mkdir(parents=True, exist_ok=True)
         (repo / saida).write_text(_codigo(r["texto"]), encoding="utf-8", newline="\n")
         t = time.monotonic()
-        p = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", str(oraculo)],
+        p = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(oraculo)],
                            cwd=repo, capture_output=True, text=True, timeout=600)
         ok = p.returncode == 0
         ultima = (p.stdout + p.stderr).strip().splitlines()[-1:] or [""]
@@ -78,7 +92,13 @@ def delegar(spec: Path, oraculo: Path, saida: Path, modelo: str, contexto: list[
            "total_s": round(time.monotonic() - inicio, 1)}
     METRICAS.parent.mkdir(parents=True, exist_ok=True)
     with METRICAS.open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"ts": time.time(), "tipo": "ia_local", "tarefa": saida.as_posix(), **res}, ensure_ascii=False) + "\n")
+        backend = next((t["backend"] for t in reversed(historico) if t.get("backend")), None)
+        equip = (backend or modelo).split(":")[0]
+        f.write(json.dumps({"ts": time.time(), "tipo": "ia_local", "tarefa": saida.as_posix(), "equipamento": equip,
+                            "modelo": modelo, "backend": backend, "duracao_s": res["total_s"],
+                            "inferencia_s": round(sum(t.get("inferencia_s", 0) for t in historico), 1),
+                            "tokens_saida": sum(t.get("tokens_saida", 0) for t in historico),
+                            "teste": f"pytest {oraculo.as_posix()}", **res}, ensure_ascii=False) + "\n")
     return res
 
 
