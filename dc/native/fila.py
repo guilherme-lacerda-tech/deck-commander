@@ -103,7 +103,9 @@ def recuperar_leases(paths, *, agora: float | None = None) -> list[str]:
     return recuperadas
 
 
-def reservar(paths, worker: str, *, lease_segundos: int = 300, agora: float | None = None) -> dict | None:
+def reservar(paths, worker: str, *, lease_segundos: int = 300, agora: float | None = None,
+             recursos: set[str] | None = None) -> dict | None:
+    """recursos: só tarefas cujo recurso_preferido esteja no conjunto (None = qualquer)."""
     if lease_segundos <= 0:
         raise ValueError("lease_segundos deve ser positivo")
     agora = time.time() if agora is None else agora
@@ -111,7 +113,8 @@ def reservar(paths, worker: str, *, lease_segundos: int = 300, agora: float | No
     tarefas = _ler(paths)
     concluidas = {t["id"] for t in tarefas if t["estado"] == CONCLUIDA}
     candidatas = [t for t in tarefas if t["estado"] == PENDENTE and t["tentativas"] < t["max_tentativas"]
-                  and set(t.get("dependencias", [])).issubset(concluidas)]
+                  and set(t.get("dependencias", [])).issubset(concluidas)
+                  and (recursos is None or t.get("recurso_preferido") in recursos)]
     if not candidatas:
         return None
     tarefa = min(candidatas, key=lambda t: (-t["prioridade"], t["criado_em"]))
