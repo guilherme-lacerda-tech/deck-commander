@@ -97,6 +97,20 @@ def main() -> int:
     # o worker só sobe depois de aprovado pelo oráculo (o coordenador cria o marcador)
     if (BASE / "worker_ia.habilitado").exists() and not worker_vivo():
         lancar(["-m", "dc.native.worker_ia", "--loop"], "worker_ia")
+    try:  # drenagem abandonada (sessão caiu no meio): devolve as tarefas pausadas à fila
+        dren = BASE / "drenagem.json"
+        if dren.exists() and time.time() - dren.stat().st_mtime > 7200:
+            from types import SimpleNamespace
+            from dc.native import fila as _fila
+            for tid in json.loads(dren.read_text(encoding="utf-8")):
+                try:
+                    _fila.retomar(SimpleNamespace(state=BASE / "estado"), tid)
+                except ValueError:
+                    pass
+            dren.unlink()
+            log("drenagem abandonada desfeita")
+    except Exception as e:
+        log(f"drenagem ERRO {e!r}")
     try:  # refações automáticas das falhas (troca de modelo, herda erro e código)
         from tools import recuperar_falhas
         rel = recuperar_falhas.main_silencioso()
