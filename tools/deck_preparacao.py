@@ -27,18 +27,35 @@ def autorizar_preparo(arquivo,request,build,p,*,agora=None):
     return True
 
 
+# Gramática real de PS2_PAD_SCRIPT (host/window.cpp, load_pad_script, revisão 06587a273a862e72afd78bb0fe2ae54c69453b91):
+#   <frame> plug|unplug <n>   n de 0 a 3
+#   <frame> button <n> <nome SDL> <quadros>
+#   <frame> axis <n> <eixo SDL> <valor> <quadros>   leftx/lefty/rightx/righty -32768..32767 (0 = centro, negativo = esquerda/cima);
+#                                                   lefttrigger/righttrigger 0..32767
+# Nomes vêm de SDL_GameControllerGet{Button,Axis}FromString; o motor descarta (só avisa) linha com nome inválido,
+# por isso aqui a recusa é explícita. Sem sinal +/- em nomes, sem comandos extras.
+PAD_BOTOES=('a','b','x','y','back','guide','start','leftstick','rightstick','leftshoulder','rightshoulder','dpup','dpdown','dpleft','dpright')
+PAD_EIXOS={'leftx':(-32768,32767),'lefty':(-32768,32767),'rightx':(-32768,32767),'righty':(-32768,32767),'lefttrigger':(0,32767),'righttrigger':(0,32767)}
+
+
+def _inteiro(t):
+    return t.isdigit() or (t[:1]=='-' and t[1:].isdigit())
+
+
 def pad_bytes(raw,frames):
     if len(raw)>65536:raise ValueError('pad grande')
     try:text=raw.decode('ascii')
     except UnicodeError as e:raise ValueError('pad inválido') from e
-    # Known gow1_entra.pad grammar only. No unverified axis grammar or commands.
     events=0
     for line in text.splitlines():
         x=line.partition('#')[0].split()
         if not x:continue
         if not x[0].isdigit() or not 0<=int(x[0])<frames:raise ValueError('frame pad inválido')
-        if len(x)==3 and x[1]=='plug' and x[2] in ('0','1'):pass
-        elif len(x)==5 and x[1]=='button' and x[2] in ('0','1') and x[3] in ('a','b','x','y','start','back','up','down','left','right','l1','r1','l2','r2') and x[4].isdigit() and 1<=int(x[4])<=frames-int(x[0]):pass
+        if len(x)<3 or x[2] not in ('0','1','2','3'):raise ValueError('gramática pad fora do escopo')
+        dur=lambda t:t.isdigit() and 1<=int(t)<=frames-int(x[0])
+        if len(x)==3 and x[1] in ('plug','unplug'):pass
+        elif len(x)==5 and x[1]=='button' and x[3] in PAD_BOTOES and dur(x[4]):pass
+        elif len(x)==6 and x[1]=='axis' and x[3] in PAD_EIXOS and _inteiro(x[4]) and PAD_EIXOS[x[3]][0]<=int(x[4])<=PAD_EIXOS[x[3]][1] and dur(x[5]):pass
         else:raise ValueError('gramática pad fora do escopo')
         events+=1
     if not events:raise ValueError('pad vazio')

@@ -1,108 +1,123 @@
 {
-  "jogo": "gow1",
-  "serial": "SCUS-97399",
-  "observacao": "Levantamento do Deck em 2026-12-08: nenhum .state/.inputs existe (games/*/play/states ausente). Caminhos relativos a games/gow1; serão criados por uma execução de PREPARAÇÃO autorizada (não benchmark). confirmado=false até existirem.",
-  "repeticoes": 3,
-  "cenas": [
-    {
-      "confirmado": false,
-      "cena": {
-        "cena": "navio_inicio",
-        "state": "cenas/navio_inicio.state",
-        "replay": "cenas/navio_inicio.inputs",
-        "frames": 4201,
-        "rtc": 1700000000,
-        "aquecimento": 600
-      }
-    },
-    {
-      "confirmado": false,
-      "cena": {
-        "cena": "navio_golpes",
-        "state": "cenas/navio_golpes.state",
-        "replay": "cenas/navio_golpes.inputs",
-        "expect": {
-          "buttons": [
-            "square",
-            "triangle"
-          ],
-          "sticks": [
-            0
-          ]
-        },
-        "frames": 4201,
-        "rtc": 1700000000,
-        "aquecimento": 600
-      }
-    },
-    {
-      "confirmado": false,
-      "bloqueio": "exige progresso até a Hidra: sem analógico na gramática de pad comprovada; precisa state gravado por pessoa (F5) ou gramática --axis revisada",
-      "cena": {
-        "cena": "hidra_cutscene",
-        "state": "cenas/hidra_cutscene.state",
-        "replay": "cenas/hidra_cutscene.inputs",
-        "audio": true,
-        "frames": 4201,
-        "rtc": 1700000000,
-        "aquecimento": 600
-      }
-    }
-  ],
-  "identidade_deck": {
-    "serial": "SCUS-97399",
-    "elf_sha256": "902c543e1f07a4b86190d238b31e545d9ae554e4bf12236b5ec223847d3e6812",
-    "disco": "symlink games/gow1/disc.iso -> ~/Applications/GoW-commander/gow1-alinhado.iso",
-    "memcard": "games/gow1/gow1.ps2 (presente)"
+ "jogo": "gow1",
+ "serial": "SCUS-97399",
+ "observacao": "Levantamento do Deck em 2026-12-08: nenhum .state/.inputs existe (games/*/play/states ausente). Caminhos relativos a games/gow1; serão criados por uma execução de PREPARAÇÃO autorizada (não benchmark). confirmado=false até existirem.",
+ "repeticoes": 3,
+ "cenas": [
+  {
+   "confirmado": false,
+   "cena": {
+    "cena": "navio_inicio",
+    "state": "cenas/navio_inicio.state",
+    "replay": "cenas/navio_inicio.inputs",
+    "frames": 4201,
+    "rtc": 1700000000,
+    "aquecimento": 600
+   }
   },
-  "preparacao": {
-    "autorizacao": "necessária (executa o jogo; sem medição)",
-    "workspace": "~/native/ps2-auto/work/dc-runs/<run_id>/game (cópia)",
-    "passos": [
-      "boot com memcard copiado + PS2_PAD_SCRIPT=ferramentas/gow1_entra.pad até o navio",
-      "--save-state <quadro>:cenas/<cena>.state no ponto de cada cena; --record cenas/<cena>.inputs a partir do state",
-      "validar determinismo com scripts/replay.py (exit 0 = mesmo caminho) antes de promover",
-      "promover só arquivos NOVOS para games/gow1/cenas/ (nada existente é sobrescrito)"
-    ],
-    "flags_motor": "--save-state QUADRO:CAMINHO, --record, --replay, --load-state, --rtc, --frames (host/main.cpp)",
-    "roteiros": {
-      "boot": "cenas/roteiros/gow1_boot.pad (eventos idênticos ao gow1_entra.pad; último evento no quadro 8720)",
-      "navio_inicio": "cenas/roteiros/navio_inicio.pad",
-      "navio_golpes": "cenas/roteiros/navio_golpes.pad",
-      "preparos": "cenas/gow1_preparo.json (boot 9300, save 9000, record 4201, rtc 1700000000)",
-      "deck": "/home/deck/native/ps2-auto/work/dc-runs/roteiros/"
+  {
+   "confirmado": false,
+   "cena": {
+    "cena": "navio_golpes",
+    "state": "cenas/navio_golpes.state",
+    "replay": "cenas/navio_golpes.inputs",
+    "expect": {
+     "buttons": [
+      "square",
+      "triangle"
+     ],
+     "sticks": [
+      0
+     ]
     },
-    "autorizacao_modelo": {
-      "modo": "preparacao",
-      "jogo": "gow1",
-      "build_sha256": "81cef91a0c51e12b3146af9696ac15e54a85a550a270181b7f69a6291f2c8224",
-      "run_id": "<run_id único>",
-      "preparo_sha256": "<de gow1_preparo.json>",
-      "autorizar": true,
-      "expira_epoch": "<int>"
-    },
-    "replay_py": "scripts/replay.py <state|.inputs> [--exe build] [--card] [--rtc]; exit 0 igual, 3 diverge, 4 terminou antes, 5 state/arquivo errado; checkpoint a cada 15 quadros; nada escrito ao lado do jogo"
+    "frames": 4201,
+    "rtc": 1700000000,
+    "aquecimento": 600
+   }
   },
-  "condicoes": {
-    "modelo": "Jupiter (LCD)",
-    "versao_steamos": "3.9.5 (20261023.100)",
-    "refresh_hz": 60,
-    "resolucao": "1280x800",
-    "governor_observado": "powersave",
-    "alimentacao": "AC (online=1)",
-    "tdp_w": "a fixar via Decky antes do benchmark (registrar valor)",
-    "cache": "aquecida: 1 execução descartada antes das 3",
-    "modo": "Game Mode, sem overlay de captura",
-    "instrumentacao": "frametimes (PS2_FRAMETIMES) + quedas; fotos só --frame-at",
-    "metas": {
-      "fps": 60,
-      "p1_low_min": 55,
-      "p99_ms_max": 18.2
-    }
-  },
-  "build_isolado": {
-    "ps2run": "/home/deck/native/ps2-auto/work/dc-runs/motor-frametimes-m11/src/build/native-gow1/ps2run",
-    "sha256": "81cef91a0c51e12b3146af9696ac15e54a85a550a270181b7f69a6291f2c8224",
-    "revisao": "cef0340245dc032259b6b794091b7cda32bbbfb5"
+  {
+   "confirmado": false,
+   "bloqueio": "gramática analógica resolvida nos fontes reais (host/window.cpp load_pad_script e runtime/src/system.cpp parse_axis, revisão 06587a27); falta o roteiro de movimento do navio até a Hidra, que só pode ser calibrado com execução de preparação autorizada (ver o state e as fotos do frame_at). Não está pronta.",
+   "cena": {
+    "cena": "hidra_cutscene",
+    "state": "cenas/hidra_cutscene.state",
+    "replay": "cenas/hidra_cutscene.inputs",
+    "audio": true,
+    "frames": 4201,
+    "rtc": 1700000000,
+    "aquecimento": 600
+   }
   }
+ ],
+ "identidade_deck": {
+  "serial": "SCUS-97399",
+  "elf_sha256": "902c543e1f07a4b86190d238b31e545d9ae554e4bf12236b5ec223847d3e6812",
+  "disco": "symlink games/gow1/disc.iso -> ~/Applications/GoW-commander/gow1-alinhado.iso",
+  "memcard": "games/gow1/gow1.ps2 (presente)"
+ },
+ "preparacao": {
+  "autorizacao": "necessária (executa o jogo; sem medição)",
+  "workspace": "~/native/ps2-auto/work/dc-runs/<run_id>/game (cópia)",
+  "passos": [
+   "boot com memcard copiado + PS2_PAD_SCRIPT=ferramentas/gow1_entra.pad até o navio",
+   "--save-state <quadro>:cenas/<cena>.state no ponto de cada cena; --record cenas/<cena>.inputs a partir do state",
+   "validar determinismo com scripts/replay.py (exit 0 = mesmo caminho) antes de promover",
+   "promover só arquivos NOVOS para games/gow1/cenas/ (nada existente é sobrescrito)"
+  ],
+  "flags_motor": "--save-state QUADRO:CAMINHO, --record, --replay, --load-state, --rtc, --frames (host/main.cpp)",
+  "roteiros": {
+   "boot": "cenas/roteiros/gow1_boot.pad (eventos idênticos ao gow1_entra.pad; último evento no quadro 8720)",
+   "navio_inicio": "cenas/roteiros/navio_inicio.pad",
+   "navio_golpes": "cenas/roteiros/navio_golpes.pad",
+   "preparos": "cenas/gow1_preparo.json (boot 9300, save 9000, record 4201, rtc 1700000000)",
+   "deck": "/home/deck/native/ps2-auto/work/dc-runs/roteiros/"
+  },
+  "autorizacao_modelo": {
+   "modo": "preparacao",
+   "jogo": "gow1",
+   "build_sha256": "81cef91a0c51e12b3146af9696ac15e54a85a550a270181b7f69a6291f2c8224",
+   "run_id": "<run_id único>",
+   "preparo_sha256": "<de gow1_preparo.json>",
+   "autorizar": true,
+   "expira_epoch": "<int>"
+  },
+  "replay_py": "scripts/replay.py <state|.inputs> [--exe build] [--card] [--rtc]; exit 0 igual, 3 diverge, 4 terminou antes, 5 state/arquivo errado; checkpoint a cada 15 quadros; nada escrito ao lado do jogo",
+  "gramatica_pad": {
+   "fonte": "host/window.cpp load_pad_script @06587a273a862e72afd78bb0fe2ae54c69453b91",
+   "linhas": [
+    "<frame> plug|unplug <n 0..3>",
+    "<frame> button <n> <a|b|x|y|back|guide|start|leftstick|rightstick|leftshoulder|rightshoulder|dpup|dpdown|dpleft|dpright> <quadros>",
+    "<frame> axis <n> <leftx|lefty|rightx|righty> <-32768..32767> <quadros>",
+    "<frame> axis <n> <lefttrigger|righttrigger> <0..32767> <quadros>"
+   ],
+   "notas": [
+    "linha com nome inválido é descartada pelo motor com aviso; pad_bytes recusa antes",
+    "frame conta quadros do jogo; com menu aberto o script avança ~1 quadro a cada 17 ms",
+    "eixo negativo = esquerda/cima; fim do hold volta ao centro (0)",
+    "CLI --axis (system.cpp parse_axis) é outra gramática: FRAME:rx|ry|lx|ly:VALOR[:QUADROS], valor 0..255 (0x80 centro), padrão 6 quadros"
+   ]
+  }
+ },
+ "condicoes": {
+  "modelo": "Jupiter (LCD)",
+  "versao_steamos": "3.9.5 (20261023.100)",
+  "refresh_hz": 60,
+  "resolucao": "1280x800",
+  "governor_observado": "powersave",
+  "alimentacao": "AC (online=1)",
+  "tdp_w": "a fixar via Decky antes do benchmark (registrar valor)",
+  "cache": "aquecida: 1 execução descartada antes das 3",
+  "modo": "Game Mode, sem overlay de captura",
+  "instrumentacao": "frametimes (PS2_FRAMETIMES) + quedas; fotos só --frame-at",
+  "metas": {
+   "fps": 60,
+   "p1_low_min": 55,
+   "p99_ms_max": 18.2
+  }
+ },
+ "build_isolado": {
+  "ps2run": "/home/deck/native/ps2-auto/work/dc-runs/motor-frametimes-m11/src/build/native-gow1/ps2run",
+  "sha256": "81cef91a0c51e12b3146af9696ac15e54a85a550a270181b7f69a6291f2c8224",
+  "revisao": "cef0340245dc032259b6b794091b7cda32bbbfb5"
+ }
 }

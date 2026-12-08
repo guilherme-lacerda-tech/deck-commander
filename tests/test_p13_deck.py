@@ -94,3 +94,11 @@ def test_promover_por_jogo(tmp_path,jogo):
     with pytest.raises(ValueError):prep.promover(w,g,'navio',jogo='gow2' if jogo!='gow2' else 'gow1',autorizado=True,aceitar_motor_direto=True)
     r=prep.promover(w,g,'navio',jogo=jogo,autorizado=True,validar_script=lambda *a:0)
     assert r==artifacts and (g/'cenas'/'navio.inputs').read_bytes()==b'navio.inputs'
+
+
+def test_pad_gramatica_real_window_cpp():
+    # host/window.cpp (06587a27): axis <n> <eixo SDL> <valor> <quadros>; nomes SDL; pads 0..3
+    assert prep.pad_bytes(b'0 plug 0\n10 axis 0 lefty -32768 30\n10 axis 0 righttrigger 32767 5\n50 button 0 dpup 2\n60 unplug 0\n',100)
+    for ruim in (b'0 axis 0 leftx 40000 5\n',b'0 axis 0 lefttrigger -1 5\n',b'0 axis 0 +leftx 100 5\n',b'0 axis 0 leftx 10\n',
+                 b'0 button 0 up 2\n',b'0 button 0 l1 2\n',b'0 plug 4\n',b'90 axis 0 leftx 1 20\n'):
+        with pytest.raises(ValueError):prep.pad_bytes(ruim,100)
