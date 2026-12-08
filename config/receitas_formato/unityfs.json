@@ -1,0 +1,18 @@
+{
+  "id": "unityfs",
+  "minimum": 12,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "556e697479465300"
+    }
+  ],
+  "fields": [
+    {
+      "name": "versao",
+      "offset": 8,
+      "length": 4,
+      "encoding": "uintbe"
+    }
+  ]
+}

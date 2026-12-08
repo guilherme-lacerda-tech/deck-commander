@@ -64,6 +64,11 @@ def garantir_varredura_acervo() -> None:
         from dc.native import fila
         paths = SimpleNamespace(state=BASE / "estado")
         etapa = "varredura-" + time.strftime("%Y%m%d%H")
+        # O agendador do Windows deve ignorar instâncias sobrepostas.
+        # A deduplicação da fila não cobre as tarefas concluídas.
+        if any(t.get("projeto") == "dc" and t.get("edicao") == "acervo"
+               and t.get("etapa") == etapa for t in fila.listar(paths)):
+            return
         fila.pedir(paths, "dc", "acervo", etapa, prioridade=3, max_tentativas=2, recurso_preferido="cpu",
                    orcamento={"tipo": "deterministico", "timeout_s": 900,
                               "argv": ["python", "-m", "dc.acervo", "--estado", str(BASE / "acervo_estado.json"),

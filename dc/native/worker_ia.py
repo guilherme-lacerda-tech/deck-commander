@@ -119,6 +119,7 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
             fila.falhar(cfg.paths(), tarefa_id, worker_id, "Comando não permitido")
             return {"estado": "falhou", "tarefa": tarefa_id, "slot": slot}
 
+        inicio = time.monotonic()
         try:
             resultado = rodar([sys.executable] + argv[1:], cwd=str(repo), capture_output=True, text=True,
                               timeout=orc.get("timeout_s", timeout_s))
@@ -130,11 +131,7 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
 
         fila.concluir(cfg.paths(), tarefa_id, worker_id)
 
-        duracao = 0.0
-        try:
-            duracao = float(orc.get("timeout_s", timeout_s))
-        except ValueError:
-            pass
+        duracao = time.monotonic() - inicio
         metrica = {
             "ts": time.time(),
             "tipo": "deterministico",

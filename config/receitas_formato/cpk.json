@@ -1,0 +1,18 @@
+{
+  "id": "cpk",
+  "minimum": 16,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "43504b20"
+    }
+  ],
+  "fields": [
+    {
+      "name": "tamanho_tabela",
+      "offset": 8,
+      "length": 8,
+      "encoding": "uintle"
+    }
+  ]
+}

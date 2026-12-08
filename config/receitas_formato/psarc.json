@@ -1,0 +1,30 @@
+{
+  "id": "psarc",
+  "minimum": 32,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "50534152"
+    }
+  ],
+  "fields": [
+    {
+      "name": "versao",
+      "offset": 4,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "compressao",
+      "offset": 8,
+      "length": 4,
+      "encoding": "ascii"
+    },
+    {
+      "name": "contagem",
+      "offset": 20,
+      "length": 4,
+      "encoding": "uintbe"
+    }
+  ]
+}
