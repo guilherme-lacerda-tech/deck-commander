@@ -12,7 +12,7 @@ from collections import defaultdict
 TIPOS_VERSAO={20:{13:'textura',22:'textura',52:'animacao',82:'modelo',86:'material',119:'debug'},
               21:{22:'textura',88:'animacao',117:'malha',119:'material',131:'modelo'}}
 TIPOS=TIPOS_VERSAO[21]
-TIPO_TEXTURA={20:(13,22),21:(22,)}
+TIPO_TEXTURA={20:(13,),21:(22,)}  # v0x14 tipo 22 real = ESC_ (não textura)
 # Tags: v0x14 raiz=20 e PopHeap=21; v0x15 raiz=21, PopHeap=22, GoStreamInfo=7 (observado nas amostras reais).
 TAGS_VERSAO={20:{0:'marcador',1:'arquivo',2:'grupo_inicio',3:'grupo_fim',20:'raiz_v14',21:'pop_heap',25:'debug_inicio',26:'debug_fim'},
              21:{0:'marcador',1:'arquivo',2:'grupo_inicio',3:'grupo_fim',7:'stream_info',21:'raiz_v15',22:'pop_heap'}}
@@ -179,7 +179,7 @@ def texturas_ts(wad,ts=None):
     info=ler(wad);tipos=TIPO_TEXTURA[info['versao']];out=[];erros=[]
     with open(wad,'rb') as f:
         for e in info['entradas']:
-            if e['tag']!=1 or e['tipo'] not in tipos:continue
+            if e['tag']!=1 or e['tipo'] not in tipos or not e['nome'].lower().endswith('.dds'):continue  # v0x14 tipo 13 também traz SCR_/SCP_
             f.seek(e['offset']);raw=_read(f,e['tamanho'])
             try:t=_textura(raw)
             except ValueError as x:erros.append({'nome':e['nome'],'erro':str(x)});continue
