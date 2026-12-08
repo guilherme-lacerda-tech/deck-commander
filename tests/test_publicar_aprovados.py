@@ -162,3 +162,17 @@ def test_nao_retoma_dependente_durante_drenagem(tmp_path):
     rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
     assert rel["publicadas"] == ["A"] and rel["retomadas"] == []
     assert [t["estado"] for t in fila.listar(paths) if t["etapa"] == "B"] == ["PAUSADA"]
+
+
+def test_nao_republica_aprovado_ja_publicado(tmp_path):
+    repo, slot = _repo(tmp_path)
+    base = tmp_path / "base"
+    paths = SimpleNamespace(state=base / "estado")
+    t = _pedir(paths, "M01-01-x", "dc/x.py")
+    _concluir(paths, t, base, "dc/x.py", "V = 1\n")
+    r = pub.publicar(base, repo, {}, fila, rodar_oraculo=lambda *a: True)
+    assert r["publicadas"] == ["M01-01-x"]
+    (repo / "dc" / "x.py").write_text("V = 2  # integração posterior\n")
+    _git(repo, "commit", "-qam", "Integra versão nova")
+    r = pub.publicar(base, repo, {}, fila, rodar_oraculo=lambda *a: True)
+    assert r["publicadas"] == [] and (repo / "dc" / "x.py").read_text() == "V = 2  # integração posterior\n"

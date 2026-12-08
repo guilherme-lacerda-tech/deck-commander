@@ -97,6 +97,10 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
         no_head = _no_head(repo, orc["saida"])
         if no_head is not None and _lf(no_head) == _lf(conteudo):
             continue
+        # Já publicado uma vez: nunca republicar. Senão um aprovado antigo desfaz integrações posteriores.
+        if _git(repo, "log", "-1", "--format=%H", "--fixed-strings", "--grep", f"Publica {t['etapa']} (",
+                check=False).stdout.strip():
+            continue
         destino = repo / orc["saida"]
         anterior = destino.read_bytes() if destino.exists() else None
         destino.parent.mkdir(parents=True, exist_ok=True)
