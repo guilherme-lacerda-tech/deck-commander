@@ -21,6 +21,8 @@ def extrair_codigo(texto: str) -> str:
     if fences:
         for f in fences[1:]:
             candidatos.append(texto_limpo[fences[0].end():f.start()])
+        if len(fences) % 2 == 1:  # último bloco sem fechamento (resposta cortada)
+            candidatos.append(texto_limpo[fences[-1].end():])
     validos = []
     for c in candidatos:
         try:
@@ -125,7 +127,7 @@ def chamar(modelo: str, prompt: str, *, url: str = "http://127.0.0.1:8091/v1/cha
     payload = {
         "model": modelo,
         "temperature": 0.2,
-        "max_tokens": 4096,
+        "max_tokens": 8192,
         "messages": [
             {
                 "role": "user",
@@ -153,8 +155,10 @@ def chamar(modelo: str, prompt: str, *, url: str = "http://127.0.0.1:8091/v1/cha
     choices = resposta.get("choices", [])
     if choices:
         content = choices[0].get("message", {}).get("content", "")
+        fim = choices[0].get("finish_reason")
     else:
         content = ""
+        fim = None
     
     usage = resposta.get("usage", {})
     tokens_saida = usage.get("completion_tokens", 0)
@@ -166,5 +170,6 @@ def chamar(modelo: str, prompt: str, *, url: str = "http://127.0.0.1:8091/v1/cha
         "texto": content,
         "backend": backend,
         "segundos": elapsed,
-        "tokens_saida": tokens_saida
+        "tokens_saida": tokens_saida,
+        "cortada": fim == "length",
     }

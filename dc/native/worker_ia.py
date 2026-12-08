@@ -83,7 +83,17 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
             if resultado.returncode != 0:
                 raise RuntimeError(f"Oráculo falhou: {resultado.stderr or resultado.stdout}")
         except Exception as e:
-            fila.falhar(cfg.paths(), tarefa_id, worker_id, f"Erro no oráculo: {e}")
+            aviso = ""
+            if r.get("cortada"):
+                aviso = ("A RESPOSTA ANTERIOR FOI CORTADA POR TAMANHO. Responda só com UM bloco ```python "
+                         "com o módulo completo, sem explicações e com poucos comentários.\n")
+            fila.falhar(cfg.paths(), tarefa_id, worker_id, f"{aviso}Erro no oráculo: {e}")
+            _gravar_metrica(cfg.base, {
+                "ts": time.time(), "tipo": "ia_local", "equipamento": slot, "modelo": orc.get("modelo"),
+                "backend": r.get("backend"), "tarefa": tarefa_id, "etapa": tarefa.get("etapa"),
+                "passou": False, "cortada": bool(r.get("cortada")), "duracao_s": r.get("segundos", 0),
+                "inferencia_s": r.get("segundos", 0), "tokens_saida": r.get("tokens_saida", 0),
+                "teste": "pytest " + orc["oraculo"]})
             return {"estado": "falhou", "tarefa": tarefa_id, "slot": slot}
 
         aprovado = cfg.base / "aprovados" / tarefa_id / saida_rel

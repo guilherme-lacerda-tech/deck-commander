@@ -170,3 +170,20 @@ def test_rodar_slot_ocioso_respeita_intervalo(tmp_path, monkeypatch):
         def wait(self, s): esperas.append(s); return True
     worker_ia._rodar_slot(worker_ia.Config(base=tmp_path, slots={}), "cpu", None, None, P(), 7)
     assert esperas == [7]
+
+
+def test_resposta_cortada_avisa_modelo_e_registra_metrica_de_falha(tmp_path):
+    import json
+    repo = _repo(tmp_path)
+    cfg = _cfg(tmp_path, repo)
+    paths = cfg.paths()
+    _tarefa_ia(paths)
+
+    def chamar(modelo, prompt, **kw):
+        return {"texto": "explico\n```python\ndef f(:\n", "backend": "ps4:x", "segundos": 2.0,
+                "tokens_saida": 8192, "cortada": True}
+    r = worker_ia.rodada(cfg, "ps4", chamar=chamar, rodar=_fake_rodar(1, "E SyntaxError\n1 error"))
+    assert r["estado"] == "falhou"
+    assert "CORTADA" in fila.listar(paths)[0]["erro"]
+    linhas = [json.loads(l) for l in (cfg.base / "metricas.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert linhas[-1]["passou"] is False and linhas[-1]["cortada"] is True and linhas[-1]["tokens_saida"] == 8192

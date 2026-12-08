@@ -75,3 +75,9 @@ def test_extrair_codigo_com_fence_em_string():
     out = ia_tarefa.extrair_codigo(texto)
     compile(out, "t", "exec")
     assert "def g" in out
+
+
+def test_extrair_bloco_sem_fechamento_resposta_cortada():
+    from dc.native import ia_tarefa
+    texto = "Aqui esta:\n```python\nimport os\n\ndef f():\n    return 1\n"
+    assert ia_tarefa.extrair_codigo(texto) == "import os\n\ndef f():\n    return 1\n"
