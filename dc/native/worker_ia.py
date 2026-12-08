@@ -64,7 +64,14 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
             fila.falhar(cfg.paths(), tarefa_id, worker_id, f"Erro ao ler arquivos: {e}")
             return {"estado": "falhou", "tarefa": tarefa_id, "slot": slot}
 
-        prompt = ia_tarefa.montar_prompt(spec_txt, contexto, oraculo_txt, tarefa.get("erro"))
+        anterior = None
+        if tarefa.get("erro") and saida_abs.is_file():  # retry: o modelo corrige em vez de recomeçar
+            try:
+                anterior = saida_abs.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                anterior = None
+        prompt = ia_tarefa.montar_prompt(spec_txt, contexto, oraculo_txt, tarefa.get("erro"),
+                                         codigo_anterior=anterior)
 
         try:
             r = chamar(orc["modelo"], prompt, timeout=orc.get("timeout_s", timeout_s))

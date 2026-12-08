@@ -40,11 +40,12 @@ def _tarefas(fila, paths) -> list[dict]:
     return list(fila.listar(paths))
 
 
-def _dep_publicada(etapa: str, concluidas: dict, repo: Path) -> bool:
+def _dep_publicada(etapa: str, concluidas: dict, repo: Path, consumidor: Path | None = None) -> bool:
     """Etapa (ou refação "<etapa>-rN") concluída e com a saída presente no HEAD."""
     for nome, t in concluidas.items():
         if nome == etapa or (nome.startswith(etapa + "-r") and nome[len(etapa) + 2:].isdigit()):
-            if _no_head(repo, (t.get("orcamento") or {}).get("saida", "")) is not None:
+            saida = (t.get("orcamento") or {}).get("saida", "")
+            if _no_head(repo, saida) is not None and (consumidor is None or _no_head(consumidor, saida) is not None):
                 return True
     return False
 
@@ -104,7 +105,8 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
         dep = (t.get("orcamento") or {}).get("depende") or []
         if t.get("estado") != "PAUSADA" or not dep:
             continue
-        prontas = all(_dep_publicada(e, concluidas, repo) for e in dep)
+        consumidor = slots.get(t.get("recurso_preferido") or "")
+        prontas = all(_dep_publicada(e, concluidas, repo, Path(consumidor) if consumidor else None) for e in dep)
         if prontas:
             fila.retomar(paths, t["id"])
             rel["retomadas"].append(t["etapa"])

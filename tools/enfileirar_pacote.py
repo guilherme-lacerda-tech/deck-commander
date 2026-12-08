@@ -50,6 +50,9 @@ def main(argv=None) -> int:
                "modelo": t["modelo"], "contexto": t.get("contexto", []), "timeout_s": t.get("timeout_s", 2400)}
         depende = list(t.get("depende") or [])
         por_etapa = {x["etapa"]: x for x in fila.listar(paths)}
+        if t["id"] in por_etapa:  # nunca reimportar (pedir criaria outra após CONCLUIDA)
+            print(f"{t['id']}: já existe ({por_etapa[t['id']]['estado']}); preservado")
+            continue
         faltam = [d for d in depende if d not in por_etapa]
         if faltam:
             print(f"{t['id']}: dependência desconhecida {faltam}; pulado")

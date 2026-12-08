@@ -37,74 +37,53 @@ def extrair_codigo(texto: str) -> str:
     return texto_limpo.strip() + "\n"
 
 
-def montar_prompt(spec: str, contexto: dict[str, str], oraculo: str, erro_anterior: Optional[str], limite: int = 24000) -> str:
+INSTRUCOES = (
+    "INSTRUÇÕES DE RESPOSTA:\n"
+    "- Responda com UM único bloco ```python contendo o módulo COMPLETO do arquivo de saída.\n"
+    "- Sem explicações antes ou depois, sem raciocínio escrito, comentários curtos.\n"
+    "- Siga a API exata da TAREFA; o TESTE-ORÁCULO precisa passar inteiro.\n"
+)
+
+
+def _corta_fim(texto: str, n: int) -> str:
+    if n <= 0:
+        return ""
+    return texto if len(texto) <= n else "...[cortado]...\n" + texto[-max(0, n - 16):]
+
+
+def _corta_inicio(texto: str, n: int) -> str:
+    if n <= 0:
+        return ""
+    return texto if len(texto) <= n else texto[:max(0, n - 16)] + "\n...[cortado]..."
+
+
+def montar_prompt(spec: str, contexto: dict[str, str], oraculo: str, erro_anterior: Optional[str],
+                  limite: int = 24000, codigo_anterior: Optional[str] = None) -> str:
+    """Monta o prompt: TAREFA, TESTE-ORÁCULO, CONTEXTO <caminho>, CÓDIGO DA TENTATIVA ANTERIOR,
+    ERRO DA TENTATIVA ANTERIOR e INSTRUÇÕES.
+
+    spec, oráculo e instruções nunca são truncados. Orçamento do restante (len <= limite):
+    erro (fim, até 6000), código anterior (início, até 14000), contexto dividido igualmente
+    (início de cada arquivo). Cada caminho de contexto sempre aparece.
     """
-    Monta o prompt com as seções:
-    - TAREFA:
-    - TESTE-ORÁCULO:
-    - CONTEXTO <caminho>: (para cada arquivo no contexto)
-    - ERRO DA TENTATIVA ANTERIOR: (apenas se erro_anterior não for None)
-    
-    Trunca o conteúdo dos arquivos de contexto e, se necessário, o erro,
-    mantendo o FIM, para que len(resultado) <= limite.
-    spec e oráculo nunca são truncados.
-    Cada caminho de contexto sempre aparece.
-    """
-    partes = []
-    
-    # Seção TAREFA
-    partes.append(f"TAREFA:\n{spec}\n")
-    
-    # Seção TESTE-ORÁCULO
-    partes.append(f"TESTE-ORÁCULO:\n{oraculo}\n")
-    
-    # Seção CONTEXTO
-    for caminho, conteudo in contexto.items():
-        partes.append(f"CONTEXTO {caminho}:\n")
-        # Trunca se necessário, mantendo o fim
-        if len(conteudo) > (limite - len("".join(partes)) - 1000):
-            # Mantém os últimos 1000 caracteres
-            conteudo = conteudo[-1000:]
-        partes.append(conteudo + "\n")
-    
-    # Seção ERRO DA TENTATIVA ANTERIOR
+    fixo = f"TAREFA:\n{spec}\n\nTESTE-ORÁCULO:\n{oraculo}\n\n"
+    cabecalhos = "".join(f"CONTEXTO {c}:\n\n" for c in contexto)
+    resto = limite - len(fixo) - len(INSTRUCOES) - len(cabecalhos) - 120
+    blocos_finais = ""
     if erro_anterior is not None:
-        partes.append("ERRO DA TENTATIVA ANTERIOR:\n")
-        if len("".join(partes)) + len(erro_anterior) > limite:
-            # Trunca o erro mantendo o fim
-            erro_anterior = erro_anterior[-(limite - len("".join(partes)))]
-        partes.append(erro_anterior + "\n")
-    
-    resultado = "".join(partes)
-    
-    # Ajuste final se ultrapassar limite (truncando o contexto se necessário)
-    while len(resultado) > limite:
-        # Encontra o último bloco de contexto e reduz seu conteúdo
-        for caminho in reversed(list(contexto.keys())):
-            if caminho in resultado:
-                # Reduz o conteúdo deste arquivo
-                inicio_bloco = resultado.find(f"CONTEXTO {caminho}:")
-                fim_bloco = resultado.find("\n\n", inicio_bloco)
-                if fim_bloco == -1:
-                    fim_bloco = len(resultado)
-                conteudo_atual = resultado[inicio_bloco:fim_bloco]
-                novo_conteudo = conteudo_atual[:-100] # Reduz em 100 chars
-                resultado = resultado[:inicio_bloco] + novo_conteudo + resultado[fim_bloco:]
-                break
-        else:
-            # Se não conseguir reduzir contexto, reduz o erro anterior
-            if "ERRO DA TENTATIVA ANTERIOR:" in resultado:
-                inicio_erro = resultado.find("ERRO DA TENTATIVA ANTERIOR:")
-                fim_erro = resultado.rfind("\n")
-                if fim_erro > inicio_erro:
-                    erro_atual = resultado[inicio_erro:fim_erro]
-                    novo_erro = erro_atual[:-100]
-                    resultado = resultado[:inicio_erro] + novo_erro + resultado[fim_erro:]
-                else:
-                    break
-            else:
-                break
-    
+        erro = _corta_fim(erro_anterior, min(6000, max(200, resto // 3)))
+        blocos_finais += f"ERRO DA TENTATIVA ANTERIOR:\n{erro}\n\n"
+    if codigo_anterior:
+        cod = _corta_inicio(codigo_anterior, min(14000, max(0, resto - len(blocos_finais)) * 2 // 3))
+        blocos_finais = (f"CÓDIGO DA TENTATIVA ANTERIOR (corrija-o para passar no oráculo; "
+                         f"mantenha o que já funciona):\n{cod}\n\n") + blocos_finais
+    sobra = max(0, resto - len(blocos_finais))
+    por_arquivo = sobra // max(1, len(contexto))
+    ctx = "".join(f"CONTEXTO {c}:\n{_corta_inicio(t, por_arquivo)}\n\n" for c, t in contexto.items())
+    resultado = fixo + ctx + blocos_finais + INSTRUCOES
+    if len(resultado) > limite:  # último recurso: contexto sai, caminhos ficam
+        ctx = "".join(f"CONTEXTO {c}:\n[omitido por tamanho]\n\n" for c in contexto)
+        resultado = (fixo + ctx + blocos_finais + INSTRUCOES)[:limite]
     return resultado
 
 

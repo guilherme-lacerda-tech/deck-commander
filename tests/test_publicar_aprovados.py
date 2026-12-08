@@ -92,3 +92,21 @@ def test_refacao_rn_satisfaz_dependencia(tmp_path):
     _concluir(paths, a2, base, "dc/a.py", "X = 2\n")
     rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
     assert rel["publicadas"] == ["A-r2"] and rel["retomadas"] == ["B"]
+
+
+def test_nao_libera_se_slot_consumidor_nao_tem_a_saida(tmp_path):
+    repo, slot = _repo(tmp_path)
+    base = tmp_path / "base"
+    paths = SimpleNamespace(state=base / "estado")
+    a = _pedir(paths, "A", "dc/a.py")
+    orc = {"tipo": "ia_codigo", "saida": "dc/b.py", "oraculo": "tests/test_a.py", "modelo": "m", "depende": ["A"]}
+    b = fila.pedir(paths, "dc", "pacote", "B", orcamento=orc, recurso_preferido="ollama")
+    fila.pausar(paths, b["id"])
+    _concluir(paths, a, base, "dc/a.py", "X = 1\n")
+    outro = tmp_path / "slot_sem_atualizar"
+    _git(repo, "worktree", "add", "-q", "--detach", str(outro))
+    (outro / "dc").mkdir()
+    (outro / "dc" / "a.py").write_text("diferente\n")  # não rastreado e diferente: checkout falha
+    rel = pub.publicar(base, repo, {"ps4": slot, "ollama": outro}, fila, rodar_oraculo=lambda r, o: True)
+    assert rel["publicadas"] == ["A"]
+    assert rel["retomadas"] == [] and rel["slots"]["ollama"] != "ok"

@@ -187,3 +187,16 @@ def test_resposta_cortada_avisa_modelo_e_registra_metrica_de_falha(tmp_path):
     assert "CORTADA" in fila.listar(paths)[0]["erro"]
     linhas = [json.loads(l) for l in (cfg.base / "metricas.jsonl").read_text(encoding="utf-8").splitlines()]
     assert linhas[-1]["passou"] is False and linhas[-1]["cortada"] is True and linhas[-1]["tokens_saida"] == 8192
+
+
+def test_retry_envia_codigo_anterior(tmp_path):
+    repo = _repo(tmp_path)
+    cfg = _cfg(tmp_path, repo)
+    paths = cfg.paths()
+    _tarefa_ia(paths)
+    worker_ia.rodada(cfg, "ps4", chamar=_fake_chamar("```python\ndef f():\n    return 2\n```"),
+                     rodar=_fake_rodar(1, "E   assert 2 == 1\n1 failed"))
+    chamar = _fake_chamar()
+    worker_ia.rodada(cfg, "ps4", chamar=chamar, rodar=_fake_rodar())
+    p = chamar.chamadas[0]["prompt"]
+    assert "CÓDIGO DA TENTATIVA ANTERIOR" in p and "return 2" in p and "assert 2 == 1" in p

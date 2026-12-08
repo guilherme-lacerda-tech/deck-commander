@@ -81,3 +81,12 @@ def test_extrair_bloco_sem_fechamento_resposta_cortada():
     from dc.native import ia_tarefa
     texto = "Aqui esta:\n```python\nimport os\n\ndef f():\n    return 1\n"
     assert ia_tarefa.extrair_codigo(texto) == "import os\n\ndef f():\n    return 1\n"
+
+
+def test_prompt_erro_longo_mantem_fim_e_codigo_anterior():
+    erro = "x" * 50000 + "\nE   assert 2 == 1"
+    p = it.montar_prompt("ESPEC", {"dc/c.py": "C" * 30000}, "ORACULO", erro, limite=24000,
+                         codigo_anterior="def f():\n    return 2\n")
+    assert len(p) <= 24000
+    assert "E   assert 2 == 1" in p and "def f():" in p and "CÓDIGO DA TENTATIVA ANTERIOR" in p
+    assert "dc/c.py" in p and "UM único bloco" in p
