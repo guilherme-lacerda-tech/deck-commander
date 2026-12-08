@@ -54,7 +54,7 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
     rodar_oraculo = rodar_oraculo or (lambda rp, oraculo: subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", oraculo],
         cwd=rp, capture_output=True, text=True, timeout=900).returncode == 0)
-    rel = {"publicadas": [], "recusadas": [], "retomadas": [], "slots": {}}
+    rel = {"publicadas": [], "publicadas_saidas": [], "recusadas": [], "retomadas": [], "slots": {}}
     tarefas = _tarefas(fila, paths)
     for t in tarefas:
         orc = t.get("orcamento") or {}
@@ -78,6 +78,7 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
             _git(repo, "commit", "-q", "-m",
                  f"Publica {t['etapa']} (IA local {orc.get('modelo')}, oráculo {orc['oraculo']})")
             rel["publicadas"].append(t["etapa"])
+            rel["publicadas_saidas"].append(orc["saida"])
         else:
             if anterior is None:
                 destino.unlink()
@@ -90,6 +91,12 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
             caminho = Path(caminho)
             if caminho.resolve() == repo.resolve():
                 continue
+            for etapa_saida in rel["publicadas_saidas"]:
+                # a cópia não rastreada deixada pelo worker no slot bloquearia o checkout;
+                # só é removida se idêntica à publicada
+                f = caminho / etapa_saida
+                if f.is_file() and _git(caminho, "ls-files", "--error-unmatch", etapa_saida, check=False).returncode != 0                         and _lf(f.read_bytes()) == _lf((repo / etapa_saida).read_bytes()):
+                    f.unlink()
             r = _git(caminho, "checkout", "-q", "--detach", head, check=False)
             rel["slots"][nome] = "ok" if r.returncode == 0 else r.stderr.strip()[:200]
     concluidas = {t["etapa"]: t for t in tarefas if t.get("estado") == "CONCLUIDA"}
