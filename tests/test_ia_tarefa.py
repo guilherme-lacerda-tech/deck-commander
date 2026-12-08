@@ -60,3 +60,18 @@ def test_chamar_sem_backend_informado():
         return _Resp(json.dumps({"choices": [{"message": {"content": "x"}}]}).encode())
     r = it.chamar("ollama:qwen2.5-coder:7b", "P", urlopen=urlopen)
     assert r["backend"] == "desconhecido" and r["tokens_saida"] == 0
+
+
+def test_extrair_ignora_trecho_hipotetico_e_pega_modulo_completo():
+    from dc.native import ia_tarefa
+    texto = ("Ideia:\n```python\n# hipotetico\nfor x in y:\n    if x:\n```\n"
+             "Codigo final:\n```python\nimport os\n\ndef f():\n    return 1\n```\n")
+    assert ia_tarefa.extrair_codigo(texto) == "import os\n\ndef f():\n    return 1\n"
+
+
+def test_extrair_codigo_com_fence_em_string():
+    from dc.native import ia_tarefa
+    texto = '```python\nS = """\n```\nx\n```\n"""\n\ndef g():\n    return S\n```\n'
+    out = ia_tarefa.extrair_codigo(texto)
+    compile(out, "t", "exec")
+    assert "def g" in out

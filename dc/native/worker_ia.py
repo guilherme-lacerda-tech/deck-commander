@@ -212,7 +212,7 @@ def loop(cfg: Config, *, parar: threading.Event | None = None, chamar: callable,
 
         threads = []
         for slot in cfg.slots:
-            t = threading.Thread(target=_rodar_slot, args=(cfg, slot, chamar, rodar, parar), daemon=True)
+            t = threading.Thread(target=_rodar_slot, args=(cfg, slot, chamar, rodar, parar, intervalo), daemon=True)
             threads.append(t)
             t.start()
 
@@ -222,7 +222,7 @@ def loop(cfg: Config, *, parar: threading.Event | None = None, chamar: callable,
         return 0
 
 
-def _rodar_slot(cfg: Config, slot: str, chamar: callable, rodar: callable, parar: threading.Event):
+def _rodar_slot(cfg: Config, slot: str, chamar: callable, rodar: callable, parar: threading.Event, intervalo: float = 30.0):
     while not parar.is_set():
         r = rodada(cfg, slot, chamar=chamar, rodar=rodar)
         if r is None:

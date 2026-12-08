@@ -6,24 +6,32 @@ from typing import Optional
 
 
 def extrair_codigo(texto: str) -> str:
+    """Retorna o maior bloco de código que compila.
+
+    Candidatos: cada bloco cercado por ``` e o trecho do primeiro fence a cada
+    fence posterior (código que contém ``` em strings). Remove só o <think>
+    inicial. Sem candidato que compile, devolve o maior bloco (o oráculo acusa
+    o erro) ou o texto inteiro se não houver fences.
     """
-    Remove blocos  e retorna o conteúdo do PRIMEIRO bloco
-    ```python``` ou ``` (sem linguagem). Se não houver bloco, retorna o texto inteiro.
-    Sempre retorna .strip() + "\n".
-    """
-    # Remove blocos 
-    texto_limpo = re.sub(r'<think>.*?</think>', '', texto, flags=re.S)
-    
-    # Tenta encontrar o primeiro bloco de código
-    # Padrão para ```python...``` ou ```...```
-    padrao = r'```(?:python)?\n(.*?)```'
-    match = re.search(padrao, texto_limpo, flags=re.S)
-    
-    if match:
-        codigo = match.group(1)
-        return codigo.strip() + "\n"
-    
-    # Se não houver bloco, retorna o texto inteiro limpo
+    texto_limpo = re.sub(r"^\s*<think>.*?</think>", "", texto, count=1, flags=re.S)
+    fences = [m for m in re.finditer(r"^```[\w+-]*[ 	]*$", texto_limpo, flags=re.M)]
+    candidatos = []
+    for i in range(0, len(fences) - 1, 2):
+        candidatos.append(texto_limpo[fences[i].end():fences[i + 1].start()])
+    if fences:
+        for f in fences[1:]:
+            candidatos.append(texto_limpo[fences[0].end():f.start()])
+    validos = []
+    for c in candidatos:
+        try:
+            compile(c, "<ia>", "exec")
+            validos.append(c)
+        except SyntaxError:
+            pass
+    if validos:
+        return max(validos, key=len).strip() + "\n"
+    if candidatos:
+        return max(candidatos, key=len).strip() + "\n"
     return texto_limpo.strip() + "\n"
 
 

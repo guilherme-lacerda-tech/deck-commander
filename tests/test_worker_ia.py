@@ -157,3 +157,16 @@ def test_loop_para_com_evento_e_respeita_trava(tmp_path):
     from dc.native.trava_unica import TravaUnica
     with TravaUnica(cfg.base / "worker_ia.lock"):
         assert worker_ia.loop(cfg, parar=threading.Event(), chamar=_fake_chamar(), rodar=_fake_rodar(), intervalo=0.01) == 2
+
+
+def test_rodar_slot_ocioso_respeita_intervalo(tmp_path, monkeypatch):
+    import threading
+    from dc.native import worker_ia
+    monkeypatch.setattr(worker_ia, "rodada", lambda *a, **k: None)
+    parar = threading.Event()
+    esperas = []
+    class P:
+        def is_set(self): return bool(esperas)
+        def wait(self, s): esperas.append(s); return True
+    worker_ia._rodar_slot(worker_ia.Config(base=tmp_path, slots={}), "cpu", None, None, P(), 7)
+    assert esperas == [7]
