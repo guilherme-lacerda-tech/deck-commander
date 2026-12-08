@@ -25,14 +25,12 @@ def _name(name, component=False):
     return name
 
 from dc.psarc_nomes_v2 import catalogar, listar
-from dc.psarc_toc_v2 import ler_com_flags
 from dc.psarc_bloco_v2 import decodificar
 
 def extrair(path,nome,destino):
-    _,flags=ler_com_flags(path)
     _name(nome)
     for public,e in catalogar(path):
-        if (public['nome'].casefold() if flags&1 else public['nome'])!=(nome.casefold() if flags&1 else nome): continue
+        if public['nome']!=nome: continue
         if not public['suportado']: raise ValueError("Compressão não suportada")
         created=False
         try:
