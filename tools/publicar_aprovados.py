@@ -40,8 +40,15 @@ def _tarefas(fila, paths) -> list[dict]:
     return list(fila.listar(paths))
 
 
-def _dep_publicada(etapa: str, concluidas: dict, repo: Path, consumidor: Path | None = None) -> bool:
-    """Etapa (ou refação "<etapa>-rN") concluída e com a saída presente no HEAD."""
+def _dep_publicada(etapa: str, concluidas: dict, repo: Path, consumidor: Path | None = None,
+                   pontes: dict | None = None) -> bool:
+    """Etapa (ou refação "<etapa>-rN") concluída e com a saída presente no HEAD; ou etapa satisfeita
+    por rota substituta (ponte publicada que passou no oráculo original)."""
+    ponte = (pontes or {}).get(etapa)
+    if ponte and ponte.get("estado") == "ok":
+        s = ponte["saida"]
+        if _no_head(repo, s) is not None and (consumidor is None or _no_head(consumidor, s) is not None):
+            return True
     for nome, t in concluidas.items():
         if nome == etapa or (nome.startswith(etapa + "-r") and nome[len(etapa) + 2:].isdigit()):
             saida = (t.get("orcamento") or {}).get("saida", "")
@@ -86,6 +93,43 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
             else:
                 destino.write_bytes(anterior)
             rel["recusadas"].append(t["etapa"])
+    pontes_p = base / "pontes.json"
+    pontes = json.loads(pontes_p.read_text(encoding="utf-8")) if pontes_p.exists() else {}
+    rel["pontes"] = []
+    por_base: dict[str, dict] = {}
+    for t in tarefas:
+        b = t["etapa"].rsplit("-r", 1)[0] if t["etapa"].rsplit("-r", 1)[-1].isdigit() else t["etapa"]
+        por_base.setdefault(b, t)
+    for t in tarefas:
+        orc = t.get("orcamento") or {}
+        if t.get("estado") != "CONCLUIDA" or not orc.get("substitui_final") or _no_head(repo, orc["saida"]) is None:
+            continue
+        for velha in orc.get("substitui") or []:
+            if velha in pontes or velha not in por_base:
+                continue
+            vorc = por_base[velha].get("orcamento") or {}
+            if any(x["estado"] == "CONCLUIDA" and x["etapa"].startswith(velha) for x in tarefas):
+                pontes[velha] = {"estado": "dispensada", "por": t["etapa"], "saida": vorc.get("saida")}
+                continue
+            alvo = repo / vorc["saida"]
+            if _no_head(repo, vorc["saida"]) is not None:
+                pontes[velha] = {"estado": "conflito", "por": t["etapa"], "saida": vorc["saida"]}
+                continue
+            modulo = orc["saida"][:-3].replace("/", ".")
+            alvo.parent.mkdir(parents=True, exist_ok=True)
+            alvo.write_text(_ponte(velha, t["etapa"], modulo), encoding="utf-8")
+            if rodar_oraculo(repo, vorc["oraculo"]):
+                _git(repo, "add", vorc["saida"])
+                _git(repo, "commit", "-q", "-m", f"Ponte {velha} -> {t['etapa']} (oráculo original {vorc['oraculo']})")
+                pontes[velha] = {"estado": "ok", "por": t["etapa"], "saida": vorc["saida"]}
+                rel["publicadas"].append(f"ponte:{velha}")
+                rel["publicadas_saidas"].append(vorc["saida"])
+            else:
+                alvo.unlink()
+                pontes[velha] = {"estado": "oraculo_original_falhou", "por": t["etapa"], "saida": vorc["saida"]}
+            rel["pontes"].append({velha: pontes[velha]["estado"]})
+    if rel["pontes"]:
+        pontes_p.write_text(json.dumps(pontes, ensure_ascii=False, indent=1), encoding="utf-8")
     if rel["publicadas"]:
         head = _git(repo, "rev-parse", "HEAD").stdout.strip()
         for nome, caminho in slots.items():
@@ -106,11 +150,20 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
         if t.get("estado") != "PAUSADA" or not dep:
             continue
         consumidor = slots.get(t.get("recurso_preferido") or "")
-        prontas = all(_dep_publicada(e, concluidas, repo, Path(consumidor) if consumidor else None) for e in dep)
+        prontas = all(_dep_publicada(e, concluidas, repo, Path(consumidor) if consumidor else None, pontes)
+                      for e in dep)
         if prontas:
             fila.retomar(paths, t["id"])
             rel["retomadas"].append(t["etapa"])
     return rel
+
+
+def _ponte(velha: str, nova: str, modulo: str) -> str:
+    """Módulo antigo que reexporta a rota substituta (inclusive helpers com _)."""
+    return (f'"""Ponte: {velha} satisfeita pela rota {nova} ({modulo})."""\n'
+            "import importlib as _importlib\n\n"
+            f'_m = _importlib.import_module("{modulo}")\n'
+            "globals().update({k: v for k, v in vars(_m).items() if not k.startswith('__')})\n")
 
 
 def main_silencioso() -> dict:
@@ -127,3 +180,4 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

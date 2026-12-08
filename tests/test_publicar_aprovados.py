@@ -110,3 +110,26 @@ def test_nao_libera_se_slot_consumidor_nao_tem_a_saida(tmp_path):
     rel = pub.publicar(base, repo, {"ps4": slot, "ollama": outro}, fila, rodar_oraculo=lambda r, o: True)
     assert rel["publicadas"] == ["A"]
     assert rel["retomadas"] == [] and rel["slots"]["ollama"] != "ok"
+
+
+def test_rota_substituta_publica_ponte_e_libera_dependente_da_antiga(tmp_path):
+    repo, slot = _repo(tmp_path)
+    base = tmp_path / "base"
+    paths = SimpleNamespace(state=base / "estado")
+    velha = fila.pedir(paths, "dc", "pacote", "M02-02-iso", max_tentativas=1, orcamento={
+        "tipo": "ia_codigo", "saida": "dc/iso_velho.py", "oraculo": "tests/test_a.py", "modelo": "m"})
+    fila.reservar(paths, "w", lease_segundos=60)
+    fila.falhar(paths, velha["id"], "w", "E x")
+    dep = fila.pedir(paths, "dc", "pacote", "M03-01-dep", orcamento={
+        "tipo": "ia_codigo", "saida": "dc/dep.py", "oraculo": "tests/test_a.py", "modelo": "m", "depende": ["M02-02-iso"]})
+    fila.pausar(paths, dep["id"])
+    nova = fila.pedir(paths, "dc", "pacote", "M06-04-iso_v2", orcamento={
+        "tipo": "ia_codigo", "saida": "dc/iso_v2.py", "oraculo": "tests/test_a.py", "modelo": "m",
+        "substitui": ["M02-02-iso"], "substitui_final": True})
+    _concluir(paths, nova, base, "dc/iso_v2.py", "def ler():\n    return 1\n_ajuda = 2\n")
+    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    assert "ponte:M02-02-iso" in rel["publicadas"] and rel["retomadas"] == ["M03-01-dep"]
+    ponte = (repo / "dc" / "iso_velho.py").read_text()
+    assert 'import_module("dc.iso_v2")' in ponte and (slot / "dc" / "iso_velho.py").exists()
+    rel2 = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    assert rel2["pontes"] == [] and rel2["publicadas"] == []

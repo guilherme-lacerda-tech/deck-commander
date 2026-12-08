@@ -60,6 +60,17 @@ def main(argv=None) -> int:
         # A liberação é feita por tools/publicar_aprovados.py (PAUSADA -> PENDENTE) quando a saída
         # da dependência está publicada no repo; aceita refações "<etapa>-rN". Por isso não se usa
         # fila.dependencias (prenderia a tarefa a um id que falhou e foi refeito).
+        substitui = list(t.get("substitui") or [])
+        if substitui:
+            feitas = [x["etapa"] for x in por_etapa.values() if x["estado"] == "CONCLUIDA"
+                      and any(x["etapa"] == v or x["etapa"].startswith(v + "-r") for v in substitui)]
+            if feitas:
+                print(f"{t['id']}: rota dispensada, {feitas[0]} já aprovada")
+                continue
+            orc["substitui"] = substitui
+            # final da rota = nenhuma outra tarefa do pacote com o mesmo substitui depende dela
+            orc["substitui_final"] = not any(t["id"] in (o.get("depende") or []) and o.get("substitui") == substitui
+                                             for o in tarefas)
         orc["depende"] = depende
         orc["depende_ids"] = [por_etapa[d]["id"] for d in depende]
         r = fila.pedir(paths, "dc", "pacote", t["id"], prioridade=t.get("prioridade", 0), max_tentativas=4,

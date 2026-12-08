@@ -40,9 +40,11 @@ def recuperar(base: Path, slots: dict[str, Path], fila) -> dict:
     rel = {"criadas": [], "revisao": []}
     revisao_p = base / "revisao_oraculo.json"
     revisao = json.loads(revisao_p.read_text(encoding="utf-8")) if revisao_p.exists() else {}
+    substituidas = {v for t in tarefas if t["estado"] != "FALHOU"
+                    for v in ((t.get("orcamento") or {}).get("substitui") or [])}
     for b, lista in grupos.items():
-        if any(t["estado"] != "FALHOU" for _, t in lista):
-            continue
+        if any(t["estado"] != "FALHOU" for _, t in lista) or b in substituidas:
+            continue  # viva/concluída, ou já há rota substituta em andamento
         n, ult = max(lista, key=lambda x: x[0])
         if n >= MAX_RODADA:
             if b not in revisao:
