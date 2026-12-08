@@ -95,7 +95,10 @@ def _payload(request,cena,raiz,build,axis_revisado,recursos=None,sessao=None,con
     return dict(condicoes=condicoes,recursos=recursos,sessao=sessao,action='run',root=root,jogo=j,run_id=rid,serial=p['serial'],elf_sha256=_hash(p['elf_sha256']),build_sha256=_hash(build['sha256']),revisao=build['revisao'],env=env,options=list(opts),scene=c,scene_args=args)
 
 class RunnerDeckPS2:
-    def __init__(self,*,raiz,cena,build,axis_revisado=False,recursos=None,sessao=None,condicoes=None,transport=None,rootfs=None,build_path=None,disc_roots=None,ledger=None,session_budget=None,evidence_limit=8_000_000,include_media=False):
+    def __init__(self,*,raiz,cena,build,axis_revisado=False,recursos=None,sessao=None,condicoes=None,transport=None,rootfs=None,build_path=None,disc_roots=None,ledger=None,session_budget=None,evidence_limit=8_000_000,include_media=False,podman_unshare=False,container='dcbuild'):
+        # podman_unshare: rootfs rootless do Podman só é legível no namespace do próprio podman (sem sudo).
+        if type(podman_unshare) is not bool or not re.fullmatch('[A-Za-z0-9_.-]{1,64}',container) or (podman_unshare and rootfs is None):raise ValueError('podman_unshare exige rootfs')
+        self.podman_unshare=podman_unshare;self.container=container
         self.raiz=_posix(raiz);self.cena=scene.validar(cena);self.build=dict(build);self.axis_revisado=axis_revisado
         self.recursos=dict(recursos or {});self.sessao=dict(sessao or {});self.condicoes=dict(condicoes or {});self._transport=transport or subprocess.run;self._custom_transport=transport is not None
         self.rootfs=None if rootfs is None else _posix(rootfs)
@@ -117,7 +120,13 @@ class RunnerDeckPS2:
         host,opts=_session_env()
         # Fixed program, not arbitrary remote commands from a task or model.
         src=inspect.getsource(identity)+'\n'+inspect.getsource(isolation)+'\n'+inspect.getsource(prep)+'\n'+_REMOTE
-        cmd=shlex.join((['/usr/bin/python3'] if self.rootfs else ['distrobox','enter','dcbuild','--','python3'])+['-I','-',json.dumps(data,separators=(',',':'),ensure_ascii=True)])
+        payload=json.dumps(data,separators=(',',':'),ensure_ascii=True)
+        if self.podman_unshare:
+            # Monta o container já existente no namespace rootless e exige o mesmo caminho do rootfs aprovado.
+            script='m=$(podman mount "$1") && [ "$m" = "$2" ] && exec /usr/bin/python3 -I - "$3"'
+            cmd=shlex.join(['podman','unshare','sh','-c',script,'dc',self.container,self.rootfs,payload])
+        else:
+            cmd=shlex.join((['/usr/bin/python3'] if self.rootfs else ['distrobox','enter','dcbuild','--','python3'])+['-I','-',payload])
         # The command string is shell-quoted, all user fields are JSON data.
         argv=['ssh','-T',*opts,host,cmd]
         if self._custom_transport:

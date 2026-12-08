@@ -99,3 +99,25 @@ def test_runner_budget_and_transport(tmp_path,monkeypatch):
 def test_bounded_transport():
     out,_=budget.bounded_transport([sys.executable,'-c','import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())'],b'x'*10,timeout=10,cap=10);assert out==b'x'*10
     with pytest.raises(RuntimeError):budget.bounded_transport([sys.executable,'-c','print("x"*10000)'],b'',timeout=10,cap=10)
+
+
+def test_podman_unshare_monta_rootfs_aprovado(monkeypatch):
+    from tools import runner_deck_ps2 as rd
+    from test_m11_motor_ps2_sessao import exemplo, build
+    with pytest.raises(ValueError):
+        rd.RunnerDeckPS2(raiz='/home/deck/native/ps2-auto', cena=exemplo(), build=build(), podman_unshare=True)
+    vistos = []
+    def fake(argv, **k):
+        vistos.append(argv)
+        class P: returncode = 0; stdout = 'DC_PS2_RESULT={"ok":true}\n'; stderr = ''
+        return P()
+    import os
+    monkeypatch.setenv('DC_DECK_HOST', 'steamdeck')
+    r = rd.RunnerDeckPS2(raiz='/home/deck/native/ps2-auto', cena=exemplo(), build=build(), transport=fake,
+                         rootfs='/home/deck/.local/share/containers/storage/overlay/abc/merged', podman_unshare=True)
+    key = os.environ.get('DC_DECK_KEY')
+    if not key or not os.path.isfile(os.path.expanduser(key)):
+        pytest.skip('sem DC_DECK_KEY local para montar argv')
+    r._ssh({'action': 'identify'}, 5)
+    cmd = vistos[0][-1]
+    assert cmd.startswith('podman unshare sh -c') and '/usr/bin/python3 -I -' in cmd and '/home/deck/.local/share/containers/storage/overlay/abc/merged' in cmd and 'distrobox' not in cmd
