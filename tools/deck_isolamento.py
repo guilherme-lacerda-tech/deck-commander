@@ -27,7 +27,14 @@ def sandbox_argv(bwrap,root,w,*,rootfs=None,disc=None,home=None,session=None,dev
         fs=raiz_container(rootfs); home=Path(home or '/home/deck')
         if not home.is_dir() or home.resolve()!=home or home not in root.parents or fs==home or fs in home.parents:raise ValueError('home ou rootfs inválido')
         if fs==w or w in fs.parents:raise ValueError('rootfs dentro de workspace')
-        base+=['--ro-bind',str(fs),'/','--ro-bind',str(root),str(root)]
+        # Container rootfs has no /home/deck nor /run/media: bwrap cannot create mount points on a read-only '/'.
+        # Put an in-memory tmpfs only on the missing top-level roots, bind into it, then remount it read-only.
+        tops=sorted({'/'+Path(t).parts[1] for t in (root,disc,*readonly,*([] if not session.get('XDG_RUNTIME_DIR') else [session['XDG_RUNTIME_DIR']])) if t is not None and len(Path(t).parts)>1})
+        for t in tops:
+            if t in ('/dev','/proc','/usr','/etc','/lib','/lib64','/bin','/sbin'):raise ValueError('raiz de montagem proibida: '+t)
+        base+=['--ro-bind',str(fs),'/']
+        for t in tops:base+=['--tmpfs',t]
+        base+=['--ro-bind',str(root),str(root)]
         for p in (disc,*readonly):
             if p is None:continue
             p=Path(p)
@@ -69,6 +76,8 @@ def sandbox_argv(bwrap,root,w,*,rootfs=None,disc=None,home=None,session=None,dev
     if devices:
         for dev in ('/dev/dri','/dev/snd','/dev/input'):
             if Path(dev).is_dir():base+=['--dev-bind',dev,dev]
+    if rootfs is not None:
+        for t in tops:base+=['--remount-ro',t]
     return base
 
 # The same probe runs before exec in the same namespace, not only as a preflight.

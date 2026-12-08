@@ -1,0 +1,30 @@
+{
+  "navio_inicio": {
+    "preparo": {
+      "cena": "navio_inicio",
+      "boot_frames": 9300,
+      "save_frame": 9000,
+      "record_frames": 4201,
+      "rtc": 1700000000,
+      "pad_boot": "/home/deck/native/ps2-auto/work/dc-runs/roteiros/gow1_boot.pad",
+      "pad_boot_sha256": "2f72e2a025590c8d80d7883a7834fe8f125a701f8c354e3a0df52b1dd2f538dd",
+      "pad_record": "/home/deck/native/ps2-auto/work/dc-runs/roteiros/navio_inicio.pad",
+      "pad_record_sha256": "bcdb4c82c9b34254a1533dfeda77d0e1f0a99b016e334827693ce834e252f177"
+    },
+    "preparo_sha256": "a0587c4c86ea437b231a7c25020cfca64bca025e6e053fe42188e3e0113a3d94"
+  },
+  "navio_golpes": {
+    "preparo": {
+      "cena": "navio_golpes",
+      "boot_frames": 9300,
+      "save_frame": 9000,
+      "record_frames": 4201,
+      "rtc": 1700000000,
+      "pad_boot": "/home/deck/native/ps2-auto/work/dc-runs/roteiros/gow1_boot.pad",
+      "pad_boot_sha256": "2f72e2a025590c8d80d7883a7834fe8f125a701f8c354e3a0df52b1dd2f538dd",
+      "pad_record": "/home/deck/native/ps2-auto/work/dc-runs/roteiros/navio_golpes.pad",
+      "pad_record_sha256": "1777befb4c53206dc7c047c3d16b4e285b3e31a848829024d00e7ce327a25cd8"
+    },
+    "preparo_sha256": "8a9cedd2a4af4a25ac4f563a3a015b86c5c7b90ec290080ab203b3a16a3caf65"
+  }
+}

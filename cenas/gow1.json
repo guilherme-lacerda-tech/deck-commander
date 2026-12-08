@@ -7,31 +7,20 @@
     {
       "confirmado": false,
       "cena": {
-        "cena": "navio_exploracao",
-        "state": "cenas/navio_exploracao.state",
-        "replay": "cenas/navio_exploracao.inputs",
+        "cena": "navio_inicio",
+        "state": "cenas/navio_inicio.state",
+        "replay": "cenas/navio_inicio.inputs",
         "frames": 4201,
         "rtc": 1700000000,
-        "aquecimento": 600,
-        "expect": {
-          "buttons": [
-            "cross"
-          ],
-          "sticks": [
-            0
-          ]
-        }
+        "aquecimento": 600
       }
     },
     {
       "confirmado": false,
       "cena": {
-        "cena": "navio_combate",
-        "state": "cenas/navio_combate.state",
-        "replay": "cenas/navio_combate.inputs",
-        "frames": 4201,
-        "rtc": 1700000000,
-        "aquecimento": 600,
+        "cena": "navio_golpes",
+        "state": "cenas/navio_golpes.state",
+        "replay": "cenas/navio_golpes.inputs",
         "expect": {
           "buttons": [
             "square",
@@ -40,19 +29,23 @@
           "sticks": [
             0
           ]
-        }
+        },
+        "frames": 4201,
+        "rtc": 1700000000,
+        "aquecimento": 600
       }
     },
     {
       "confirmado": false,
+      "bloqueio": "exige progresso até a Hidra: sem analógico na gramática de pad comprovada; precisa state gravado por pessoa (F5) ou gramática --axis revisada",
       "cena": {
         "cena": "hidra_cutscene",
         "state": "cenas/hidra_cutscene.state",
         "replay": "cenas/hidra_cutscene.inputs",
+        "audio": true,
         "frames": 4201,
         "rtc": 1700000000,
-        "aquecimento": 600,
-        "audio": true
+        "aquecimento": 600
       }
     }
   ],
@@ -71,7 +64,24 @@
       "validar determinismo com scripts/replay.py (exit 0 = mesmo caminho) antes de promover",
       "promover só arquivos NOVOS para games/gow1/cenas/ (nada existente é sobrescrito)"
     ],
-    "flags_motor": "--save-state QUADRO:CAMINHO, --record, --replay, --load-state, --rtc, --frames (host/main.cpp)"
+    "flags_motor": "--save-state QUADRO:CAMINHO, --record, --replay, --load-state, --rtc, --frames (host/main.cpp)",
+    "roteiros": {
+      "boot": "cenas/roteiros/gow1_boot.pad (eventos idênticos ao gow1_entra.pad; último evento no quadro 8720)",
+      "navio_inicio": "cenas/roteiros/navio_inicio.pad",
+      "navio_golpes": "cenas/roteiros/navio_golpes.pad",
+      "preparos": "cenas/gow1_preparo.json (boot 9300, save 9000, record 4201, rtc 1700000000)",
+      "deck": "/home/deck/native/ps2-auto/work/dc-runs/roteiros/"
+    },
+    "autorizacao_modelo": {
+      "modo": "preparacao",
+      "jogo": "gow1",
+      "build_sha256": "81cef91a0c51e12b3146af9696ac15e54a85a550a270181b7f69a6291f2c8224",
+      "run_id": "<run_id único>",
+      "preparo_sha256": "<de gow1_preparo.json>",
+      "autorizar": true,
+      "expira_epoch": "<int>"
+    },
+    "replay_py": "scripts/replay.py <state|.inputs> [--exe build] [--card] [--rtc]; exit 0 igual, 3 diverge, 4 terminou antes, 5 state/arquivo errado; checkpoint a cada 15 quadros; nada escrito ao lado do jogo"
   },
   "condicoes": {
     "modelo": "Jupiter (LCD)",
@@ -89,5 +99,10 @@
       "p1_low_min": 55,
       "p99_ms_max": 18.2
     }
+  },
+  "build_isolado": {
+    "ps2run": "/home/deck/native/ps2-auto/work/dc-runs/motor-frametimes-m11/src/build/native-gow1/ps2run",
+    "sha256": "81cef91a0c51e12b3146af9696ac15e54a85a550a270181b7f69a6291f2c8224",
+    "revisao": "cef0340245dc032259b6b794091b7cda32bbbfb5"
   }
 }
