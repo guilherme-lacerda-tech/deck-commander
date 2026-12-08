@@ -12,11 +12,11 @@ from dc import motor_ps2_sessao as sessao
 from tools.runner_deck_ps2 import RunnerDeckPS2
 
 
-def runner_factory(*, raiz, recursos, sessao_grafica=None, condicoes=None, axis_revisado=False, transport=None):
+def runner_factory(*, raiz, recursos, sessao_grafica=None, condicoes=None, axis_revisado=False, transport=None, rootfs=None, build_path=None, disc_roots=None, ledger=None, session_budget=None, evidence_limit=8_000_000, include_media=False):
     """runner_factory(cena, build) para executar_tres: um RunnerDeckPS2 novo por repetição."""
     def fabrica(cena, build):
         return RunnerDeckPS2(raiz=raiz, cena=cena, build=build, axis_revisado=axis_revisado, recursos=recursos,
-                             sessao=sessao_grafica, condicoes=condicoes, transport=transport)
+                             sessao=sessao_grafica, condicoes=condicoes, transport=transport, rootfs=rootfs, build_path=build_path, disc_roots=disc_roots, ledger=ledger, session_budget=session_budget, evidence_limit=evidence_limit, include_media=include_media)
     return fabrica
 
 

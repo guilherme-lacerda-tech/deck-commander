@@ -18,7 +18,8 @@ def test_identidade(tmp_path,j,sid):
 
 def test_divergente(tmp_path):
     p=tmp_path/'d.iso';iso(p,'SLES_541.86');r=m.disco(p)
-    with pytest.raises(ValueError):m.confirmar({'jogo':'dmc3','serial':'SLES_541.86'},r)
+    assert m.confirmar({'jogo':'dmc3','serial':'SLES_541.86'},r)['serial']=='SLES-54186'
+    with pytest.raises(ValueError):m.confirmar({'jogo':'dmc3','serial':'SLUS-21361'},r)
     iso(p,boot='BOOT2=cdrom0:\\..\\SCUS_973.99;1');
     with pytest.raises(ValueError):m.disco(p)
     iso(p);p.write_bytes(p.read_bytes()[:22*2048+2]);

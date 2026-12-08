@@ -4,6 +4,7 @@ program is executed inside dcbuild and owns only its own sandbox process.
 """
 import hashlib,inspect,json,os,re,shlex,stat,subprocess,tarfile,tempfile
 from pathlib import Path,PurePosixPath
+from tools import deck_isolamento as isolation, deck_preflight_leve as traffic, deck_preparacao as prep
 from dc import motor_ps2_identidade as identity,motor_ps2_cena as scene,motor_ps2_config as config
 
 MAX_ARCHIVE=1536*1024*1024
@@ -30,7 +31,7 @@ def _session_env():
     opts=['-i',str(Path(key).expanduser()),'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=3','-o','IdentitiesOnly=yes']
     return host,opts
 
-def _extract(archive,dest):
+def _extract(archive,dest,*,include_media=True):
     """Only known result files; no extractall, links, overwrite, or traversal."""
     if archive.stat().st_size>MAX_ARCHIVE:raise ValueError('tar excede limite')
     d=Path(dest).absolute()
@@ -45,6 +46,7 @@ def _extract(archive,dest):
             n=m.name
             ok=n in {'motor.log','quedas.log','frametimes.csv','identidade.json','descobertas.json','audio.wav','misses.txt'} or re.fullmatch(r'fotos/[A-Za-z0-9_.-]+\.(?:png|jpg|jpeg)',n,re.I)
             cap=1024*1024*1024 if n=='audio.wav' else 64*1024*1024
+            if not include_media and (n=='audio.wav' or n.startswith('fotos/')):raise ValueError('mídia recebida sem autorização')
             if not ok or not m.isfile() or m.size<0 or m.size>cap or n.casefold() in seen:raise ValueError('membro tar inválido')
             seen.add(n.casefold());total+=m.size
             if total>MAX_ARCHIVE:raise ValueError('tar grande')
@@ -67,8 +69,8 @@ def _payload(request,cena,raiz,build,axis_revisado,recursos=None,sessao=None,con
     root=_posix(raiz);p=request['plano'];j=p['jogo'];rid=request['run_id']
     if j not in identity.JOGOS or not re.fullmatch('[A-Za-z0-9_-]{1,64}',rid):raise ValueError('jogo/run inválido')
     g=PurePosixPath(root)/'games'/j; b=PurePosixPath(root)/'build'/('native-'+j)/'ps2run';w=PurePosixPath(root)/'work'/'dc-runs'/rid
-    if p['serial']!=identity.JOGOS[j] or p['identidade_confirmada'] is not True or p['cwd']!=root or p['disco']!=str(g/'disc.iso') or p['pasta_execucao']!=str(w):raise ValueError('plano divergente')
-    _,opts,_=config.JOGOS[j]
+    if p['serial'] not in identity.EDICOES[j] or p['identidade_confirmada'] is not True or p['cwd']!=root or p['disco']!=str(g/'disc.iso') or p['pasta_execucao']!=str(w):raise ValueError('plano divergente')
+    _,opts,_=config.edicao(j,p['serial'])
     if p['opcoes']!=list(opts) or p['ps2run_argv']!=[str(b),'--disc',str(g/'disc.iso'),*opts,'--no-record','--game-dir',str(g),'--memcard',str(w/(j+'.ps2'))]:raise ValueError('argv divergente')
     env=p['env']
     if not isinstance(env,dict) or set(env)-SAFE_ENV or env.get('PS2_GS')!='pcsx2' or env.get('PS2_PCSX2GS_SERIAL')!=p['serial']:raise ValueError('env divergente')
@@ -93,48 +95,95 @@ def _payload(request,cena,raiz,build,axis_revisado,recursos=None,sessao=None,con
     return dict(condicoes=condicoes,recursos=recursos,sessao=sessao,action='run',root=root,jogo=j,run_id=rid,serial=p['serial'],elf_sha256=_hash(p['elf_sha256']),build_sha256=_hash(build['sha256']),revisao=build['revisao'],env=env,options=list(opts),scene=c,scene_args=args)
 
 class RunnerDeckPS2:
-    def __init__(self,*,raiz,cena,build,axis_revisado=False,recursos=None,sessao=None,condicoes=None,transport=None):
+    def __init__(self,*,raiz,cena,build,axis_revisado=False,recursos=None,sessao=None,condicoes=None,transport=None,rootfs=None,build_path=None,disc_roots=None,ledger=None,session_budget=None,evidence_limit=8_000_000,include_media=False):
         self.raiz=_posix(raiz);self.cena=scene.validar(cena);self.build=dict(build);self.axis_revisado=axis_revisado
-        self.recursos=dict(recursos or {});self.sessao=dict(sessao or {});self.condicoes=dict(condicoes or {});self._transport=transport or subprocess.run
+        self.recursos=dict(recursos or {});self.sessao=dict(sessao or {});self.condicoes=dict(condicoes or {});self._transport=transport or subprocess.run;self._custom_transport=transport is not None
+        self.rootfs=None if rootfs is None else _posix(rootfs)
+        self.build_path=None if build_path is None else config.dentro(_posix(build_path),self.raiz)
+        if self.build_path and (PurePosixPath(self.build_path).name!='ps2run' or PurePosixPath(self.raiz)/'work'/'dc-runs' not in PurePosixPath(self.build_path).parents):raise ValueError('build alternativo fora de dc-runs')
+        self.disc_roots=list(disc_roots or ('/home/deck/Applications','/run/media/deck/LX512'))
+        if any(not re.fullmatch(r'/home/deck/Applications|/run/media/deck/[A-Za-z0-9_. -]+',_posix(x)) or PurePosixPath(x).name in ('.','..') for x in self.disc_roots):raise ValueError('allowlist inválida')
+        if type(evidence_limit)is not int or not 100_000<=evidence_limit<=24_000_000 or type(include_media)is not bool:raise ValueError('limite de evidências inválido')
+        if (ledger is None)!=(session_budget is None):raise ValueError('ledger e sessão devem ser informados juntos')
+        self.ledger=ledger;self.session_budget=session_budget;self.evidence_limit=evidence_limit;self.include_media=include_media
+
+    def _settings(self):
+        return dict(rootfs=self.rootfs,build_path=self.build_path,disc_roots=self.disc_roots,evidence_limit=self.evidence_limit,include_media=self.include_media)
+
+    def _reserve(self,amount):
+        if self.ledger is not None:traffic.reserve_bytes(self.ledger,self.session_budget,amount)
 
     def _ssh(self,data,timeout):
         host,opts=_session_env()
         # Fixed program, not arbitrary remote commands from a task or model.
-        src=inspect.getsource(identity)+'\n'+_REMOTE
-        cmd=shlex.join(['distrobox','enter','dcbuild','--','python3','-I','-',json.dumps(data,separators=(',',':'),ensure_ascii=True)])
+        src=inspect.getsource(identity)+'\n'+inspect.getsource(isolation)+'\n'+inspect.getsource(prep)+'\n'+_REMOTE
+        cmd=shlex.join((['/usr/bin/python3'] if self.rootfs else ['distrobox','enter','dcbuild','--','python3'])+['-I','-',json.dumps(data,separators=(',',':'),ensure_ascii=True)])
         # The command string is shell-quoted, all user fields are JSON data.
-        p=self._transport(['ssh','-T',*opts,host,cmd],input=src,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=timeout,check=False)
-        if p.returncode!=0:raise RuntimeError('Deck recusou/preflight falhou: '+(p.stderr or '')[-1500:])
-        lines=[x[len(MARK):] for x in p.stdout.splitlines() if x.startswith(MARK)]
+        argv=['ssh','-T',*opts,host,cmd]
+        if self._custom_transport:
+            p=self._transport(argv,input=src,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=timeout,check=False)
+            if p.returncode!=0:raise RuntimeError('Deck recusou/preflight falhou: '+(p.stderr or '')[-1500:])
+            text=p.stdout
+        else:
+            out,_=traffic.bounded_transport(argv,src.encode('utf-8'),timeout=timeout);text=out.decode('utf-8','strict')
+        lines=[x[len(MARK):] for x in text.splitlines() if x.startswith(MARK)]
         if len(lines)!=1:raise RuntimeError('resposta remota inválida')
         return json.loads(lines[0])
 
     def identificar(self,jogo,*,timeout_s=90):
         if jogo not in identity.JOGOS:raise ValueError('jogo inválido')
-        return self._ssh(dict(action='identify',root=self.raiz,jogo=jogo),timeout_s)
+        self._reserve(2_000_000);return self._ssh(dict(action='identify',root=self.raiz,jogo=jogo,**self._settings()),timeout_s)
+
+    def preflight_isolamento(self,jogo,*,timeout_s=120):
+        if jogo not in identity.JOGOS:raise ValueError('jogo inválido')
+        if any(_posix(v)!=v for v in self.recursos.values()) or set(self.recursos)-{'PS2_PCSX2GS_LIB','PS2_PCSX2GS_RES','PS2_CUTSCENE_FFMPEG','PS2_MESH_SWAP','PS2_CUTSCENE_HD'}:raise ValueError('recursos inválidos')
+        self._reserve(2_000_000)
+        return self._ssh(dict(action='preflight',root=self.raiz,jogo=jogo,recursos=self.recursos,sessao=self.sessao,**self._settings()),timeout_s)
+
+    def preparar(self,request,preparo,*,autorizacao,timeout_s):
+        if request.get('plano',{}).get('jogo')!='gow1' or type(timeout_s)is not int or not 1<=timeout_s<=14400 or request.get('timeout_s')!=timeout_s:raise ValueError('preparação GoW1/timeout inválido')
+        p=prep.validar_preparo(preparo)
+        if self.cena['state']!='cenas/'+p['cena']+'.state' or self.cena['replay']!='cenas/'+p['cena']+'.inputs':raise ValueError('caminhos de preparação divergentes')
+        if p['cena']!=self.cena['cena'] or p['rtc']!=self.cena['rtc'] or p['record_frames']!=self.cena['frames']:raise ValueError('preparação diverge da cena')
+        prep.autorizar_preparo(autorizacao,request,self.build,p)
+        d=_payload(request,self.cena,self.raiz,self.build,self.axis_revisado,self.recursos,self.sessao,self.condicoes)
+        d.update(self._settings());d.update(action='prepare',preparo=p,timeout_s=timeout_s,include_media=False)
+        self._reserve(2_000_000)
+        r=self._ssh(d,timeout_s+180)
+        if r.get('modo')!='preparacao' or r.get('certificado') is not False or r.get('run_id')!=d['run_id']:raise ValueError('relatório preparação inválido')
+        return r
 
     def __call__(self,request,*,timeout_s,destino):
         if type(timeout_s)is not int or not 1<=timeout_s<=14400 or request.get('timeout_s')!=timeout_s:raise ValueError('timeout inválido')
-        data=_payload(request,self.cena,self.raiz,self.build,self.axis_revisado,self.recursos,self.sessao,self.condicoes);data['timeout_s']=timeout_s
+        data=_payload(request,self.cena,self.raiz,self.build,self.axis_revisado,self.recursos,self.sessao,self.condicoes);data['timeout_s']=timeout_s;data.update(self._settings())
         dest=Path(destino)
         if not dest.is_dir() or dest.name!=data['run_id'] or any(x.is_symlink() or getattr(x,'is_junction',lambda:False)() for x in (dest.absolute(),*dest.absolute().parents)) or any(dest.iterdir()):raise ValueError('destino inválido/não vazio')
         # The remote timeout covers preparation + run; the local allowance is for SSH and bounded cleanup.
+        self._reserve(self.evidence_limit+2_000_000)
         r=self._ssh(data,timeout_s+180)
+        if r.get('transferivel') is False:raise RuntimeError('evidências excedem orçamento; mantidas no Deck: '+str(r.get('archive','')))
         expected=str(PurePosixPath(self.raiz)/'work'/'dc-runs'/data['run_id']/'evidencias.tar')
-        if r.get('archive')!=expected or type(r.get('bytes'))is not int or not 0<r['bytes']<=MAX_ARCHIVE or r.get('isolamento_confirmado') is not True or r.get('identidade_confirmada') is not True or type(r.get('timeout'))is not bool or type(r.get('returncode'))is not int:raise ValueError('runner remoto não comprovado')
+        if r.get('archive')!=expected or type(r.get('bytes'))is not int or not 0<r['bytes']<=self.evidence_limit or r.get('isolamento_confirmado') is not True or r.get('identidade_confirmada') is not True or type(r.get('timeout'))is not bool or type(r.get('returncode'))is not int:raise ValueError('runner remoto não comprovado')
         _hash(r['archive_sha256']);host,opts=_session_env()
         with tempfile.TemporaryDirectory(prefix='dc-ps2-',dir=dest) as td:
             tar=Path(td)/'evidencias.tar'
-            p=self._transport(['scp','-q',*opts,host+':'+expected,str(tar)],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=600,check=False)
-            if p.returncode!=0 or not tar.is_file() or tar.stat().st_size!=r['bytes'] or identity.sha256(tar)!=r['archive_sha256']:raise RuntimeError('transferência incompleta/integridade falhou')
-            files=_extract(tar,dest)
+            if self._custom_transport:
+                p=self._transport(['scp','-q',*opts,host+':'+expected,str(tar)],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=600,check=False)
+                if p.returncode:raise RuntimeError('transferência incompleta')
+            else:
+                # Fixed read-only sender; bounded SSH receive even if remote file grows.
+                code='import os,sys; f=open(sys.argv[1],"rb"); n=int(sys.argv[2]); assert os.fstat(f.fileno()).st_size==n; sys.stdout.buffer.write(f.read(n+1))'
+                cmd=shlex.join(['/usr/bin/python3','-I','-c',code,expected,str(r['bytes'])])
+                out,_=traffic.bounded_transport(['ssh','-T',*opts,host,cmd],b'',timeout=600,cap=r['bytes']);tar.write_bytes(out)
+            if not tar.is_file() or tar.stat().st_size!=r['bytes'] or identity.sha256(tar)!=r['archive_sha256']:raise RuntimeError('transferência incompleta/integridade falhou')
+            files=_extract(tar,dest,include_media=self.include_media)
         if not {'motor.log','quedas.log','identidade.json'}<=set(files):raise ValueError('evidências obrigatórias ausentes')
         return dict(returncode=r['returncode'],timeout=r['timeout'],isolamento_confirmado=True,identidade_confirmada=True,log='motor.log',quedas='quedas.log',fotos=sorted(x for x in files if x.startswith('fotos/')),extras=sorted(set(files)-{'motor.log','quedas.log'}-{x for x in files if x.startswith('fotos/')}))
 
 # Fixed reviewed program executed inside distrobox on the Deck. The only
 # non-SSH subprocesses in this file are in this REMOTE source, not on Windows.
 _REMOTE=r'''
-import sys, json, time, shutil, signal, stat, tarfile, subprocess
+import sys, json, time, shutil, signal, stat, tarfile, subprocess, tempfile
 
 MAX_ARCHIVE=1536*1024*1024
 
@@ -147,9 +196,22 @@ def safe(p,root=None,kind=None):
 
 def hash_json(d):return hashlib.sha256(json.dumps(d,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
+def preflight_namespace(d,root,g,disc_path,binary,provenance,ident):
+    if not ident['build_confirmado']:raise ValueError('proveniência ausente/divergente')
+    fs=d.get('rootfs'); bwrap=('/usr/bin/bwrap' if Path('/usr/bin/bwrap').is_file() else None) if fs else shutil.which('bwrap')
+    if not bwrap:raise ValueError('bwrap indisponível')
+    base=root/'work'/'dc-runs';safe(base);base.mkdir(parents=True,exist_ok=True);safe(base,root,'dir')
+    resources=tuple(d.get('recursos',{}).values())
+    for x in resources:safe(x)
+    with tempfile.TemporaryDirectory(prefix='preflight-',dir=base) as tmp:
+        w=Path(tmp);(w/'readonly.json').write_text(json.dumps([str(g),str(disc_path),str(binary),str(provenance),*resources]));sandbox=sandbox_argv(bwrap,root,w,rootfs=fs,disc=disc_path,session=d.get('sessao',{}),readonly=resources)
+        python='/usr/bin/python3' if fs else sys.executable
+        subprocess.run([*sandbox,'--',python,'-I','-c',PROBE_V2,str(w),str(binary),ident['build_sha256'],os.readlink('/proc/self/ns/net')],check=True,timeout=60,capture_output=True)
+    return dict(identidade=ident,isolamento_confirmado=True,jogo_executado=False,gpu_testada=False,backend='host-rootfs' if fs else 'dcbuild')
+
 def main(d):
-    start=time.monotonic();root=safe(d['root'],kind='dir');j=d['jogo'];g=safe(root/'games'/j,root,'dir');disc_path=safe(g/'disc.iso',g,'file');binary=safe(root/'build'/('native-'+j)/'ps2run',root,'file')
-    provenance=safe(binary.with_name('ps2run.provenance.json'),root);ident=disco(disc_path);ident['build_sha256']=sha256(binary)
+    start=time.monotonic();root=safe(d['root'],kind='dir');j=d['jogo'];g=safe(root/'games'/j,root,'dir');disc_path=resolver_disco(g/'disc.iso',d.get('disc_roots',()));binary=safe(d.get('build_path') or root/'build'/('native-'+j)/'ps2run',root,'file')
+    provenance=safe(binary.with_name('ps2run.provenance.json'),root);ident=disco(disc_path);ident['build_sha256']=sha256(binary);ident['realpath']=str(disc_path);ident['build_path']=str(binary)
     prov={}
     if provenance.is_file():
         if provenance.stat().st_size>65536:raise ValueError('proveniência inválida')
@@ -157,19 +219,23 @@ def main(d):
     ident['revisao']=prov.get('revisao');ident['elf_build_sha256']=prov.get('elf_sha256')
     ident['build_confirmado']=prov.get('sha256')==ident['build_sha256'] and prov.get('elf_sha256')==ident['elf_sha256'] and bool(re.fullmatch('[0-9a-f]{40}',str(ident['revisao'])))
     if d['action']=='identify':return ident
+    if d['action']=='preflight':
+        return preflight_namespace(d,root,g,disc_path,binary,provenance,ident)
+    if d['action'] not in ('run','prepare'):raise ValueError('ação inválida')
     if not ident['build_confirmado'] or any(ident[k]!=d[k] for k in ('serial','elf_sha256','build_sha256','revisao')):raise ValueError('identidade/proveniência divergente')
     timeout=d['timeout_s'];deadline=start+timeout
     def timecheck():
         if time.monotonic()>=deadline:raise TimeoutError('preparação excedeu prazo')
-    bwrap=shutil.which('bwrap')
+    bwrap=('/usr/bin/bwrap' if Path('/usr/bin/bwrap').is_file() else None) if d.get('rootfs') else shutil.which('bwrap')
     if not bwrap:raise ValueError('bwrap indisponível; sem isolamento não executar')
     base=root/'work'/'dc-runs';safe(base);base.mkdir(parents=True,exist_ok=True);safe(base,root,'dir')
     w=base/d['run_id'];safe(w,base);w.mkdir(mode=0o700);game=w/'game';game.mkdir();
     for n in ('fotos','frames','quick','tmp','home','xdg-cache','xdg-config','xdg-data'): (w/n).mkdir()
     # Cheap mount preflight before copying/hashing large files.
-    preliminary=[bwrap,'--die-with-parent','--unshare-pid','--unshare-net','--ro-bind','/','/','--dev','/dev','--proc','/proc','--bind',str(w),str(w)]
+    fs=d.get('rootfs');python='/usr/bin/python3' if fs else sys.executable
+    preliminary=sandbox_argv(bwrap,root,w,rootfs=fs,disc=disc_path,session=d.get('sessao',{}),readonly=tuple(d.get('recursos',{}).values()))
     check0='import os,sys; assert os.statvfs(sys.argv[1]).f_flag & os.ST_RDONLY; assert not os.statvfs(sys.argv[2]).f_flag & os.ST_RDONLY'
-    subprocess.run([*preliminary,'--',sys.executable,'-I','-c',check0,str(g),str(w)],check=True,timeout=min(30,max(1,deadline-time.monotonic())),capture_output=True)
+    subprocess.run([*preliminary,'--',python,'-I','-c',check0,str(g),str(w)],check=True,timeout=min(30,max(1,deadline-time.monotonic())),capture_output=True)
     # Snapshot all inputs. Large, explicitly immutable resources stay on source via the read-only mount.
     ro={'disc.iso','tex_hd','cutscenes_hd'}
     for k in ('PS2_PCSX2GS_TEX','PS2_MESH_SWAP','PS2_CUTSCENE_HD'):
@@ -207,29 +273,43 @@ def main(d):
             if copy:dst.chmod((st.st_mode&0o777)|0o600)
         else:raise ValueError('arquivo especial não permitido')
     for src in sorted(g.iterdir()):
+        if src.name=='disc.iso':
+            st=disc_path.stat();snapshot['disc.iso']=sha256(disc_path);end=disc_path.stat();timecheck()
+            if (st.st_size,st.st_mtime_ns,st.st_ino)!=(end.st_size,end.st_mtime_ns,end.st_ino):raise ValueError('disco mudou')
+            (game/src.name).symlink_to(disc_path);continue
         visit(src,game/src.name,src.name not in ro)
         if src.name in ro:(game/src.name).symlink_to(src,target_is_directory=src.is_dir())
-    card=safe(game/(j+'.ps2'),game,'file');state=safe(game/d['scene']['state'],game,'file');replay=safe(game/d['scene']['replay'],game,'file')
+    card=safe(game/(j+'.ps2'),game,'file');preparing=d['action']=='prepare'
+    if preparing:
+        if j!='gow1':raise ValueError('preparação apenas GoW1')
+        pp=validar_preparo(d['preparo']);pd=w/'preparo';pd.mkdir();state=pd/(pp['cena']+'.state');replay=pd/(pp['cena']+'.inputs')
+        if (g/'cenas'/state.name).exists() or (g/'cenas'/replay.name).exists():raise ValueError('cena existente; não preparar novamente')
+        for field,frames in [('pad_boot',pp['boot_frames']),('pad_record',pp['record_frames'])]:
+            source=safe(pp[field],root,'file')
+            if source.stat().st_size>65536:raise ValueError('pad grande')
+            raw=pad_bytes(source.read_bytes(),frames)
+            if hashlib.sha256(raw).hexdigest()!=pp[field+'_sha256']:raise ValueError('hash pad divergente')
+            (pd/(field+'.pad')).write_bytes(raw)
+    else:state=safe(game/d['scene']['state'],game,'file');replay=safe(game/d['scene']['replay'],game,'file')
     # Files inside readonly resource dirs cannot be used as mutable scene inputs.
-    before=dict(snapshot);ident.update(jogo=j,run_id=d['run_id'],cena=d['scene']['cena'],roteiro=d['scene'],frames=d['scene']['frames'],rtc=d['scene']['rtc'],aquecimento=d['scene']['aquecimento'],snapshot_sha256=hash_json(snapshot),disc_sha256=snapshot['disc.iso'],state_sha256=sha256(state),replay_sha256=sha256(replay),memcard_sha256=sha256(card),motor='ps2run',certificado=False)
+    before=dict(snapshot);ident.update(jogo=j,run_id=d['run_id'],cena=d['scene']['cena'],roteiro=d['scene'],frames=d['scene']['frames'],rtc=d['scene']['rtc'],aquecimento=d['scene']['aquecimento'],snapshot_sha256=hash_json(snapshot),disc_sha256=snapshot['disc.iso'],state_sha256=None if preparing else sha256(state),replay_sha256=None if preparing else sha256(replay),memcard_sha256=sha256(card),motor='ps2run',certificado=False)
     # No inherited PS2_* values. Keep display/audio session values only; no host home writes.
     env={k:v for k,v in os.environ.items() if k in ('PATH','LANG','LC_ALL','DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','PULSE_SERVER','DBUS_SESSION_BUS_ADDRESS','LD_LIBRARY_PATH','SDL_VIDEODRIVER','SDL_AUDIODRIVER','XAUTHORITY')}
+    if fs:env.pop('DBUS_SESSION_BUS_ADDRESS',None)
     env.update(d['sessao']);env.update(d['env']);env.update(d['recursos']);env.update(HOME=str(w/'home'),TMPDIR=str(w/'tmp'),XDG_CACHE_HOME=str(w/'xdg-cache'),XDG_CONFIG_HOME=str(w/'xdg-config'),XDG_DATA_HOME=str(w/'xdg-data'),PS2_QUEDAS=str(w/'quedas.log'),PS2_FRAMETIMES=str(w/'frametimes.csv'),PS2_PCSX2GS_SNAP=str(w/'fotos'),PS2_EE_LIVE=str(game/'ee-live'),PS2_VU_LIVE=str(game/'vu1-live'))
     # PS2 switches are read from quick-dir, which is new and empty. Preserve any
     # original game-dir switches in the copy; do not inherit unreviewed settings.
     # Periodic photos alter performance; only explicit --frame-at captures in benchmark.
     env.pop('PS2_PCSX2GS_SNAP',None)
-    if d['scene']['audio']:env['PS2_DUMP_AUDIO']=str(w/'audio.wav')
-    if d['scene']['trace_adma']:env['PS2_TRACE_ADMA']='2'
+    if d['scene']['audio'] and not preparing:env['PS2_DUMP_AUDIO']=str(w/'audio.wav')
+    if d['scene']['trace_adma'] and not preparing:env['PS2_TRACE_ADMA']='2'
     args=list(d['scene_args'])
     for opt,path in [('--load-state',state),('--replay',replay)]:args[args.index(opt)+1]=str(path)
     command=[str(binary),'--disc',str(disc_path),*d['options'],'--no-record','--game-dir',str(game),'--memcard',str(card),'--misses',str(w/'misses.txt'),'--quick-dir',str(w/'quick'),'--frames-dir',str(w/'frames'),*args]
     # Root and original mounts read-only; only workspace is writable. No device blanket bind.
-    sandbox=[bwrap,'--die-with-parent','--unshare-pid','--unshare-net','--ro-bind','/','/','--dev','/dev','--proc','/proc','--bind',str(w),str(w),'--chdir',str(root)]
-    for dev in ('/dev/dri','/dev/snd','/dev/input'):
-        if Path(dev).is_dir():sandbox+=['--dev-bind',dev,dev]
+    sandbox=sandbox_argv(bwrap,root,w,rootfs=fs,disc=disc_path,session=d.get('sessao',{}),readonly=tuple(d.get('recursos',{}).values()))
     # All original game files and explicitly approved engine resources must be read-only.
-    originals=[str(g),str(binary),str(disc_path),str(provenance),*[str(g/k) for k in snapshot]]
+    originals=[str(g),str(binary),str(disc_path),str(provenance),*[str(g/k) for k in snapshot if k!='disc.iso']]
     resource_hashes={}
     for k,path in d['recursos'].items():
         p=safe(path,kind='dir' if k in ('PS2_PCSX2GS_RES','PS2_MESH_SWAP','PS2_CUTSCENE_HD') else 'file')
@@ -247,9 +327,37 @@ def main(d):
     ident['recursos_sha256']=resource_hashes
     (w/'readonly.json').write_text(json.dumps(originals))
     # Verify effective mount flags in precisely the same sandbox used to launch.
-    check='import os,sys,json,hashlib; w=sys.argv[1]; paths=json.load(open(w+"/readonly.json")); assert all(os.statvfs(p).f_flag & os.ST_RDONLY for p in paths); assert not os.statvfs(w).f_flag & os.ST_RDONLY; h=hashlib.sha256(); f=open(sys.argv[2],"rb"); [h.update(b) for b in iter(lambda:f.read(1048576),b"")]; f.close(); assert h.hexdigest()==sys.argv[3]'
-    probe=check+'; os.execv(sys.argv[4],sys.argv[4:])'
-    timecheck();subprocess.run([*sandbox,'--',sys.executable,'-I','-c',check,str(w),str(binary),d['build_sha256']],env=env,check=True,timeout=min(60,max(1,deadline-time.monotonic())),capture_output=True)
+    outside=os.readlink('/proc/self/ns/net');check=PROBE_V2;probe=check+'\n os.execv(sys.argv[5],sys.argv[5:])'.replace('\n ','\n')
+    timecheck();subprocess.run([*sandbox,'--',python,'-I','-c',check,str(w),str(binary),d['build_sha256'],outside],env=env,check=True,timeout=min(60,max(1,deadline-time.monotonic())),capture_output=True)
+    if preparing:
+        for k in ('PS2_FRAMETIMES','PS2_QUEDAS','PS2_DUMP_AUDIO','PS2_TRACE_ADMA'):env.pop(k,None)
+        def phase(name,gd,extra,pad=None):
+            timecheck();e=dict(env);e.update(PS2_EE_LIVE=str(gd/'ee-live'),PS2_VU_LIVE=str(gd/'vu1-live'))
+            if pad is not None:e['PS2_PAD_SCRIPT']=str(pad)
+            q=w/('quick-'+name);q.mkdir()
+            a=[str(binary),'--disc',str(disc_path),*d['options'],'--game-dir',str(gd),'--memcard',str(gd/(j+'.ps2')),'--quick-dir',str(q),'--rtc',str(pp['rtc']),*extra]
+            with (pd/(name+'.log')).open('xb') as log:
+                proc=subprocess.Popen([*sandbox,'--',python,'-I','-c',probe,str(w),str(binary),d['build_sha256'],outside,*a],env=e,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+                try:return proc.wait(timeout=max(.01,deadline-time.monotonic()))
+                finally:
+                    if proc.poll() is None:
+                        os.killpg(proc.pid,signal.SIGKILL);proc.wait()
+        boot=phase('boot',game,['--frames',str(pp['boot_frames']),'--no-record','--save-state',str(pp['save_frame'])+':'+str(state)],pd/'pad_boot.pad')
+        if boot!=0:raise ValueError('boot preparação falhou')
+        arquivo_preparo(state)
+        # Clone post-boot state, card, overlays and live caches before record and replay.
+        # Never share writable files between the two runs.
+        record_dir=w/'game-record';replay_dir=w/'game-replay'
+        clone_bytes=sum(q.stat().st_size for q in game.rglob('*') if q.is_file() and not q.is_symlink() and not any(a.is_symlink() for a in q.parents))
+        if shutil.disk_usage(w).free<2*clone_bytes+2*1024**3:raise ValueError('espaço para clones insuficiente')
+        shutil.copytree(game,record_dir,symlinks=True);timecheck();shutil.copytree(game,replay_dir,symlinks=True)
+        rc=phase('record',record_dir,['--frames',str(pp['record_frames']),'--load-state',str(state),'--record',str(replay)],pd/'pad_record.pad')
+        if rc!=0:raise ValueError('gravação preparação falhou')
+        artefatos={state.name:arquivo_preparo(state),replay.name:arquivo_preparo(replay)}
+        check_rc=phase('replay',replay_dir,['--frames',str(pp['record_frames']),'--load-state',str(state),'--replay',str(replay),'--no-record'])
+        if any(arquivo_preparo(q)!=artefatos[q.name] for q in (state,replay)):raise ValueError('cena alterada durante replay')
+        r=dict(modo='preparacao',jogo=j,run_id=d['run_id'],cena=pp['cena'],artefatos=artefatos,validacao_motor=check_rc,metodo='ps2run --replay; scripts/replay.py não exportado',isolamento_confirmado=True,build_sha256=d['build_sha256'],elf_sha256=d['elf_sha256'],certificado=False,workspace=str(w),promovido=False)
+        (w/'preparacao.json').write_text(json.dumps(r,ensure_ascii=False));return r
     # Record exact comparable configuration (exclude per-run workspace paths).
     ident['config_sha256']=hash_json(dict(env={k:v for k,v in d['env'].items() if k not in ('PS2_QUEDAS','PS2_PCSX2GS_SNAP')},options=d['options'],scene=d['scene'],instrumentacao='frametimes+quedas; fotos somente frame_at',recursos=d['recursos'],recursos_sha256=resource_hashes,sessao=d['sessao']))
     # Hardware/session metadata from actual Deck, not a certification.
@@ -262,7 +370,7 @@ def main(d):
     timecheck();timed=False
     with (w/'motor.log').open('xb') as log:
         # Exec only trusted binary; no shell. PID is process just launched, never a pre-existing PID.
-        p=subprocess.Popen([*sandbox,'--',sys.executable,'-I','-c',probe,str(w),str(binary),d['build_sha256'],*command],env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+        p=subprocess.Popen([*sandbox,'--',python,'-I','-c',probe,str(w),str(binary),d['build_sha256'],outside,*command],env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
         try:
             (w/'pidfile').write_text(str(p.pid))
             try:rc=p.wait(timeout=max(.01,deadline-time.monotonic()))
@@ -294,17 +402,21 @@ def main(d):
     files=[]
     for n in ('motor.log','quedas.log','frametimes.csv','identidade.json','descobertas.json','audio.wav','misses.txt'):
         p=w/n
-        if p.exists():files.append((p,n))
+        if p.exists() and (n!='audio.wav' or d.get('include_media',False)):files.append((p,n))
     for directory in ('fotos','frames'):
         for p in sorted((w/directory).rglob('*')):
-            if p.suffix.lower() in ('.png','.jpg','.jpeg') and p.is_file():files.append((p,'fotos/'+directory+'-'+p.name))
+            if d.get('include_media',False) and p.suffix.lower() in ('.png','.jpg','.jpeg') and p.is_file():files.append((p,'fotos/'+directory+'-'+p.name))
     total=0;names=set();archive=w/'evidencias.tar'
+    cap=d.get('evidence_limit',8_000_000)
+    estimate=sum(((p.stat().st_size+511)//512+2)*512 for p,n in files)+10240
+    if estimate>cap:return dict(transferivel=False,archive=str(w),bytes_estimados=estimate,returncode=rc,timeout=timed,isolamento_confirmado=True,identidade_confirmada=True)
     with tarfile.open(archive,'x:') as t:
         for p,n in files:
             safe(p,w,'file');sz=p.stat().st_size;total+=sz
             if n.casefold() in names or sz>(1024**3 if n=='audio.wav' else 64*1024**2) or total>MAX_ARCHIVE-1024**2:raise ValueError('evidências excedem limite')
             names.add(n.casefold());t.add(p,arcname=n,recursive=False)
-    return dict(archive=str(archive),bytes=archive.stat().st_size,archive_sha256=sha256(archive),returncode=rc,timeout=timed,isolamento_confirmado=True,identidade_confirmada=True)
+    if archive.stat().st_size>cap:return dict(transferivel=False,archive=str(w),bytes_estimados=archive.stat().st_size,returncode=rc,timeout=timed,isolamento_confirmado=True,identidade_confirmada=True)
+    return dict(transferivel=True,archive=str(archive),bytes=archive.stat().st_size,archive_sha256=sha256(archive),returncode=rc,timeout=timed,isolamento_confirmado=True,identidade_confirmada=True)
 
 try:
     print('DC_PS2_RESULT='+json.dumps(main(json.loads(sys.argv[1])),ensure_ascii=True))

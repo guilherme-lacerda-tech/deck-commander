@@ -25,7 +25,7 @@ def test_transport(tmp_path,monkeypatch):
             result=dict(archive='/home/test/native/work/dc-runs/run01/evidencias.tar',bytes=a.stat().st_size,archive_sha256=hashlib.sha256(a.read_bytes()).hexdigest(),returncode=0,timeout=False,isolamento_confirmado=True,identidade_confirmada=True)
             return types.SimpleNamespace(returncode=0,stdout=m.MARK+json.dumps(result),stderr='')
         assert argv[0]=='scp';Path(argv[-1]).write_bytes(a.read_bytes());return types.SimpleNamespace(returncode=0,stdout='',stderr='')
-    runner=m.RunnerDeckPS2(raiz='/home/test/native',cena=exemplo(),build=build(),recursos={'PS2_PCSX2GS_LIB':'/home/test/lib.so','PS2_PCSX2GS_RES':'/home/test/res'},transport=fake)
+    runner=m.RunnerDeckPS2(raiz='/home/test/native',cena=exemplo(),build=build(),recursos={'PS2_PCSX2GS_LIB':'/home/test/lib.so','PS2_PCSX2GS_RES':'/home/test/res'},transport=fake,include_media=True)
     r=runner(request,timeout_s=600,destino=dest);assert r['fotos']==['fotos/test.png'] and r['isolamento_confirmado'];assert (dest/'motor.log').read_text()=='log';assert len(calls)==2
     request['plano']['ps2run_argv'][0]='/tmp/evil'
     with pytest.raises(ValueError):runner(request,timeout_s=600,destino=dest)
@@ -45,7 +45,7 @@ def test_tar_link(tmp_path):
 
 def remote_namespace():
     import inspect
-    n={};exec(inspect.getsource(m.identity)+'\n'+m._REMOTE.rsplit('\ntry:\n',1)[0],n);return n
+    n={};exec(inspect.getsource(m.identity)+'\n'+inspect.getsource(m.isolation)+'\n'+inspect.getsource(m.prep)+'\n'+m._REMOTE.rsplit('\ntry:\n',1)[0],n);return n
 
 def test_remote_identity_refusal(tmp_path,monkeypatch):
     root=tmp_path/'root';g=root/'games'/'gow1';g.mkdir(parents=True);b=root/'build'/'native-gow1'/'ps2run';b.parent.mkdir(parents=True);b.write_bytes(b'fake binary NOT executed');elf=iso(g/'disc.iso');n=remote_namespace();d=dict(action='identify',root=str(root),jogo='gow1');r=n['main'](d);assert r['serial']=='SCUS-97399' and r['build_confirmado'] is False

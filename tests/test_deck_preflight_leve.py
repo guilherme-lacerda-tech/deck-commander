@@ -47,7 +47,7 @@ def test_timeout():
 
 def test_remote_probe_missing_games(tmp_path):
     # Executes only the reviewed remote probe locally with synthetic folders.
-    scope={'os':__import__('os'),'re':__import__('re'),'disco':lambda p: {},'sha256':lambda p:''}
+    scope={'os':__import__('os'),'re':__import__('re'),'disco':lambda p: {},'sha256':lambda p:'','resolver_disco':__import__('dc.motor_ps2_identidade',fromlist=['x']).resolver_disco}
     exec(p.REMOTE,scope)
     result=scope['probe'](str(tmp_path),{})
     assert set(result['jogos'])==set(p.GAMES) and result['jogos_executados']==0

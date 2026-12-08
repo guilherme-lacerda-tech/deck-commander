@@ -8,6 +8,13 @@ JOGOS={
  'dmc3':('SLUS-21361',('--fullscreen','--ntsc'),{}),
  'sotc':('SCUS-97472',('--fullscreen',),{'PS2_PCSX2GS_TEX_BASE':'1'}),
 }
+def edicao(j,serial_confirmado=None):
+    sid,opts,extra=JOGOS[j]
+    if j=='dmc3' and serial_confirmado and _serial(serial_confirmado)=='SLES54186':
+        return 'SLES-54186',('--fullscreen','--pal'),extra
+    if serial_confirmado is not None and _serial(serial_confirmado)!=_serial(sid):raise ValueError('serial divergente do runtime observado; confirmar edição antes de executar')
+    return sid,opts,extra
+
 def caminho(p):
     if not isinstance(p,str) or not p.startswith('/') or p.startswith('//') or '\\' in p or any(ord(c)<32 or ord(c)==127 for c in p) or '..' in p.split('/') or not p.strip('/'):raise ValueError('caminho POSIX absoluto inválido')
     return PurePosixPath(p)
@@ -19,7 +26,7 @@ def _serial(s):return re.sub(r'[-_. ]','',s).upper()
 def planejar(perfil,raiz,*,pasta_execucao=None,mesh_swap=None,cutscene_hd=None,opcoes_env=None):
     p=validar(perfil);j=p['jogo'];root=caminho(raiz)
     if j not in JOGOS:raise ValueError('jogo fora da tabela')
-    serial,opts,extra=JOGOS[j]
+    serial,opts,extra=edicao(j,p['serial'])
     if p['serial'] is not None and _serial(p['serial'])!=_serial(serial):raise ValueError('serial divergente do runtime observado; confirmar edição antes de executar')
     game=root/'games'/j;binary=root/'build'/('native-'+j)/'ps2run';disc=game/'disc.iso'
     run=None if pasta_execucao is None else caminho(dentro(pasta_execucao,root/'work'/'dc-runs'))

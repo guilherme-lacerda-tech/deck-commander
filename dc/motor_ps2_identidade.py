@@ -4,6 +4,23 @@ from pathlib import Path
 
 JOGOS={'gow1':'SCUS-97399','gow2':'SCUS-97481','dmc3':'SLUS-21361','sotc':'SCUS-97472'}
 
+EDICOES={k:frozenset([v]) for k,v in JOGOS.items()}
+EDICOES['dmc3']=frozenset(('SLUS-21361','SLES-54186'))
+
+def resolver_disco(caminho,raizes):
+    """Only the disc leaf may be a symlink. Canonical allowed roots, no chains."""
+    p=Path(caminho)
+    if not p.is_absolute() or any(x.is_symlink() for x in p.parents):raise ValueError('diretório de disco inseguro')
+    if p.is_symlink():
+        target=Path(os.readlink(p));target=target if target.is_absolute() else p.parent/target
+        target=Path(os.path.abspath(target))
+        if any(x.is_symlink() for x in (target,*target.parents)):raise ValueError('cadeia de symlinks não permitida')
+        roots=[Path(x) for x in raizes]
+        if not any(r.is_absolute() and r.is_dir() and r.resolve()==r and r in target.parents for r in roots):raise ValueError('alvo fora da allowlist')
+    else:target=p
+    if not target.is_file() or target.resolve()!=target:raise ValueError('disco inválido')
+    return target
+
 def serial(s):
     if not isinstance(s,str) or not re.fullmatch(r'[A-Za-z]{4}[-_ ]?\d{3}[. ]?\d{2}',s):raise ValueError('serial inválido')
     x=re.sub(r'[-_. ]','',s).upper();return x[:4]+'-'+x[4:]
@@ -81,8 +98,8 @@ def disco(caminho):
 
 def confirmar(perfil,identidade):
     """No automatic edition switch. Require approved expected hashes if present."""
-    j=perfil['jogo'];expected=JOGOS.get(j)
-    if expected is None or identidade['serial']!=expected or perfil.get('serial') is not None and serial(perfil['serial'])!=expected:raise ValueError('edição divergente; revisão do perfil/build obrigatória')
+    j=perfil['jogo'];expected=identidade['serial']
+    if expected not in EDICOES.get(j,()) or perfil.get('serial') is not None and serial(perfil['serial'])!=expected:raise ValueError('edição divergente; revisão do perfil/build obrigatória')
     for k,n in (('elf_sha256',64),('elf_sha1',40)):
         v=identidade.get(k)
         if not isinstance(v,str) or not re.fullmatch('[0-9a-f]{%d}'%n,v) or perfil.get(k) is not None and perfil[k].lower()!=v:raise ValueError('hash ELF divergente')

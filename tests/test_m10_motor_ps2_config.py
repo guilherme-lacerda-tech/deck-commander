@@ -21,7 +21,8 @@ def test_perfis(j,serial,opts,extra):
 
 def test_identidade_e_limites():
     r='/home/deck/native/ps2-auto'
-    with pytest.raises(ValueError):m.planejar(perfil('dmc3','SLES_541.86'),r)
+    assert m.planejar(perfil('dmc3','SLES_541.86'),r)['opcoes']==['--fullscreen','--pal']
+    with pytest.raises(ValueError):m.planejar(perfil('dmc3','SLES_999.99'),r)
     assert not m.planejar(perfil('gow2',None),r)['identidade_confirmada']
     with pytest.raises(ValueError):m.planejar(perfil('gow1','SCUS-97399'),r,pasta_execucao='/tmp/x')
     with pytest.raises(ValueError):m.planejar(perfil('gow1','SCUS-97399'),r,mesh_swap=r+'/games/gow1/../gow2')

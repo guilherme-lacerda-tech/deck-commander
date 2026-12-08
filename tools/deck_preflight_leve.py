@@ -22,7 +22,8 @@ INPUT_CAP = 128_000
 RESERVE = 2_000_000  # charged per invocation, even on failure
 LIMIT = 150_000_000  # 50 MB margin from user's 200 MB allowance
 
-def reserve(path, session):
+def reserve_bytes(path, session, amount):
+    if type(amount)is not int or not 0<amount<=LIMIT:raise ValueError("reserva inválida")
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', session):
         raise ValueError('session inválida')
     with sqlite3.connect(path, timeout=10) as db:
@@ -30,10 +31,12 @@ def reserve(path, session):
         db.execute('BEGIN IMMEDIATE')
         row = db.execute('SELECT charged FROM budget WHERE session=?', (session,)).fetchone()
         used = row[0] if row else 0
-        if used + RESERVE > LIMIT:
+        if used + amount > LIMIT:
             raise ValueError('orçamento de aplicação esgotado')
-        db.execute('INSERT INTO budget VALUES (?,?) ON CONFLICT(session) DO UPDATE SET charged=excluded.charged', (session,used+RESERVE))
-    return used+RESERVE
+        db.execute('INSERT INTO budget VALUES (?,?) ON CONFLICT(session) DO UPDATE SET charged=excluded.charged', (session,used+amount))
+    return used+amount
+
+def reserve(path,session):return reserve_bytes(path,session,RESERVE)
 
 def absolute(s):
     p=PurePosixPath(s)
@@ -50,7 +53,7 @@ def ssh_args():
     return ['ssh','-T','-i',str(Path(key).expanduser()),'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','IdentitiesOnly=yes','-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=2',host if '@' in host else 'deck@'+host,shlex.join(['distrobox','enter','dcbuild','--','python3','-I','-'])]
 
 def bounded_transport(argv, data, timeout=180, cap=CAP):
-    if len(data)>INPUT_CAP or not 0<cap<=CAP: raise ValueError('payload/limite inválido')
+    if len(data)>INPUT_CAP or not 0<cap<=32_000_000: raise ValueError('payload/limite inválido')
     p=subprocess.Popen(argv,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     buffers=[bytearray(),bytearray()]; stop=threading.Event(); errors=[]
     def read(stream,out):
@@ -58,7 +61,7 @@ def bounded_transport(argv, data, timeout=180, cap=CAP):
             while True:
                 b=stream.read1(8192)
                 if not b: break
-                if len(out)+len(b)>cap:
+                if len(out)+len(b)>(cap if out is buffers[0] else CAP):
                     stop.set(); p.kill(); return
                 out.extend(b)
         except OSError as e: errors.append(str(e));stop.set()
@@ -116,9 +119,12 @@ def probe(root,resources):
         except (OSError,subprocess.TimeoutExpired):pass
     for j in ('gow1','gow2','dmc3','sotc'):
         g=r/'games'/j; b=r/'build'/('native-'+j)/'ps2run'; iso=g/'disc.iso'; prov=b.with_name('ps2run.provenance.json')
-        item={'disco_presente':regular(iso),'build_presente':regular(b),'proveniencia_presente':regular(prov),'identidade':None,'build_confirmado':False,'cenas_candidatas':[],'erros':[]}
+        disc=None
+        try:disc=resolver_disco(iso,('/home/deck/Applications','/run/media/deck/LX512'))
+        except (ValueError,OSError):pass
+        item={'disco_presente':disc is not None,'build_presente':regular(b),'proveniencia_presente':regular(prov),'identidade':None,'build_confirmado':False,'cenas_candidatas':[],'erros':[]}
         if item['disco_presente']:
-            try:item['identidade']=disco(iso)
+            try:item['identidade']=disco(disc);item['identidade']['realpath']=str(disc)
             except (ValueError,OSError,UnicodeError) as e:item['erros'].append(('disco: '+str(e))[:250])
         if item['build_presente']:
             try:
@@ -141,8 +147,8 @@ def probe(root,resources):
                             if count>3000:truncated=True;break
                             if e.is_symlink():continue
                             p=Path(e.path)
-                            if e.is_dir(follow_symlinks=False) and depth<2 and e.name.lower() in ('states','saves','replays','quick','quick-saves','quick_saves','cenas','save','savestates','replay'):stack.append((p,depth+1))
-                            elif e.is_file(follow_symlinks=False) and (p.suffix.lower() in ('.state','.p2s','.pad','.replay','.ps2','.sav','.ss','.bin') or any(x in p.name.lower() for x in ('state','replay'))):
+                            if e.is_dir(follow_symlinks=False) and depth<3 and e.name.lower() in ('play','states','saves','replays','quick','quick-saves','quick_saves','cenas','save','savestates','replay'):stack.append((p,depth+1))
+                            elif e.is_file(follow_symlinks=False) and (p.suffix.lower() in ('.inputs','.state','.p2s','.pad','.replay','.ps2','.sav','.ss','.bin') or any(x in p.name.lower() for x in ('state','replay'))):
                                 if len(item['cenas_candidatas'])<100:item['cenas_candidatas'].append({'rel':str(p.relative_to(g))[:300],'bytes':e.stat(follow_symlinks=False).st_size})
                                 else:truncated=True
                 except OSError as e:item['erros'].append(('cenas: '+str(e))[:250]);break
