@@ -81,3 +81,13 @@ def test_pula_etapa_em_execucao(tmp_path):
     _impl(st, "X", "dc/x.py", "def f():\n    return 1\n")
     rel = ii.integrar(st, base, repo, fila)
     assert "X" in rel["puladas"] and fila._ler(paths)[0]["estado"] == "EM_EXECUCAO"
+
+
+def test_revisao_manual_libera_achado_estatico(tmp_path):
+    repo, base, paths = _ambiente(tmp_path)
+    _pedir(paths, "X", "dc/x.py", "tests/test_x.py")
+    st = tmp_path / "st"
+    _impl(st, "X", "dc/x.py", "from pathlib import Path\n\ndef f():\n    return 1\n\ndef _limpa(p):\n    Path(p).unlink()\n")
+    assert ii.integrar(st, base, repo, fila)["recusadas"]
+    rel = ii.integrar(st, base, repo, fila, revisadas={"X": "unlink só da saída parcial"})
+    assert rel["aceitas"] == ["X"] and "X" in rel["liberadas_por_revisao"]

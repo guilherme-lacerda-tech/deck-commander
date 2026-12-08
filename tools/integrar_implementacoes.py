@@ -74,9 +74,12 @@ def _oraculo_padrao(cwd: Path, oraculo: str) -> tuple[bool, str]:
     return r.returncode == 0, (r.stdout + r.stderr)[-1500:]
 
 
-def integrar(staging: Path, base: Path, repo: Path, fila, rodar_oraculo=_oraculo_padrao) -> dict:
+def integrar(staging: Path, base: Path, repo: Path, fila, rodar_oraculo=_oraculo_padrao,
+             revisadas: dict[str, str] | None = None) -> dict:
+    """`revisadas`: etapa -> justificativa da revisão manual que libera os achados estáticos."""
+    revisadas = revisadas or {}
     paths = SimpleNamespace(state=base / "estado")
-    rel = {"aceitas": [], "recusadas": {}, "puladas": {}}
+    rel = {"aceitas": [], "recusadas": {}, "puladas": {}, "liberadas_por_revisao": {}}
     raiz = staging / "implementacoes"
     candidatas = {}
     for pasta in sorted(p for p in raiz.iterdir() if p.is_dir()):
@@ -106,7 +109,9 @@ def integrar(staging: Path, base: Path, repo: Path, fila, rodar_oraculo=_oraculo
             rel["recusadas"][etapa] = f"arquivos {rels} != saída {saida}"
             continue
         probs = checar_codigo(arqs[0].read_text(encoding="utf-8"))
-        if probs:
+        if probs and etapa in revisadas:
+            rel["liberadas_por_revisao"][etapa] = {"achados": sorted(set(probs)), "revisao": revisadas[etapa]}
+        elif probs:
             rel["recusadas"][etapa] = "; ".join(probs)
             continue
         pend[etapa] = (arqs[0], orc)
@@ -178,10 +183,13 @@ def integrar(staging: Path, base: Path, repo: Path, fila, rodar_oraculo=_oraculo
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("staging")
+    ap.add_argument("--revisado", action="append", default=[], metavar="ETAPA=JUSTIFICATIVA",
+                    help="libera achados estáticos de uma etapa revisada manualmente")
     a = ap.parse_args(argv)
+    revisadas = dict(r.split("=", 1) for r in a.revisado)
     sys.path.insert(0, str(REPO))
     from dc.native import fila
-    rel = integrar(Path(a.staging), BASE, REPO, fila)
+    rel = integrar(Path(a.staging), BASE, REPO, fila, revisadas=revisadas)
     print(json.dumps(rel, ensure_ascii=False, indent=1))
     return 0
 
