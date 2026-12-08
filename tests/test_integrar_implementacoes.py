@@ -91,3 +91,17 @@ def test_revisao_manual_libera_achado_estatico(tmp_path):
     assert ii.integrar(st, base, repo, fila)["recusadas"]
     rel = ii.integrar(st, base, repo, fila, revisadas={"X": "unlink só da saída parcial"})
     assert rel["aceitas"] == ["X"] and "X" in rel["liberadas_por_revisao"]
+
+
+def test_pendente_so_tenta_com_dependencia_concluida(tmp_path):
+    repo, base, paths = _ambiente(tmp_path)
+    x = _pedir(paths, "X", "dc/x.py", "tests/test_x.py")
+    _pedir(paths, "Y", "dc/y.py", "tests/test_y.py", depende=["X"])
+    st = tmp_path / "st"
+    _impl(st, "Y", "dc/y.py", "def g():\n    return 2\n")
+    (base / "implementacoes_pendentes.json").write_text(json.dumps([{"staging": str(st), "etapa": "Y"}]))
+    assert ii.tentar_pendentes(base, repo, fila) == {}  # X ainda não concluída
+    r = fila.reservar(paths, "w", lease_segundos=60)
+    fila.concluir(paths, r["id"], "w")
+    assert ii.tentar_pendentes(base, repo, fila) == {"Y": "aceita"}
+    assert json.loads((base / "implementacoes_pendentes.json").read_text()) == []

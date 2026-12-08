@@ -118,6 +118,13 @@ def main() -> int:
             log(f"recuperacao {rel}")
     except Exception as e:
         log(f"recuperacao ERRO {e!r}")
+    try:  # implementações completas que aguardavam dependência (validadas no oráculo original)
+        from tools import integrar_implementacoes
+        rel_impl = integrar_implementacoes.tentar_pendentes()
+        if rel_impl:
+            log(f"implementacoes pendentes {rel_impl}")
+    except Exception as e:
+        log(f"implementacoes ERRO {e!r}")
     try:  # specs revisadas adiadas (aplica só com a etapa ociosa)
         from tools import specs_pendentes
         feitos = specs_pendentes.main_silencioso()

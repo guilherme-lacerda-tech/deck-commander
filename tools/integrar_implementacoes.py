@@ -196,3 +196,40 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def tentar_pendentes(base: Path = BASE, repo: Path = REPO, fila=None, rodar_oraculo=_oraculo_padrao) -> dict:
+    """Reintegra implementações que aguardavam dependência (base/implementacoes_pendentes.json:
+    [{"staging": ..., "etapa": ..., "revisao": opcional}]). Só tenta quando todas as dependências da
+    etapa estão concluídas; remove da lista quando a etapa conclui."""
+    ctl = base / "implementacoes_pendentes.json"
+    if not ctl.exists():
+        return {}
+    if fila is None:
+        sys.path.insert(0, str(repo))
+        from dc.native import fila
+    pend = json.loads(ctl.read_text(encoding="utf-8"))
+    tarefas = fila._ler(SimpleNamespace(state=base / "estado"))
+    conc = {_base(t["etapa"]) for t in tarefas if t["estado"] == "CONCLUIDA"}
+    rel, resto = {}, []
+    for p in pend:
+        if p["etapa"] in conc:
+            continue
+        ts = [t for t in tarefas if _base(t["etapa"]) == p["etapa"]]
+        deps = {_base(e) for t in ts for e in (t.get("orcamento") or {}).get("depende") or []}
+        if not ts or not deps <= conc:
+            resto.append(p)
+            continue
+        tmp = Path(tempfile.mkdtemp(prefix="dc-pend-"))
+        try:
+            origem = Path(p["staging"]) / "implementacoes" / p["etapa"]
+            shutil.copytree(origem, tmp / "implementacoes" / p["etapa"])
+            revisadas = {p["etapa"]: p["revisao"]} if p.get("revisao") else None
+            r = integrar(tmp, base, repo, fila, rodar_oraculo, revisadas=revisadas)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        rel[p["etapa"]] = "aceita" if p["etapa"] in r["aceitas"] else r["recusadas"].get(p["etapa"]) or r["puladas"].get(p["etapa"])
+        if p["etapa"] not in r["aceitas"]:
+            resto.append(p)
+    ctl.write_text(json.dumps(resto, ensure_ascii=False, indent=1), encoding="utf-8")
+    return rel
