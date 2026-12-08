@@ -92,8 +92,10 @@ def analyze(p,suffix,j,*,importer=importlib.import_module):
         return {k:m.get(k) for k in ('title_id','titulo','versao','categoria')}
     if suffix=='.psarc' and j in ('gow_ascension','gow3','mgs4'):
         # Header/TOC only: never inflate content, no listing all names.
-        m=importer('dc.psarc_toc_v2').ler(p)
-        return {'compressao':m['compressao'],'bloco':m['bloco'],'entradas':len(m['entradas'])}
+        mod=importer('dc.psarc_toc_v2')
+        if hasattr(mod,'ler_com_flags'):m,fl=mod.ler_com_flags(p)
+        else:m,fl=mod.ler(p),0
+        return {'compressao':m['compressao'],'bloco':m['bloco'],'entradas':len(m['entradas']),'flags':fl}
     return {'estado':'fora_do_escopo'}
 
 def compare(old,new,*,reader=analyze,verify=snapshot):
