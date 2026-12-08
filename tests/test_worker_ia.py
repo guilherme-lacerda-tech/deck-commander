@@ -200,3 +200,18 @@ def test_retry_envia_codigo_anterior(tmp_path):
     worker_ia.rodada(cfg, "ps4", chamar=chamar, rodar=_fake_rodar())
     p = chamar.chamadas[0]["prompt"]
     assert "CÓDIGO DA TENTATIVA ANTERIOR" in p and "return 2" in p and "assert 2 == 1" in p
+
+
+def test_refacao_herda_erro_e_codigo_da_rodada_anterior(tmp_path):
+    repo = _repo(tmp_path)
+    cfg = _cfg(tmp_path, repo)
+    herdado = tmp_path / "h.py"
+    herdado.write_text("def f():\n    return 7\n")
+    fila.pedir(cfg.paths(), "dc", "ferramentas", "ia-f-r2", recurso_preferido="ps4", max_tentativas=2,
+               orcamento={"tipo": "ia_codigo", "spec": "specs/s.md", "oraculo": "tests/test_o.py", "saida": "dc/f.py",
+                          "modelo": "ps4-27b", "contexto": [], "timeout_s": 60,
+                          "herda_erro": "E   assert 7 == 1", "herda_codigo": str(herdado)})
+    chamar = _fake_chamar()
+    worker_ia.rodada(cfg, "ps4", chamar=chamar, rodar=_fake_rodar())
+    p = chamar.chamadas[0]["prompt"]
+    assert "return 7" in p and "assert 7 == 1" in p and chamar.chamadas[0]["modelo"] == "ps4-27b"

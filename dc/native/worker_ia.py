@@ -65,13 +65,17 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
             return {"estado": "falhou", "tarefa": tarefa_id, "slot": slot}
 
         anterior = None
-        if tarefa.get("erro") and saida_abs.is_file():  # retry: o modelo corrige em vez de recomeçar
+        erro = tarefa.get("erro")
+        fonte = saida_abs if erro else None
+        if not erro and orc.get("herda_erro"):  # refação -rN: continua de onde a rodada anterior parou
+            erro = orc["herda_erro"]
+            fonte = Path(orc["herda_codigo"]) if orc.get("herda_codigo") else None
+        if fonte is not None and fonte.is_file():  # retry: o modelo corrige em vez de recomeçar
             try:
-                anterior = saida_abs.read_text(encoding="utf-8", errors="replace")
+                anterior = fonte.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 anterior = None
-        prompt = ia_tarefa.montar_prompt(spec_txt, contexto, oraculo_txt, tarefa.get("erro"),
-                                         codigo_anterior=anterior)
+        prompt = ia_tarefa.montar_prompt(spec_txt, contexto, oraculo_txt, erro, codigo_anterior=anterior)
 
         try:
             r = chamar(orc["modelo"], prompt, timeout=orc.get("timeout_s", timeout_s))

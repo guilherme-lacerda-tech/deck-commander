@@ -97,6 +97,19 @@ def main() -> int:
     # o worker só sobe depois de aprovado pelo oráculo (o coordenador cria o marcador)
     if (BASE / "worker_ia.habilitado").exists() and not worker_vivo():
         lancar(["-m", "dc.native.worker_ia", "--loop"], "worker_ia")
+    try:  # refações automáticas das falhas (troca de modelo, herda erro e código)
+        from tools import recuperar_falhas
+        rel = recuperar_falhas.main_silencioso()
+        if rel["criadas"] or rel["revisao"]:
+            log(f"recuperacao {rel}")
+    except Exception as e:
+        log(f"recuperacao ERRO {e!r}")
+    try:  # caixa OneDrive: respostas do ChatGPT + DECK_COMMANDER_STATUS.md (nunca derruba o supervisor)
+        from tools import caixa_onedrive
+        for ev in caixa_onedrive.ciclo(gateway_vivo(), worker_vivo()):
+            log(f"caixa {ev}")
+    except Exception as e:
+        log(f"caixa ERRO {e!r}")
     return 0
 
 
