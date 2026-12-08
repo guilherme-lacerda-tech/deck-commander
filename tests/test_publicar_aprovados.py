@@ -106,10 +106,25 @@ def test_nao_libera_se_slot_consumidor_nao_tem_a_saida(tmp_path):
     outro = tmp_path / "slot_sem_atualizar"
     _git(repo, "worktree", "add", "-q", "--detach", str(outro))
     (outro / "dc").mkdir()
-    (outro / "dc" / "a.py").write_text("diferente\n")  # não rastreado e diferente: checkout falha
+    (outro / "dc" / "a.py").write_text("diferente\n")  # sobra reprovada: vai para slot_sobras
     rel = pub.publicar(base, repo, {"ps4": slot, "ollama": outro}, fila, rodar_oraculo=lambda r, o: True)
-    assert rel["publicadas"] == ["A"]
-    assert rel["retomadas"] == [] and rel["slots"]["ollama"] != "ok"
+    assert rel["publicadas"] == ["A"] and rel["slots"]["ollama"] == "ok"
+    assert (outro / "dc" / "a.py").read_text() == "X = 1\n"
+    assert [p.read_text() for p in (base / "slot_sobras" / "ollama").rglob("a.py")] == ["diferente\n"]
+    assert rel["retomadas"] == ["B"]
+
+
+def test_sincronizar_slot_nao_move_saida_em_execucao(tmp_path):
+    repo, slot = _repo(tmp_path)
+    (repo / "dc").mkdir()
+    (repo / "dc" / "a.py").write_text("X = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "a")
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.strip()
+    (slot / "dc").mkdir()
+    (slot / "dc" / "a.py").write_text("em curso\n")
+    r = pub._sincronizar_slot(slot, head, tmp_path / "sobras", {"dc/a.py"})
+    assert r != "ok" and (slot / "dc" / "a.py").read_text() == "em curso\n"
 
 
 def test_rota_substituta_publica_ponte_e_libera_dependente_da_antiga(tmp_path):

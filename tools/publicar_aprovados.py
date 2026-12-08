@@ -12,6 +12,7 @@ Fluxo (idempotente, chamado pelo supervisor a cada ciclo):
 from __future__ import annotations
 
 import json
+import time
 import os
 import shutil
 import subprocess
@@ -31,6 +32,27 @@ def _no_head(repo: Path, rel: str) -> bytes | None:
     r = subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=repo, capture_output=True)
     return r.stdout if r.returncode == 0 else None
 
+
+
+def _sincronizar_slot(caminho: Path, head: str, sobras: Path, em_curso: set) -> str:
+    """checkout --detach no slot. Cópias não rastreadas que bloqueiem (tentativas reprovadas de
+    saídas já publicadas) vão para `sobras`, exceto a saída de tarefa em execução."""
+    for _ in range(2):
+        r = _git(caminho, "checkout", "-q", "--detach", head, check=False)
+        if r.returncode == 0:
+            return "ok"
+        bloq = [l.strip() for l in r.stderr.splitlines() if l.startswith("	")]
+        movidos = 0
+        for rel_p in bloq:
+            if rel_p in em_curso or not (caminho / rel_p).is_file():
+                continue
+            destino = sobras / time.strftime("%Y%m%d-%H%M%S") / rel_p
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(caminho / rel_p), str(destino))
+            movidos += 1
+        if not movidos:
+            break
+    return r.stderr.strip()[:200]
 
 def _lf(b: bytes) -> bytes:
     return b.replace(b"\r\n", b"\n")
@@ -130,20 +152,15 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
             rel["pontes"].append({velha: pontes[velha]["estado"]})
     if rel["pontes"]:
         pontes_p.write_text(json.dumps(pontes, ensure_ascii=False, indent=1), encoding="utf-8")
-    if rel["publicadas"]:
-        head = _git(repo, "rev-parse", "HEAD").stdout.strip()
-        for nome, caminho in slots.items():
-            caminho = Path(caminho)
-            if caminho.resolve() == repo.resolve():
-                continue
-            for etapa_saida in rel["publicadas_saidas"]:
-                # a cópia não rastreada deixada pelo worker no slot bloquearia o checkout;
-                # só é removida se idêntica à publicada
-                f = caminho / etapa_saida
-                if f.is_file() and _git(caminho, "ls-files", "--error-unmatch", etapa_saida, check=False).returncode != 0                         and _lf(f.read_bytes()) == _lf((repo / etapa_saida).read_bytes()):
-                    f.unlink()
-            r = _git(caminho, "checkout", "-q", "--detach", head, check=False)
-            rel["slots"][nome] = "ok" if r.returncode == 0 else r.stderr.strip()[:200]
+    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    em_curso = {(t.get("orcamento") or {}).get("saida") for t in tarefas if t.get("estado") == "EM_EXECUCAO"}
+    for nome, caminho in slots.items():
+        caminho = Path(caminho)
+        if caminho.resolve() == repo.resolve():
+            continue
+        if not rel["publicadas"] and _git(caminho, "rev-parse", "HEAD", check=False).stdout.strip() == head:
+            continue
+        rel["slots"][nome] = _sincronizar_slot(caminho, head, base / "slot_sobras" / nome, em_curso)
     concluidas = {t["etapa"]: t for t in tarefas if t.get("estado") == "CONCLUIDA"}
     for t in _tarefas(fila, paths):
         dep = (t.get("orcamento") or {}).get("depende") or []
