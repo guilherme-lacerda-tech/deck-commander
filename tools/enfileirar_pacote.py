@@ -48,13 +48,27 @@ def main(argv=None) -> int:
         shutil.copyfile(pac / t["spec"], spec)
         orc = {"tipo": "ia_codigo", "spec": str(spec), "oraculo": t["oraculo"], "saida": t["saida"],
                "modelo": t["modelo"], "contexto": t.get("contexto", []), "timeout_s": t.get("timeout_s", 2400)}
+        depende = list(t.get("depende") or [])
+        por_etapa = {x["etapa"]: x for x in fila.listar(paths)}
+        faltam = [d for d in depende if d not in por_etapa]
+        if faltam:
+            print(f"{t['id']}: dependência desconhecida {faltam}; pulado")
+            continue
+        # A liberação é feita por tools/publicar_aprovados.py (PAUSADA -> PENDENTE) quando a saída
+        # da dependência está publicada no repo; aceita refações "<etapa>-rN". Por isso não se usa
+        # fila.dependencias (prenderia a tarefa a um id que falhou e foi refeito).
+        orc["depende"] = depende
+        orc["depende_ids"] = [por_etapa[d]["id"] for d in depende]
         r = fila.pedir(paths, "dc", "pacote", t["id"], prioridade=t.get("prioridade", 0), max_tentativas=4,
                        recurso_preferido=t["recurso"], orcamento=orc)
-        print(f"{t['id']}: {r['estado']} ({t['recurso']})")
+        if depende and r["estado"] == "PENDENTE":
+            # só roda depois que tools/publicar_aprovados.py publicar as saídas das dependências
+            r = fila.pausar(paths, r["id"])
+        print(f"{t['id']}: {r['estado']} ({t['recurso']}){' depende ' + ','.join(depende) if depende else ''}")
     if novos_testes:
         subprocess.run(["git", "add", *novos_testes], cwd=repo, check=True)
         subprocess.run(["git", "commit", "-q", "-m", f"Oráculos importados de {pac.name}"], cwd=repo, check=True)
-        print("ATENÇÃO: atualize os workspaces dos slots (git reset --hard <commit>) para os novos oráculos")
+        print("ATENÇÃO: atualize os workspaces dos slots (git checkout --detach <commit>) para os novos oráculos")
     return 0
 
 

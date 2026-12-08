@@ -1,0 +1,93 @@
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+from dc.native import fila
+from tools import publicar_aprovados as pub
+
+
+def _git(cwd, *a):
+    subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
+
+
+def _repo(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "t@t")
+    _git(repo, "config", "user.name", "t")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_a.py").write_text("def test_a():\n    pass\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    slot = tmp_path / "slot"
+    _git(repo, "worktree", "add", "-q", "--detach", str(slot))
+    return repo, slot
+
+
+def _pedir(paths, etapa, saida, depende=None, deps_ids=None):
+    orc = {"tipo": "ia_codigo", "saida": saida, "oraculo": "tests/test_a.py", "modelo": "m"}
+    if depende:
+        orc["depende"] = depende
+    return fila.pedir(paths, "dc", "pacote", etapa, orcamento=orc, dependencias=deps_ids)
+
+
+def _concluir(paths, t, base, saida, texto):
+    r = fila.reservar(paths, "w", lease_segundos=60)
+    assert r["id"] == t["id"]
+    fila.concluir(paths, t["id"], "w")
+    ap = base / "aprovados" / t["id"] / saida
+    ap.parent.mkdir(parents=True)
+    ap.write_text(texto)
+
+
+def test_publica_atualiza_slot_e_retoma_dependente(tmp_path):
+    repo, slot = _repo(tmp_path)
+    base = tmp_path / "base"
+    paths = SimpleNamespace(state=base / "estado")
+    a = _pedir(paths, "A", "dc/a.py")
+    b = _pedir(paths, "B", "dc/b.py", depende=["A"], deps_ids=[a["id"]])
+    fila.pausar(paths, b["id"])
+    _concluir(paths, a, base, "dc/a.py", "X = 1\n")
+    (slot / "dc").mkdir()
+    (slot / "dc" / "em_curso.py").write_text("nao rastreado\n")
+
+    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+
+    assert rel["publicadas"] == ["A"]
+    assert rel["retomadas"] == ["B"]
+    assert rel["slots"] == {"ps4": "ok"}
+    assert (slot / "dc" / "a.py").read_text() == "X = 1\n"
+    assert (slot / "dc" / "em_curso.py").exists()
+    assert {t["etapa"]: t["estado"] for t in fila.listar(paths)}["B"] == "PENDENTE"
+    # idempotente
+    rel2 = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    assert rel2["publicadas"] == [] and rel2["retomadas"] == []
+
+
+def test_oraculo_falho_no_repo_nao_publica_nem_libera(tmp_path):
+    repo, slot = _repo(tmp_path)
+    base = tmp_path / "base"
+    paths = SimpleNamespace(state=base / "estado")
+    a = _pedir(paths, "A", "dc/a.py")
+    b = _pedir(paths, "B", "dc/b.py", depende=["A"], deps_ids=[a["id"]])
+    fila.pausar(paths, b["id"])
+    _concluir(paths, a, base, "dc/a.py", "X = 1\n")
+
+    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: False)
+
+    assert rel["recusadas"] == ["A"] and rel["publicadas"] == []
+    assert not (repo / "dc" / "a.py").exists()
+    assert rel["retomadas"] == []
+
+
+def test_refacao_rn_satisfaz_dependencia(tmp_path):
+    repo, slot = _repo(tmp_path)
+    base = tmp_path / "base"
+    paths = SimpleNamespace(state=base / "estado")
+    b = _pedir(paths, "B", "dc/b.py", depende=["A"])
+    fila.pausar(paths, b["id"])
+    a2 = _pedir(paths, "A-r2", "dc/a.py")
+    _concluir(paths, a2, base, "dc/a.py", "X = 2\n")
+    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    assert rel["publicadas"] == ["A-r2"] and rel["retomadas"] == ["B"]

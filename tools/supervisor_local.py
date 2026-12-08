@@ -87,6 +87,13 @@ def main() -> int:
                 break
         log(f"gateway {'ok' if gateway_vivo() else 'NAO respondeu'}")
     garantir_varredura_acervo()
+    try:  # publica saídas aprovadas e libera dependentes (idempotente)
+        from tools import publicar_aprovados
+        rel = publicar_aprovados.main_silencioso()
+        if any(rel.get(k) for k in ("publicadas", "recusadas", "retomadas")):
+            log(f"publicacao {rel}")
+    except Exception as e:  # nunca derruba o supervisor
+        log(f"publicacao ERRO {e!r}")
     # o worker só sobe depois de aprovado pelo oráculo (o coordenador cria o marcador)
     if (BASE / "worker_ia.habilitado").exists() and not worker_vivo():
         lancar(["-m", "dc.native.worker_ia", "--loop"], "worker_ia")
