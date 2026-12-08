@@ -161,6 +161,8 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
         if not rel["publicadas"] and _git(caminho, "rev-parse", "HEAD", check=False).stdout.strip() == head:
             continue
         rel["slots"][nome] = _sincronizar_slot(caminho, head, base / "slot_sobras" / nome, em_curso)
+    if (base / "drenagem.json").exists():  # drenagem em curso: não retomar nada (ela retoma ao fim)
+        return rel
     concluidas = {t["etapa"]: t for t in tarefas if t.get("estado") == "CONCLUIDA"}
     for t in _tarefas(fila, paths):
         dep = (t.get("orcamento") or {}).get("depende") or []

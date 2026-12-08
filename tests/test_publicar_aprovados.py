@@ -148,3 +148,17 @@ def test_rota_substituta_publica_ponte_e_libera_dependente_da_antiga(tmp_path):
     assert 'import_module("dc.iso_v2")' in ponte and (slot / "dc" / "iso_velho.py").exists()
     rel2 = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
     assert rel2["pontes"] == [] and rel2["publicadas"] == []
+
+
+def test_nao_retoma_dependente_durante_drenagem(tmp_path):
+    repo, slot = _repo(tmp_path)
+    base = tmp_path / "base"
+    paths = SimpleNamespace(state=base / "estado")
+    a = _pedir(paths, "A", "dc/a.py")
+    b = _pedir(paths, "B", "dc/b.py", depende=["A"])
+    fila.pausar(paths, b["id"])
+    _concluir(paths, a, base, "dc/a.py", "X = 1\n")
+    (base / "drenagem.json").write_text("[]")
+    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    assert rel["publicadas"] == ["A"] and rel["retomadas"] == []
+    assert [t["estado"] for t in fila.listar(paths) if t["etapa"] == "B"] == ["PAUSADA"]
