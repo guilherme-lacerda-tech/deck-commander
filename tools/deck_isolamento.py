@@ -16,9 +16,42 @@ def raiz_container(p):
     return p
 
 
+def uid_externo(uid=None, uid_map=None):
+    """Translate current UID through the immediate parent user namespace.
+    For podman unshare this is the host UID. Reject nested/root identity rather
+    than guessing; the real session path must match that mapped identity.
+    """
+    uid=os.getuid() if uid is None else uid
+    if type(uid) is not int or uid<0:raise ValueError('uid inválido')
+    if uid_map is None:uid_map=Path('/proc/self/uid_map').read_text()
+    matches=[]
+    for line in uid_map.splitlines():
+        try:a,b,n=map(int,line.split())
+        except ValueError as e:raise ValueError('uid_map inválido') from e
+        if min(a,b)<0 or n<=0:raise ValueError('uid_map inválido')
+        if a<=uid<a+n:matches.append(b+uid-a)
+    if len(matches)!=1 or not 0<matches[0]<4294967295:raise ValueError('UID externo não comprovado/não privilegiado')
+    return matches[0]
+
+
+def validar_sessao(session):
+    if not isinstance(session,dict):raise ValueError('sessão inválida')
+    if set(session)-{'DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','PULSE_SERVER','XAUTHORITY','SDL_VIDEODRIVER','SDL_AUDIODRIVER'}:raise ValueError('sessão inválida')
+    if any(not isinstance(v,str) or not v or len(v)>512 or any(ord(c)<32 for c in v) for v in session.values()):raise ValueError('sessão inválida')
+    r=session.get('XDG_RUNTIME_DIR');wayland=session.get('WAYLAND_DISPLAY');pulse=session.get('PULSE_SERVER');display=session.get('DISPLAY')
+    if r:
+        if r!=f'/run/user/{uid_externo()}':raise ValueError('XDG_RUNTIME_DIR inválido')
+        p=Path(r);st=p.lstat()
+        if not stat.S_ISDIR(st.st_mode) or p.resolve()!=p or st.st_uid!=os.getuid():raise ValueError('runtime não pertence ao usuário mapeado')
+    if wayland and (not r or not re.fullmatch(r'wayland-\d+',wayland)):raise ValueError('Wayland inválido')
+    if pulse and (not r or pulse!='unix:'+r+'/pulse/native'):raise ValueError('Pulse remoto não permitido')
+    if display and not re.fullmatch(r':\d+(?:\.\d+)?',display):raise ValueError('DISPLAY não local')
+    return dict(session)
+
+
 def sandbox_argv(bwrap,root,w,*,rootfs=None,disc=None,home=None,session=None,devices=True,readonly=()):
     """Mount approved sources at their original paths; caller supplies exact file list."""
-    root=Path(root); w=Path(w); session=session or {}
+    root=Path(root); w=Path(w); session=validar_sessao(session or {})
     base=[str(bwrap),'--die-with-parent','--unshare-pid','--unshare-net','--unshare-ipc','--unshare-uts','--cap-drop','ALL']
     if rootfs is None:
         base+=['--ro-bind','/','/']
@@ -33,6 +66,7 @@ def sandbox_argv(bwrap,root,w,*,rootfs=None,disc=None,home=None,session=None,dev
         for t in tops:
             if t in ('/dev','/proc','/usr','/etc','/lib','/lib64','/bin','/sbin'):raise ValueError('raiz de montagem proibida: '+t)
         base+=['--ro-bind',str(fs),'/']
+        if session.get('DISPLAY') and not session.get('WAYLAND_DISPLAY') and '/tmp' not in tops:tops.append('/tmp')
         for t in tops:base+=['--tmpfs',t]
         base+=['--ro-bind',str(root),str(root)]
         for p in (disc,*readonly):
@@ -48,18 +82,17 @@ def sandbox_argv(bwrap,root,w,*,rootfs=None,disc=None,home=None,session=None,dev
         runtime=session.get('XDG_RUNTIME_DIR'); wayland=session.get('WAYLAND_DISPLAY')
         if runtime:
             runtime=Path(runtime)
-            if str(runtime)!=f'/run/user/{os.getuid()}':raise ValueError('XDG_RUNTIME_DIR inválido')
             base+=['--dir',str(runtime)]
             if wayland:
                 if not re.fullmatch(r'wayland-\d+',wayland):raise ValueError('Wayland inválido')
                 sock=runtime/wayland
-                if not stat.S_ISSOCK(sock.lstat().st_mode):raise ValueError('socket Wayland ausente')
+                if sock.resolve()!=sock or not stat.S_ISSOCK(sock.lstat().st_mode):raise ValueError('socket Wayland ausente')
                 base+=['--ro-bind',str(sock),str(sock)]
             pulse=session.get('PULSE_SERVER') or 'unix:'+str(runtime/'pulse/native')
             if pulse!='unix:'+str(runtime/'pulse/native'):raise ValueError('Pulse remoto não permitido')
             sock=runtime/'pulse/native'
             if sock.exists():
-                if not stat.S_ISSOCK(sock.lstat().st_mode):raise ValueError('socket Pulse inválido')
+                if sock.resolve()!=sock or not stat.S_ISSOCK(sock.lstat().st_mode):raise ValueError('socket Pulse inválido')
                 base+=['--ro-bind',str(sock),str(sock)]
         xauth=session.get('XAUTHORITY')
         if xauth:
@@ -70,7 +103,7 @@ def sandbox_argv(bwrap,root,w,*,rootfs=None,disc=None,home=None,session=None,dev
         if display and not wayland:
             if not re.fullmatch(r':\d+(?:\.\d+)?',display):raise ValueError('DISPLAY não local')
             sock=Path('/tmp/.X11-unix/X'+display[1:].split('.')[0])
-            if not stat.S_ISSOCK(sock.lstat().st_mode):raise ValueError('socket X11 ausente')
+            if sock.resolve()!=sock or not stat.S_ISSOCK(sock.lstat().st_mode):raise ValueError('socket X11 ausente')
             base+=['--ro-bind',str(sock),str(sock)]
     base+=['--dev','/dev','--proc','/proc','--bind',str(w),str(w),'--chdir',str(root)]
     if devices:
@@ -100,4 +133,63 @@ if h.hexdigest()!=sys.argv[3]:raise RuntimeError('build divergente no namespace'
 # actual write probe is confined to the workspace, no writes attempted to originals
 with open(w+'/.dc-namespace-probe','x') as f:f.write('ok')
 os.unlink(w+'/.dc-namespace-probe')
+'''
+
+
+def dispositivos_pendentes(result,session):
+    """Only gates explicitly requested graphical/audio session resources."""
+    needs=[]
+    if session.get('WAYLAND_DISPLAY'):needs+=['gpu','wayland']
+    elif session.get('DISPLAY'):needs+=['gpu','x11']
+    if session.get('PULSE_SERVER') or session.get('SDL_AUDIODRIVER') in ('pulse','pulseaudio') or session.get('XDG_RUNTIME_DIR') and not session.get('SDL_AUDIODRIVER'):needs.append('pulse')
+    return [k for k in needs if result.get(k,{}).get('ok') is not True]
+
+
+# Probe runs INSIDE exactly the bwrap used by the game. No framebuffer, no input
+# events, no sound playback or game execution; ioctl only reads DRM identity.
+PROBE_DISPOSITIVOS = r'''
+import ctypes, socket, stat
+
+def probe_dispositivos(sessao):
+    def connect_local(path):
+        try:
+            if not stat.S_ISSOCK(os.lstat(path).st_mode):raise ValueError('não é socket')
+            with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+                s.settimeout(2);s.connect(path)
+            return {'ok':True,'nivel':'conexão Unix; não testa autenticação/protocolo'}
+        except (OSError,ValueError) as e:return {'ok':False,'erro':str(e)[:256]}
+    result={'gpu':{'ok':False},'pulse':{'ok':False,'motivo':'sessão não informada'},'wayland':{'ok':False,'motivo':'sessão não informada'},'x11':{'ok':False,'motivo':'sessão não informada'},'snd':{},'input':{}}
+    fd=None
+    try:
+        path='/dev/dri/renderD128'
+        fd=os.open(path,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK)
+        if not stat.S_ISCHR(os.fstat(fd).st_mode):raise ValueError('render node não é dispositivo')
+        class Version(ctypes.Structure):
+            _fields_=[('major',ctypes.c_int),('minor',ctypes.c_int),('patchlevel',ctypes.c_int),('name_len',ctypes.c_size_t),('name',ctypes.c_void_p),('date_len',ctypes.c_size_t),('date',ctypes.c_void_p),('desc_len',ctypes.c_size_t),('desc',ctypes.c_void_p)]
+        buf=ctypes.create_string_buffer(256);v=Version();v.name_len=len(buf);v.name=ctypes.addressof(buf)
+        # Linux generic ioctl encoding (x86-64 Steam Deck); struct size native.
+        request=(3<<30)|(ctypes.sizeof(Version)<<16)|(ord('d')<<8)
+        libc=ctypes.CDLL(None,use_errno=True);libc.ioctl.argtypes=[ctypes.c_int,ctypes.c_ulong,ctypes.c_void_p];libc.ioctl.restype=ctypes.c_int
+        if libc.ioctl(fd,request,ctypes.byref(v))<0:
+            n=ctypes.get_errno();raise OSError(n,os.strerror(n))
+        if not 0<v.name_len<=len(buf):raise ValueError('nome DRM fora do limite')
+        driver=bytes(buf)[:v.name_len].rstrip(b'\x00').decode('ascii','strict')
+        if not driver:raise ValueError('driver DRM vazio')
+        result['gpu']={'ok':True,'driver':driver,'versao':[v.major,v.minor,v.patchlevel],'nivel':'DRM_IOCTL_VERSION; não testa Vulkan nem renderização'}
+    except (OSError,ValueError) as e:result['gpu']={'ok':False,'erro':str(e)[:256]}
+    finally:
+        if fd is not None:os.close(fd)
+    r=sessao.get('XDG_RUNTIME_DIR');wd=sessao.get('WAYLAND_DISPLAY');display=sessao.get('DISPLAY')
+    if r:
+        result['pulse']=connect_local(r+'/pulse/native')
+        if wd:result['wayland']=connect_local(r+'/'+wd)
+    if display and not wd:result['x11']=connect_local('/tmp/.X11-unix/X'+display[1:].split('.')[0])
+    for key in ('snd','input'):
+        try:
+            nodes=sorted(os.listdir('/dev/'+key))[:128]
+            paths=['/dev/'+key+'/'+n for n in nodes]
+            chars=[p for p in paths if stat.S_ISCHR(os.lstat(p).st_mode)]
+            result[key]={'visiveis':len(chars),'legiveis':sum(os.access(p,os.R_OK) for p in chars),'nivel':'visibilidade/permissão; nenhum evento lido'}
+        except OSError as e:result[key]={'visiveis':0,'legiveis':0,'erro':str(e)[:256]}
+    return result
 '''

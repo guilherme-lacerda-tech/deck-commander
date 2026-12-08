@@ -150,7 +150,7 @@ class RunnerDeckPS2:
         return self._ssh(dict(action='preflight',root=self.raiz,jogo=jogo,recursos=self.recursos,sessao=self.sessao,**self._settings()),timeout_s)
 
     def preparar(self,request,preparo,*,autorizacao,timeout_s):
-        if request.get('plano',{}).get('jogo')!='gow1' or type(timeout_s)is not int or not 1<=timeout_s<=14400 or request.get('timeout_s')!=timeout_s:raise ValueError('preparação GoW1/timeout inválido')
+        if request.get('plano',{}).get('jogo') not in identity.JOGOS or type(timeout_s)is not int or not 1<=timeout_s<=14400 or request.get('timeout_s')!=timeout_s:raise ValueError('preparação jogo/timeout inválido')
         p=prep.validar_preparo(preparo)
         if self.cena['state']!='cenas/'+p['cena']+'.state' or self.cena['replay']!='cenas/'+p['cena']+'.inputs':raise ValueError('caminhos de preparação divergentes')
         if p['cena']!=self.cena['cena'] or p['rtc']!=self.cena['rtc'] or p['record_frames']!=self.cena['frames']:raise ValueError('preparação diverge da cena')
@@ -215,8 +215,11 @@ def preflight_namespace(d,root,g,disc_path,binary,provenance,ident):
     with tempfile.TemporaryDirectory(prefix='preflight-',dir=base) as tmp:
         w=Path(tmp);(w/'readonly.json').write_text(json.dumps([str(g),str(disc_path),str(binary),str(provenance),*resources]));sandbox=sandbox_argv(bwrap,root,w,rootfs=fs,disc=disc_path,session=d.get('sessao',{}),readonly=resources)
         python='/usr/bin/python3' if fs else sys.executable
-        subprocess.run([*sandbox,'--',python,'-I','-c',PROBE_V2,str(w),str(binary),ident['build_sha256'],os.readlink('/proc/self/ns/net')],check=True,timeout=60,capture_output=True)
-    return dict(identidade=ident,isolamento_confirmado=True,jogo_executado=False,gpu_testada=False,backend='host-rootfs' if fs else 'dcbuild')
+        session=validar_sessao(d.get('sessao',{}))
+        code=PROBE_V2+PROBE_DISPOSITIVOS+'\nprint(json.dumps(probe_dispositivos(json.loads(sys.argv[5]))))\n'
+        p=subprocess.run([*sandbox,'--',python,'-I','-c',code,str(w),str(binary),ident['build_sha256'],os.readlink('/proc/self/ns/net'),json.dumps(session)],check=True,timeout=60,capture_output=True)
+        dispositivos=json.loads(p.stdout)
+    return dict(identidade=ident,isolamento_confirmado=True,jogo_executado=False,gpu_testada=dispositivos['gpu']['ok'],dispositivos=dispositivos,dispositivos_pendentes=dispositivos_pendentes(dispositivos,session),backend='host-rootfs' if fs else 'dcbuild')
 
 def main(d):
     start=time.monotonic();root=safe(d['root'],kind='dir');j=d['jogo'];g=safe(root/'games'/j,root,'dir');disc_path=resolver_disco(g/'disc.iso',d.get('disc_roots',()));binary=safe(d.get('build_path') or root/'build'/('native-'+j)/'ps2run',root,'file')
@@ -290,7 +293,7 @@ def main(d):
         if src.name in ro:(game/src.name).symlink_to(src,target_is_directory=src.is_dir())
     card=safe(game/(j+'.ps2'),game,'file');preparing=d['action']=='prepare'
     if preparing:
-        if j!='gow1':raise ValueError('preparação apenas GoW1')
+        if j not in JOGOS:raise ValueError('jogo de preparação inválido')
         pp=validar_preparo(d['preparo']);pd=w/'preparo';pd.mkdir();state=pd/(pp['cena']+'.state');replay=pd/(pp['cena']+'.inputs')
         if (g/'cenas'/state.name).exists() or (g/'cenas'/replay.name).exists():raise ValueError('cena existente; não preparar novamente')
         for field,frames in [('pad_boot',pp['boot_frames']),('pad_record',pp['record_frames'])]:
@@ -303,7 +306,7 @@ def main(d):
     # Files inside readonly resource dirs cannot be used as mutable scene inputs.
     before=dict(snapshot);ident.update(jogo=j,run_id=d['run_id'],cena=d['scene']['cena'],roteiro=d['scene'],frames=d['scene']['frames'],rtc=d['scene']['rtc'],aquecimento=d['scene']['aquecimento'],snapshot_sha256=hash_json(snapshot),disc_sha256=snapshot['disc.iso'],state_sha256=None if preparing else sha256(state),replay_sha256=None if preparing else sha256(replay),memcard_sha256=sha256(card),motor='ps2run',certificado=False)
     # No inherited PS2_* values. Keep display/audio session values only; no host home writes.
-    env={k:v for k,v in os.environ.items() if k in ('PATH','LANG','LC_ALL','DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','PULSE_SERVER','DBUS_SESSION_BUS_ADDRESS','LD_LIBRARY_PATH','SDL_VIDEODRIVER','SDL_AUDIODRIVER','XAUTHORITY')}
+    env={k:v for k,v in os.environ.items() if k in ('PATH','LANG','LC_ALL','LD_LIBRARY_PATH')}
     if fs:env.pop('DBUS_SESSION_BUS_ADDRESS',None)
     env.update(d['sessao']);env.update(d['env']);env.update(d['recursos']);env.update(HOME=str(w/'home'),TMPDIR=str(w/'tmp'),XDG_CACHE_HOME=str(w/'xdg-cache'),XDG_CONFIG_HOME=str(w/'xdg-config'),XDG_DATA_HOME=str(w/'xdg-data'),PS2_QUEDAS=str(w/'quedas.log'),PS2_FRAMETIMES=str(w/'frametimes.csv'),PS2_PCSX2GS_SNAP=str(w/'fotos'),PS2_EE_LIVE=str(game/'ee-live'),PS2_VU_LIVE=str(game/'vu1-live'))
     # PS2 switches are read from quick-dir, which is new and empty. Preserve any
@@ -338,6 +341,15 @@ def main(d):
     # Verify effective mount flags in precisely the same sandbox used to launch.
     outside=os.readlink('/proc/self/ns/net');check=PROBE_V2;probe=check+'\n os.execv(sys.argv[5],sys.argv[5:])'.replace('\n ','\n')
     timecheck();subprocess.run([*sandbox,'--',python,'-I','-c',check,str(w),str(binary),d['build_sha256'],outside],env=env,check=True,timeout=min(60,max(1,deadline-time.monotonic())),capture_output=True)
+    if d.get('sessao'):
+        session=validar_sessao(d['sessao'])
+        # Same sandbox, explicit session only. Socket connection is not proof of
+        # protocol authentication or rendering. Do not start the motor if the
+        # required device/socket probe itself fails.
+        code=PROBE_DISPOSITIVOS+'\nimport os,sys,json\nprint(json.dumps(probe_dispositivos(json.loads(sys.argv[1]))))\n'
+        result=subprocess.run([*sandbox,'--',python,'-I','-c',code,json.dumps(session)],env=env,check=True,timeout=min(30,max(1,deadline-time.monotonic())),capture_output=True)
+        devices_report=json.loads(result.stdout);pending=dispositivos_pendentes(devices_report,session)
+        if pending:raise ValueError('dispositivos/sessão indisponíveis: '+','.join(pending))
     if preparing:
         for k in ('PS2_FRAMETIMES','PS2_QUEDAS','PS2_DUMP_AUDIO','PS2_TRACE_ADMA'):env.pop(k,None)
         def phase(name,gd,extra,pad=None):

@@ -54,20 +54,20 @@ def arquivo_preparo(p):
     return dict(bytes=p.stat().st_size,sha256=h.hexdigest())
 
 
-def promover(workspace,game,cena,*,autorizado=False,aceitar_motor_direto=False,validar_script=None):
+def promover(workspace,game,cena,*,autorizado=False,aceitar_motor_direto=False,validar_script=None,jogo='gow1'):
     """Local-only explicit promotion, only after successful direct engine replay.
     Do not invoke automatically; callers must review scenario identity & script replay.py contract.
     Atomic exclusive files; never overwrite a state or input.
     """
-    if autorizado is not True or not re.fullmatch('[A-Za-z0-9_-]{1,64}',cena):raise ValueError('promoção não autorizada')
+    if jogo not in ('gow1','gow2','dmc3','sotc') or autorizado is not True or not re.fullmatch('[A-Za-z0-9_-]{1,64}',cena):raise ValueError('promoção não autorizada')
     w=Path(workspace);g=Path(game)
     if any(not p.is_absolute() or p.resolve()!=p or not p.is_dir() for p in (w,g)):raise ValueError('raízes inválidas')
     # Preparation output must correspond to the known game root of this run.
-    if len(w.parents)<3 or w.parent.name!='dc-runs' or w.parent.parent.name!='work' or g!=w.parent.parent.parent/'games'/'gow1':raise ValueError('origem/destino divergentes')
+    if len(w.parents)<3 or w.parent.name!='dc-runs' or w.parent.parent.name!='work' or g!=w.parent.parent.parent/'games'/jogo:raise ValueError('origem/destino divergentes')
     report=w/'preparacao.json'
     if report.is_symlink() or not report.is_file() or report.stat().st_size>65536:raise ValueError('relatório inválido')
     r=json.loads(report.read_text()); names=[cena+'.state',cena+'.inputs']
-    if r.get('jogo')!='gow1' or r.get('cena')!=cena or r.get('validacao_motor')!=0 or r.get('isolamento_confirmado') is not True or set(r.get('artefatos',{}))!=set(names):raise ValueError('replay não validado')
+    if r.get('jogo')!=jogo or r.get('cena')!=cena or r.get('validacao_motor')!=0 or r.get('isolamento_confirmado') is not True or set(r.get('artefatos',{}))!=set(names):raise ValueError('replay não validado')
     sources=[w/'preparo'/n for n in names]
     if any(arquivo_preparo(p)!=r['artefatos'][p.name] for p in sources):raise ValueError('artefato alterado')
     if validar_script is not None:
