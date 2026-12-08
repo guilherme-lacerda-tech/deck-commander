@@ -126,3 +126,35 @@ def test_nested_psarc(tmp_path):
 def test_nested_psarc_bad_flags(tmp_path):
     p=tmp_path/'x';p.write_bytes(make_psarc([('a',b'a')],flags=4))
     with pytest.raises(ValueError):psarc.inventario(p)
+
+
+def test_gtf_d8r8g8b8_alfa_um(tmp_path):
+    # GoW III INTRO/BOOT*.GTF: formato 0x9E linear, remap 0xA9E4 (alfa ONE); byte D ignorado.
+    raw=bytes([0x12,0x10,0x20,0x30])*4;p=tmp_path/'d.gtf';gtf_file(p,0x9e|0x20,2,2,raw,pitch=8,remap=0xa9e4)
+    out=tmp_path/'d.dds';gtf.converter(p,out);b=out.read_bytes()[128:]
+    assert b==bytes([0x30,0x20,0x10,0xff])*4
+    p2=tmp_path/'e.gtf';gtf_file(p2,0x9e|0x20,2,2,raw,pitch=8,remap=0xaae4)
+    with pytest.raises(ValueError):gtf.converter(p2,tmp_path/'e.dds')
+
+
+def test_wad_v14_popheap_tipos_e_ts(tmp_path):
+    # GoW III real: v0x14 tem PopHeap=21 e textura tipo 13; DDS embutido sem o mip 0, que está no .TS no offset u32 BE +60.
+    dds=bytearray(b'DDS '+struct.pack('<31I',124,0x81007,8,8,32,0,2,*([0]*11),32,4,int.from_bytes(b'DXT1','little'),0,0,0,0,0,0x401008,0,0,0,0))
+    emb=b'\x11'*8   # mip 1 (4x4) = 1 bloco DXT1
+    pay=struct.pack('>HH56sII8s',1,7,b'TXA.dds',0,1,b'\0'*8)+bytes(dds)+emb
+    w=tmp_path/'R_X.WAD';w.write_bytes(tag(20,0,'WAD_R_X',b'12345678')+tag(1,13,'TXA.dds',pay)+tag(21,0,'PopHeap'))
+    t=tmp_path/'R_X.TS';t.write_bytes(b'\x22'*32)   # mip 0 (8x8) = 4 blocos
+    r=wad.ler(w);assert r['versao']==20 and r['entradas'][2]['tag_nome']=='pop_heap' and r['inventario']['textura']['entradas']==1
+    v=wad.texturas_ts(w,t);assert v['vinculo_confirmado'] and v['texturas'][0]['bytes_ts']==32
+    out=wad.extrair_textura(w,t,'TXA.dds',tmp_path/'a.dds');b=(tmp_path/'a.dds').read_bytes()
+    assert b[128:160]==b'\x22'*32 and b[160:]==emb
+    t.write_bytes(b'\x22'*40);assert not wad.texturas_ts(w,t)['vinculo_confirmado']
+
+
+def test_aux_enquadramento(tmp_path):
+    p=tmp_path/'a.AS';p.write_bytes(tag(34,88,'ANM_harpy',b'x'*20));a=wad.identificar_auxiliar(p)
+    assert a['tipo']=='AS' and a['variante']=='anm' and a['estrutura_confirmada']
+    p.write_bytes(tag(34,88,'ANM_h',b'x')+tag(2,0,'GroupStart')+tag(1,22,'TX.dds',b'a')+tag(3,0,'GroupEnd'));a=wad.identificar_auxiliar(p)
+    assert a['variante']=='anm+wad' and a['texturas']==1 and a['estrutura_confirmada']
+    d=tmp_path/'a.DCB';d.write_bytes(b''.join(tag(11+i,11,'DC_WAD_R_X',b'abcd') for i in range(5)));assert wad.identificar_auxiliar(d)['estrutura_confirmada']
+    d.write_bytes(d.read_bytes()[:-3]);assert not wad.identificar_auxiliar(d)['estrutura_confirmada']

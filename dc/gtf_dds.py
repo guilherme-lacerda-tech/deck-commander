@@ -4,7 +4,10 @@ No automatic overwrite; source is read-only. No color correction/upscale.
 """
 import os,struct
 from pathlib import Path
-FORMATS={0x85:('ARGB8',4),0x86:('DXT1',8),0x87:('DXT3',16),0x88:('DXT5',16)}
+FORMATS={0x85:('ARGB8',4),0x86:('DXT1',8),0x87:('DXT3',16),0x88:('DXT5',16),0x9e:('D8R8G8B8',4)}
+# remap aceito por formato: identidade; D8R8G8B8 (intros do GoW III) vem com 0xA9E4 = alfa ONE, demais canais identidade.
+REMAPS={0x85:(0xaae4,),0x86:(0xaae4,),0x87:(0xaae4,),0x88:(0xaae4,),0x9e:(0xa9e4,)}
+RGB32=(0x85,0x9e)
 VERSIONS={0x020101ff,0x020200ff}
 MAX_BYTES=128*1024*1024
 
@@ -26,7 +29,7 @@ def ler(path):
     if any(a[1]>b[0] for a,b in zip(ranges,ranges[1:])):raise ValueError('texturas sobrepostas')
     return {'versao':ver,'bytes_declarados':declared,'texturas':out}
 
-def _grid(w,h,fmt):return (w,h,4) if fmt==0x85 else ((w+3)//4,(h+3)//4,FORMATS[fmt][1])
+def _grid(w,h,fmt):return (w,h,4) if fmt in RGB32 else ((w+3)//4,(h+3)//4,FORMATS[fmt][1])
 def _pot(v):return v>0 and not v&(v-1)
 
 def morton(x,y,w,h):
@@ -47,7 +50,7 @@ def _deswizzle(raw,w,h,n):
     return bytes(out)
 
 def _dds(w,h,mips,base):
-    x,y,n=_grid(w,h,base);compressed=base!=0x85
+    x,y,n=_grid(w,h,base);compressed=base not in RGB32
     flags=0x1007|(0x80000 if compressed else 8)|(0x20000 if mips>1 else 0)
     pf=[32,4,int.from_bytes(FORMATS[base][0].encode(),'little'),0,0,0,0,0] if compressed else [32,0x41,0,32,0xff0000,0xff00,0xff,0xff000000]
     caps=0x1000|(0x400008 if mips>1 else 0)
@@ -67,7 +70,7 @@ def converter(path,destino,*,texture_id=None,linear_mips='auto',argb_ordem='ARGB
         t=next((v for v in textures if v['id']==texture_id),None)
         if t is None:raise ValueError('textura ausente')
     base=t['base'];w=t['largura'];h=t['altura'];m=t['mips']
-    if base not in FORMATS or t['dimensao']!=2 or t['cubemap'] or t['profundidade'] not in (0,1) or t['remap']!=0xaae4:raise ValueError('formato/dimensão/remap não suportado')
+    if base not in FORMATS or t['dimensao']!=2 or t['cubemap'] or t['profundidade'] not in (0,1) or t['remap'] not in REMAPS[base]:raise ValueError('formato/dimensão/remap não suportado')
     if t['tamanho']>max_bytes:raise ValueError('textura excede limite')
     grids=[_grid(max(1,w>>i),max(1,h>>i),base) for i in range(m)]
     rows=[x*n for x,y,n in grids];pitch=t['pitch'];tight=sum(r*y for r,(_,y,_) in zip(rows,grids))
@@ -96,13 +99,14 @@ def converter(path,destino,*,texture_id=None,linear_mips='auto',argb_ordem='ARGB
                 raw=f.read(stride*y)
                 if len(raw)!=stride*y:raise ValueError('textura truncada')
                 if t['linear']:raw=b''.join(raw[i*stride:i*stride+row] for i in range(y))
-                elif base==0x85 or bc_layout=='morton':raw=_deswizzle(raw,x,y,n)
-                if base==0x85:
+                elif base in RGB32 or bc_layout=='morton':raw=_deswizzle(raw,x,y,n)
+                if base in RGB32:
                     b=bytearray(len(raw))
                     if argb_ordem=='ARGB':
                         b[0::4]=raw[3::4];b[1::4]=raw[2::4];b[2::4]=raw[1::4];b[3::4]=raw[0::4]
                     else:
                         b[0::4]=raw[2::4];b[1::4]=raw[1::4];b[2::4]=raw[0::4];b[3::4]=raw[3::4]
+                    if base==0x9e:b[3::4]=bytes([255])*(len(b)//4)  # remap A=ONE: o byte D é ignorado pelo RSX
                     raw=b
                 out.write(raw)
     except BaseException:
