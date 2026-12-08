@@ -54,6 +54,7 @@ def test_nao_refaz_o_que_ja_foi_feito_e_estado(monkeypatch, tmp_path):
 
 
 def test_sombra_pontilhada_vira_translucida():
+    pytest.importorskip("numpy", reason="suavização de sombras requer numpy")
     from PIL import Image
     from dc.texhd import sombra_suave
 
@@ -77,6 +78,7 @@ def test_sombra_pontilhada_vira_translucida():
 
 
 def test_textura_nao_potencia_de_2_ganha_versao_preenchida(tmp_path):
+    pytest.importorskip("numpy", reason="suavização de sombras requer numpy")
     from PIL import Image
     from dc.texhd import _para_pacote
     Image.new("RGB", (64, 24), (10, 200, 10)).save(tmp_path / "o.png")
