@@ -1,0 +1,11 @@
+{
+  "jogo": "gow1",
+  "serial": "SCUS-97399",
+  "observacao": "Caminhos relativos a games/gow1 no Deck. confirmado=false: state/replay ainda não inventariados no Deck (offline); o runner recusa arquivo ausente. Gravar o state com --quick-dir e o replay com --replay a partir do roteiro ferramentas/modelagem/gow1_entra.pad.",
+  "repeticoes": 3,
+  "cenas": [
+    {"confirmado": false, "cena": {"cena": "navio_exploracao", "state": "states/navio_inicio.state", "replay": "replays/navio_exploracao.pad", "frames": 4201, "rtc": 1700000000, "aquecimento": 600, "expect": {"buttons": ["cross"], "sticks": [0]}}},
+    {"confirmado": false, "cena": {"cena": "navio_combate", "state": "states/navio_combate.state", "replay": "replays/navio_combate.pad", "frames": 4201, "rtc": 1700000000, "aquecimento": 600, "expect": {"buttons": ["square", "triangle"], "sticks": [0]}}},
+    {"confirmado": false, "cena": {"cena": "hidra_cutscene", "state": "states/hidra_cutscene.state", "replay": "replays/hidra_cutscene.pad", "frames": 4201, "rtc": 1700000000, "aquecimento": 600, "audio": true}}
+  ]
+}
