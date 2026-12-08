@@ -51,6 +51,7 @@ def test_publica_atualiza_slot_e_retoma_dependente(tmp_path):
     _concluir(paths, a, base, "dc/a.py", "X = 1\n")
     (slot / "dc").mkdir()
     (slot / "dc" / "em_curso.py").write_text("nao rastreado\n")
+    (slot / "dc" / "a.py").write_text("X = 1\n")  # cópia deixada pelo worker
 
     rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
 
