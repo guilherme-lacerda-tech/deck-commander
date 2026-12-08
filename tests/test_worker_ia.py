@@ -215,3 +215,21 @@ def test_refacao_herda_erro_e_codigo_da_rodada_anterior(tmp_path):
     worker_ia.rodada(cfg, "ps4", chamar=chamar, rodar=_fake_rodar())
     p = chamar.chamadas[0]["prompt"]
     assert "return 7" in p and "assert 7 == 1" in p and chamar.chamadas[0]["modelo"] == "ps4-27b"
+
+
+def test_slot_sobrevive_a_excecao_na_rodada(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    cfg = _cfg(tmp_path, repo)
+    parar = threading.Event()
+    chamadas = []
+
+    def rodada_falha(cfg_, slot, chamar=None, rodar=None):
+        chamadas.append(slot)
+        if len(chamadas) >= 3:
+            parar.set()
+        raise ValueError("falha recusada: worker não possui a lease")
+
+    monkeypatch.setattr(worker_ia, "rodada", rodada_falha)
+    slot = next(iter(cfg.slots))
+    worker_ia._rodar_slot(cfg, slot, _fake_chamar(), _fake_rodar(), parar, 0.01)
+    assert len(chamadas) >= 3  # continuou após as exceções em vez de morrer na primeira

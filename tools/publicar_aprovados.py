@@ -106,7 +106,7 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
             if _git(repo, "diff", "--cached", "--quiet", check=False).returncode == 0:
                 continue  # conteúdo já publicado (diferença só de fim de linha)
             _git(repo, "commit", "-q", "-m",
-                 f"Publica {t['etapa']} (IA local {orc.get('modelo')}, oráculo {orc['oraculo']})")
+                 f"Publica {t['etapa']} ({'implementação ChatGPT' if t.get('worker') == 'chatgpt-impl' else 'IA local ' + str(orc.get('modelo'))}, oráculo {orc['oraculo']})")
             rel["publicadas"].append(t["etapa"])
             rel["publicadas_saidas"].append(orc["saida"])
         else:

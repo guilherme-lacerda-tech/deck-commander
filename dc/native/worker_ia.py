@@ -228,21 +228,38 @@ def loop(cfg: Config, *, parar: threading.Event | None = None, chamar: callable,
         if not ok:
             return 2
 
-        threads = []
-        for slot in cfg.slots:
-            t = threading.Thread(target=_rodar_slot, args=(cfg, slot, chamar, rodar, parar, intervalo), daemon=True)
-            threads.append(t)
+        def iniciar(slot):
+            t = threading.Thread(target=_rodar_slot, args=(cfg, slot, chamar, rodar, parar, intervalo),
+                                 daemon=True, name=f"slot-{slot}")
             t.start()
+            return t
 
-        for t in threads:
-            t.join()
+        threads = {slot: iniciar(slot) for slot in cfg.slots}
+        # vigia: um slot cuja thread morreu é relançado (o processo vivo escondia slots parados)
+        while not parar.is_set():
+            for slot, t in list(threads.items()):
+                if not t.is_alive() and not parar.is_set():
+                    print(f"[worker] slot {slot} parado; relançando", file=sys.stderr, flush=True)
+                    threads[slot] = iniciar(slot)
+            if parar.wait(max(intervalo, 1)):
+                break
+        for t in threads.values():
+            t.join(timeout=5)
 
         return 0
 
 
 def _rodar_slot(cfg: Config, slot: str, chamar: callable, rodar: callable, parar: threading.Event, intervalo: float = 30.0):
     while not parar.is_set():
-        r = rodada(cfg, slot, chamar=chamar, rodar=rodar)
+        try:
+            r = rodada(cfg, slot, chamar=chamar, rodar=rodar)
+        except Exception as e:  # ex.: lease perdida durante inferência longa; o slot não pode morrer
+            import traceback
+            print(f"[worker] slot {slot}: {e!r}", file=sys.stderr, flush=True)
+            traceback.print_exc()
+            if parar.wait(intervalo):
+                break
+            continue
         if r is None:
             if parar.wait(intervalo):
                 break
