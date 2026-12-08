@@ -118,6 +118,13 @@ def main() -> int:
             log(f"recuperacao {rel}")
     except Exception as e:
         log(f"recuperacao ERRO {e!r}")
+    try:  # specs revisadas adiadas (aplica só com a etapa ociosa)
+        from tools import specs_pendentes
+        feitos = specs_pendentes.main_silencioso()
+        if feitos:
+            log(f"specs revisadas aplicadas {feitos}")
+    except Exception as e:
+        log(f"specs ERRO {e!r}")
     try:  # caixa OneDrive: respostas do ChatGPT + DECK_COMMANDER_STATUS.md (nunca derruba o supervisor)
         from tools import caixa_onedrive
         for ev in caixa_onedrive.ciclo(gateway_vivo(), worker_vivo()):
