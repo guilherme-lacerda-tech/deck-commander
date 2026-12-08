@@ -55,7 +55,7 @@ def _matar_worker() -> bool:
     if not lock.exists():
         return False
     pid = json.loads(lock.read_text(encoding="utf-8")).get("pid")
-    r = subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True)
+    r = subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True, errors="replace")
     return r.returncode == 0
 
 
