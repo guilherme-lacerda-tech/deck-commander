@@ -16,11 +16,11 @@ def _read(f, offset, size, total):
 def _total(f):
     return os.fstat(f.fileno()).st_size
 
-def _ler(path):
+def ler(path):
     with open(path,'rb') as f:
         total=_total(f)
         magic,ver,comp,end,stride,count,block,flags=struct.unpack('>4sI4sIIIII',_read(f,0,32,total))
-        if magic!=b'PSAR' or ver!=0x10004 or comp not in (b'zlib',b'lzma') or flags & ~3 or stride!=30 or not 1<=count<=100000 or not 256<=block<=65536 or block&(block-1): raise ValueError("PSARC não suportado")
+        if magic!=b'PSAR' or ver!=0x10004 or comp not in (b'zlib',b'lzma') or flags or stride!=30 or not 1<=count<=100000 or not 256<=block<=65536 or block&(block-1): raise ValueError("PSARC não suportado")
         records_end=32+count*stride; width=((block-1).bit_length()+7)//8
         if not records_end<=end<=min(total,LIMIT) or (end-records_end)%width: raise ValueError("TOC inválida")
         lengths=(end-records_end)//width
@@ -38,8 +38,4 @@ def _ler(path):
                 if physical>block or pos+physical>total: raise ValueError("Bloco fora de limites")
                 blocks.append((pos,physical,logical));pos+=physical;remain-=logical
             out.append(dict(tamanho=size,offset=off,blocos=blocks))
-        return dict(compressao=comp.decode('ascii'),bloco=block,entradas=out),flags
-
-
-def ler(path): return _ler(path)[0]
-def ler_com_flags(path): return _ler(path)
+        return dict(compressao=comp.decode('ascii'),bloco=block,entradas=out)
