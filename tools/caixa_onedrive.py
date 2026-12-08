@@ -23,7 +23,10 @@ from pathlib import Path, PurePosixPath
 
 BASE = Path(os.environ.get("DC_RETOMADA_DIR", r"C:\dev\dc-consolida\work\retomada-local"))
 REPO = Path(__file__).resolve().parents[1]
-PASTA = Path(os.environ.get("DC_CAIXA_ONEDRIVE", r"C:\Users\guilh\OneDrive\Imagens"))
+# Pasta local de intercâmbio (não sincronizada): pedidos gerados e respostas baixadas do ChatGPT
+# pelo navegador ficam aqui. O OneDrive recebe só uma cópia do STATUS, se a pasta existir.
+PASTA = Path(os.environ.get("DC_CAIXA_DIR", str(BASE / "intercambio")))
+ONEDRIVE_STATUS = Path(r"C:\Users\guilh\OneDrive\Imagens")
 RE_RESP = re.compile(r"^RESPOSTA_CHATGPT_(\d+)_[A-Za-z0-9_]+\.zip$")
 LIMITE_BYTES = 200 * 1024 * 1024
 TOPO_AUTO = {"specs", "tests", "tarefas.json"}
@@ -222,11 +225,15 @@ def montar_status(base: Path, pasta: Path, gateway_ok: bool, worker_ok: bool, ag
 
 
 def ciclo(gateway_ok: bool, worker_ok: bool) -> list[dict]:
-    if not PASTA.is_dir():
-        return []
+    PASTA.mkdir(parents=True, exist_ok=True)
     eventos = processar_respostas(PASTA, BASE, _importar_real)
     texto = montar_status(BASE, PASTA, gateway_ok, worker_ok)
     _gravar_atomico(PASTA / "DECK_COMMANDER_STATUS.md", texto)
+    if ONEDRIVE_STATUS.is_dir():
+        try:
+            _gravar_atomico(ONEDRIVE_STATUS / "DECK_COMMANDER_STATUS.md", texto)
+        except OSError:
+            pass
     _gravar_atomico(BASE / "DECK_COMMANDER_STATUS.md", texto)
     return eventos
 
