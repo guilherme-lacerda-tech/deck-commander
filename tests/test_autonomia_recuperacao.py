@@ -22,3 +22,18 @@ print(t["id"])
     restarted = fila.reservar(paths, 'novo-processo', recursos={'ollama'}, agora=17)
     assert restarted['id'] == original['id']
     assert restarted['erro'] == 'lease expirado; retomável'
+
+def test_escritores_concorrentes_preservam_todas_tarefas(tmp_path):
+    script = '''from pathlib import Path
+from types import SimpleNamespace
+from dc.native import fila
+import sys
+p=SimpleNamespace(state=Path(sys.argv[1]))
+for i in range(12):
+    fila.pedir(p, "concorrencia", "ps3", sys.argv[2]+"-"+str(i))
+'''
+    processes = [subprocess.Popen([sys.executable,'-c',script,str(tmp_path),str(i)]) for i in range(4)]
+    assert all(p.wait(timeout=30) == 0 for p in processes)
+    records = fila.listar(SimpleNamespace(state=tmp_path))
+    assert len(records) == 48
+    assert len({t['etapa'] for t in records}) == 48
