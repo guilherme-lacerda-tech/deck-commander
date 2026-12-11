@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import sys
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -15,9 +16,19 @@ def git(repo, *args):
     p=subprocess.run(['git','-C',str(repo),*args],capture_output=True,text=True,timeout=30)
     return p.stdout.strip() if p.returncode == 0 else 'indisponível'
 def main():
-    if DEST.exists() or ARCHIVE.exists():
-        raise FileExistsError('handoff ou ZIP já existe; não sobrescrever')
-    DEST.mkdir(parents=False)
+    refresh = '--refresh' in sys.argv[1:]
+    if refresh:
+        if not DEST.is_dir() or not ARCHIVE.is_file():
+            raise FileNotFoundError('snapshot anterior ausente')
+        manifest=DEST/'MANIFESTO_SHA256.txt'
+        lines=manifest.read_text(encoding='utf8').splitlines()
+        expected={line[66:] for line in lines} | {'MANIFESTO_SHA256.txt'}
+        if expected != {f.name for f in DEST.iterdir()} or any(hashlib.sha256((DEST/line[66:]).read_bytes()).hexdigest()!=line[:64] for line in lines):
+            raise ValueError('snapshot anterior foi alterado; não sobrescrever')
+    else:
+        if DEST.exists() or ARCHIVE.exists():
+            raise FileExistsError('handoff ou ZIP já existe; não sobrescrever')
+        DEST.mkdir(parents=False)
     repos=[]
     for root in ROOTS:
         if root.is_dir():
@@ -38,7 +49,7 @@ def main():
      '04_ARQUITETURA_ATUAL':'Fila JSON dc.native.fila; worker dc.native.worker_ia; supervisor tools/supervisor_local.py; planejador dc.native.planejador_local. Há coordenador separado em dc-operacao-nativa com SQLite e runners restritos.',
      '05_EMPRESA_VIRTUAL':'A qualificação dos 122 agentes não é prioridade. Não reativar operação organizacional anterior sem instrução atual.',
      '06_INCIDENTE_AUTONOMIA':'10/12: processo iniciado 22h50, Ollama 11 inferências/582,6 s/0 aprovações, Garlic 5/559 s/1 aprovação. Última inferência 23h48min53s; revisão final 23h50min21s. Cerca de 6h49 sem resultados de desenvolvimento até consulta. Entrega 07h não cumprida.',
-     '07_SEGURANCA_EXECUTOR':'098a958 executa oráculos Python WSL/bubblewrap; ausência de rede, /mnt/c e escrita no código testadas. Limites posteriores são por processo; controle agregado, C/C++, subprocessos e todos os caminhos ainda requerem auditoria. Falha deve fechar sem fallback.',
+     '07_SEGURANCA_EXECUTOR':'098a958 executa oráculos Python WSL/bubblewrap; ausência de rede, /mnt/c e escrita no código testadas. ff3ec4a também isola integração alternativa e limita recursos por processo, tmpfs e saída. Controle agregado, C/C++, subprocessos e todos os caminhos ainda requerem auditoria. Falha deve fechar sem fallback.',
      '08_INFRAESTRUTURA_E_IAS':'Gateway local 127.0.0.1:8091; Ollama qwen3-coder:30b e Garlic ps4-27b observados. Cofre DPAPI e credenciais excluídos. Cloud permanece desativada nesta operação.',
      '09_COMMANDER_PORT_PS2':'Verificar runtime, isolamento e build existentes antes de alterar. GoW1 possui biblioteca GS no Deck; estado de cena e execução não revalidados aqui.',
      '10_COMMANDER_PORT_PS3':'GoW III BCES00510 copiado para área experimental Deck; EBOOT e PARAM.SFO conferidos, não jogo iniciado. PUP não encontrado nos locais então pesquisados. ADDI/ADDIS/ORI são componentes experimentais, não gameplay.',
@@ -53,7 +64,7 @@ def main():
      '19_HANDOFF_EXECUTIVO_CLAUDE':'Recuperar autonomia com tarefas técnicas sustentáveis, oráculos independentes e sandbox completo. O progresso atual é parcial; não prometer ports ou 60 FPS.',
      '20_PROMPT_INICIAL_CLAUDE':'Revise a arquitetura e evidências, preserve dados e testes, corrija ou substitua componentes defeituosos e continue PS3/PS4. Respeite isolamento, licenças e custo zero; não confie em alegações sem prova.',
      '21_VALIDACAO_AUTONOMIA':'A: liberação real observada; B: tentativas e troca de modelo observadas; E: lease em teste isolado; G: duas rodadas reais observadas. F, H completo, I–P e 60 minutos contínuos não demonstrados.',
-     '22_CORRECOES_POS_INCIDENTE':'098a958 isolamento, fff3f90 backlog/planejador limitado, 3285ca1 concorrência, ef3890e ORI corrigido, 1b0d7bd booleanos PS4 corrigidos. Verificar HEAD e alterações ainda não commitadas.',
+     '22_CORRECOES_POS_INCIDENTE':'098a958 isolamento, fff3f90 backlog/planejador limitado, 3285ca1 concorrência, ef3890e ORI corrigido, 1b0d7bd booleanos PS4 corrigidos, ff3ec4a amplia isolamento e registra produtividade. Verificar HEAD e alterações ainda não commitadas.',
      '23_PLANEJADOR_BACKLOG_SUPERVISOR':'planejador_local.py alimenta fila a partir de tarefas declaradas e verifica publicação para dependências; não gera objetivos novos sozinho. recuperar_falhas.py troca modelos até limite, depois registra revisão.',
      '24_RESULTADOS_OPERACAO_ATUAL':'Consulte fila resumida em STATUS_CONSOLIDADO.json. Handoff não é certificação de autonomia, build de jogo ou medição física. Resultados após geração exigem nova coleta.'}
     for name,body in docs.items():
@@ -67,9 +78,9 @@ def main():
         paths=[x for x in out.split('\0') if x and not any(s in x.lower() for s in forbidden)] if out!='indisponível' else []
         inventory.append({'repo':str(root),'tracked_files_filtered':paths,'note':'somente nomes rastreados filtrados; não é inventário completo do disco'})
     (DEST/'INVENTARIO_ARQUIVOS.json').write_text(json.dumps(inventory,ensure_ascii=False,indent=2),encoding='utf-8')
-    files=sorted(DEST.iterdir())
+    files=sorted(f for f in DEST.iterdir() if f.name!='MANIFESTO_SHA256.txt')
     (DEST/'MANIFESTO_SHA256.txt').write_text(''.join(hashlib.sha256(f.read_bytes()).hexdigest()+'  '+f.name+'\n' for f in files),encoding='utf-8')
-    with zipfile.ZipFile(ARCHIVE,'x',compression=zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(ARCHIVE,'w' if refresh else 'x',compression=zipfile.ZIP_DEFLATED) as z:
         for f in sorted(DEST.iterdir()): z.write(f,f.name)
     print(json.dumps({'directory':str(DEST),'zip':str(ARCHIVE),'files':len(list(DEST.iterdir())),'zip_sha256':hashlib.sha256(ARCHIVE.read_bytes()).hexdigest()}))
 if __name__=='__main__': main()
