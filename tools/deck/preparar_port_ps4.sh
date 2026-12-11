@@ -18,7 +18,8 @@ if ! feito ps4_bb_fonte; then
 fi
 if feito ps4_bb_fonte && ! feito ps4_bb_build; then
   distrobox enter dcbuild -- bash -lc '
-    pkgs="sdl3 vulkan-headers vulkan-icd-loader cmake ninja pkgconf git python"
+    pkgs="base-devel cmake ninja pkgconf git python python-gobject gtk4 libadwaita sdl3 vulkan-headers vulkan-icd-loader glslang spirv-headers spirv-cross ffmpeg boost fmt robin-map xxhash zydis miniz protobuf nlohmann-json openssl miniupnpc python-pillow ttf-dejavu libx11"  # lista do README do bloodborne_linux
+    sudo -n pacman -Sy --noconfirm >/dev/null 2>&1; sudo -n pacman -S --needed --noconfirm vulkan-memory-allocator 2>/dev/null || true
     sudo -n pacman -S --needed --noconfirm $pkgs || echo "AVISO: pacman sem sudo -n; seguindo com o que existe"
     cd "'"$SRC"'" && BB_LTO=OFF nice -n 10 bash ./build.sh' && marca ps4_bb_build || echo "FALHA ps4_bb_build (ver $LOG)"
 fi
