@@ -16,8 +16,8 @@ def classificar(cabecalhos: Dict[str, bytes], tamanhos: Dict[str, int]) -> Dict[
         eboot_type = 'desconhecido'
     
     # Verificar presença de arquivos obrigatórios
-    has_eboot = 'eboot.bin' in cabecalhos and cabecalhos['eboot.bin'] is not None
-    has_param_sfo = 'sce_sys/param.sfo' in cabecalhos and cabecalhos['sce_sys/param.sfo'] is not None
+    has_eboot = 'eboot.bin' in cabecalhos and cabecalhos['eboot.bin'] is not None and tamanhos.get('eboot.bin', 0) > 0
+    has_param_sfo = 'sce_sys/param.sfo' in cabecalhos and cabecalhos['sce_sys/param.sfo'] is not None and tamanhos.get('sce_sys/param.sfo', 0) > 0
     
     # Determinar estado geral
     if has_eboot and has_param_sfo:
@@ -26,10 +26,6 @@ def classificar(cabecalhos: Dict[str, bytes], tamanhos: Dict[str, int]) -> Dict[
         elif eboot_type == 'self':
             estado = 'cifrado'
         else:
-            # Se eboot existe mas é desconhecido, e param.sfo existe, 
-            # a especificação diz: 'decifrado' se eboot.bin é ELF e param.sfo existe; 
-            # 'cifrado' se eboot.bin é SELF; 'incompleto' caso contrário.
-            # Como não é ELF nem SELF, é 'incompleto'.
             estado = 'incompleto'
     else:
         estado = 'incompleto'
