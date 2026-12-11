@@ -145,3 +145,12 @@ def test_ancoras_entram_no_prompt_e_no_oraculo_congelado(amb):
     ev = pa.planejar_um(amb.base, amb.slots, chamar=resposta(TESTE_BOM + "\ndef test_ancora_c9():\n    assert True\n"),
                         oraculo=vermelho())
     assert ev["tipo"] == "plano_recusado"
+
+
+def test_cancelada_nao_prende_criterio_e_nova_versao_e_criada(amb):
+    ev = pa.planejar_um(amb.base, amb.slots, chamar=resposta(), oraculo=vermelho())
+    fila.cancelar(amb.paths, ev["tarefa"])
+    assert pa.situacao(amb.base)["PLAN-PS4-X-C1"]["estado"] == "pendente"
+    ev = pa.planejar_um(amb.base, amb.slots, chamar=resposta(TESTE_BOM.replace("0, 0) == 0", "1, 1) == 2")),
+                        oraculo=vermelho())
+    assert ev["versao"] == "PLAN-PS4-X-C1-v2"

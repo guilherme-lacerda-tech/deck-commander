@@ -88,7 +88,8 @@ def situacao(base: Path, rows: list[dict] | None = None) -> dict:
     for o in obj["objetivos"]:
         for k, crit in enumerate(o["criterios"], 1):
             et = _etapa(o["id"], k)
-            mine = [t for t in rows if t.get("projeto") == PROJETO and t.get("etapa", "").startswith(et + "-v")]
+            todas = [t for t in rows if t.get("projeto") == PROJETO and t.get("etapa", "").startswith(et + "-v")]
+            mine = [t for t in todas if t["estado"] != fila.CANCELADA]  # cancelada não prende o critério
             planos = sum(1 for e in ev if e.get("etapa") == et and e.get("tipo") == "plano_enfileirado")
             recusas = sum(1 for e in ev if e.get("etapa") == et and e.get("tipo") == "plano_recusado")
             if any(t["estado"] == fila.CONCLUIDA for t in mine):
@@ -105,7 +106,7 @@ def situacao(base: Path, rows: list[dict] | None = None) -> dict:
             else:
                 st = "pendente"
             res[et] = {"objetivo": o["id"], "plataforma": o["plataforma"], "criterio": crit, "estado": st,
-                       "planos": planos, "recusas": recusas, "versoes": len({_sem_r(t['etapa']) for t in mine})}
+                       "planos": planos, "recusas": recusas, "versoes": len({_sem_r(t['etapa']) for t in todas})}
     return res
 
 
