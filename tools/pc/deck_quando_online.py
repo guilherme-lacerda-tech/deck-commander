@@ -36,7 +36,7 @@ def main() -> int:
         r = ssh(f"mkdir -p {REMOTO}/estado && ls {REMOTO}/estado; systemctl --user is-active commander-preparar")
     except subprocess.TimeoutExpired:
         r = None
-    if r is None or r.returncode not in (0, 3):  # 3 = unit inativa
+    if r is None or r.returncode == 255:  # 255 = falha do ssh; outros códigos vêm do systemctl
         est["deck"] = "offline"
         ESTADO.write_text(json.dumps(est, ensure_ascii=False, indent=1), encoding="utf-8")
         return 0
