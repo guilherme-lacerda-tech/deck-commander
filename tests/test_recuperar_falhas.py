@@ -22,18 +22,18 @@ def test_cria_r2_herdando_erro_e_codigo_e_respeita_rotacao(tmp_path):
     rel = rf.recuperar(tmp_path, {"ps4": slot}, fila)
     assert rel["criadas"] == ["M09-01-x-r2"]
     novo = [t for t in fila.listar(paths) if t["etapa"] == "M09-01-x-r2"][0]
-    assert novo["recurso_preferido"] == "ollama" and novo["orcamento"]["modelo"] == "ollama:qwen3-coder:30b"
+    assert novo["recurso_preferido"] == "nuvem" and novo["orcamento"]["modelo"] == "nuvem:auto"
     assert novo["prioridade"] == 5 and "E boom" in novo["orcamento"]["herda_erro"]
     assert "return 2" in open(novo["orcamento"]["herda_codigo"]).read()
     assert rf.recuperar(tmp_path, {"ps4": slot}, fila)["criadas"] == []   # r2 viva: nada novo
 
 
-def test_r3_vai_para_bonsai_e_apos_r4_vai_para_revisao(tmp_path):
+def test_r3_vai_para_ollama_e_apos_r4_vai_para_revisao(tmp_path):
     paths = SimpleNamespace(state=tmp_path / "estado")
     _falhar(paths, "M09-02-y-r2", recurso="ollama")
     assert rf.recuperar(tmp_path, {}, fila)["criadas"] == ["M09-02-y-r3"]
     t3 = [t for t in fila.listar(paths) if t["etapa"] == "M09-02-y-r3"][0]
-    assert t3["recurso_preferido"] == "ps4" and t3["orcamento"]["modelo"] == "ps4-27b"
+    assert t3["recurso_preferido"] == "ollama" and t3["orcamento"]["modelo"] == "ollama:qwen3-coder:30b"
     _falhar(paths, "M09-03-z-r4", recurso="ollama")
     rel = rf.recuperar(tmp_path, {}, fila)
     assert "M09-03-z" in rel["revisao"] and "M09-03-z-r5" not in rel["criadas"]

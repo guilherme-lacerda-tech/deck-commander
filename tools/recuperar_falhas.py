@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 BASE = Path(os.environ.get("DC_RETOMADA_DIR", r"C:\dev\dc-consolida\work\retomada-local"))
 REPO = Path(__file__).resolve().parents[1]
-ROTACAO = {2: ("ollama", "ollama:qwen3-coder:30b"), 3: ("ps4", "ps4-27b"), 4: ("ollama", "ollama:qwen3-coder:30b")}
+ROTACAO = {2: ("nuvem", "nuvem:auto"), 3: ("ollama", "ollama:qwen3-coder:30b"), 4: ("ps4", "ps4-27b")}  # nuvem grátis no 1º reparo (11/12)
 MAX_RODADA = 4
 
 
