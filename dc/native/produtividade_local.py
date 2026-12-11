@@ -30,7 +30,7 @@ def atualizar(base: Path, slots: dict[str, Path]):
                 except (ValueError,TypeError): continue
                 if item.get('tipo')=='ia_local': metrics.append(item)
     lanes=[]
-    for slot in ('ollama','ps4'):
+    for slot in ('ollama','ps4','nuvem'):
         lane=[m for m in metrics if m.get('equipamento')==slot]
         last=max(lane,key=lambda m:m.get('ts',0)) if lane else None
         running=next((x for x in active if x.get('worker')=='worker_ia:'+slot),None)

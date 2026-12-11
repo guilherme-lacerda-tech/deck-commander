@@ -21,7 +21,7 @@ def _diretriz_local() -> str:
     """Política persistente anexada aos prompts, sem depender do Codex."""
     configured = os.environ.get(
         "DC_LOCAL_DIRECTIVE",
-        r"C:\dev\dc-operacao-nativa\DIRETRIZ_OPERACAO_LOCAL_AUTONOMA.md",
+        str(Path(__file__).resolve().parents[2] / "docs" / "DIRETRIZ_OPERACAO.md"),
     )
     try:
         text = Path(configured).read_text(encoding="utf-8")

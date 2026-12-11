@@ -100,7 +100,10 @@ def chamar(modelo: str, prompt: str, *, url: str = "http://127.0.0.1:8091/v1/cha
     }
     """
     import time
-    
+
+    if modelo.startswith(("nuvem", "gemini:", "openrouter:")):
+        from dc.native import ia_nuvem  # trabalhador gratuito da internet (cadeia com troca automática)
+        return ia_nuvem.chamar(modelo, prompt, timeout=timeout)
     start_time = time.time()
     
     payload = {

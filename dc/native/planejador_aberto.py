@@ -29,7 +29,7 @@ from dc.native import fila
 
 REPO = Path(__file__).resolve().parents[2]
 OBJETIVOS = REPO / "specs" / "objetivos_produto.json"
-MODELOS = {"ollama": "ollama:qwen3-coder:30b", "ps4": "ps4-27b"}
+MODELOS = {"ollama": "ollama:qwen3-coder:30b", "ps4": "ps4-27b", "nuvem": "nuvem:auto"}
 PLANOS_POR_CRITERIO = 2
 PROJETO = "operacao-autonoma"
 IMPORTS_OK = {"pytest", "math", "struct", "json", "re", "io", "itertools", "collections", "dataclasses",
@@ -275,7 +275,9 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
         return ev
     o, k, et = esc
     implementador = "ps4" if (o["plataforma"] == "ps4" and "ps4" in livres) else livres[0]
-    planejador = next((s for s in MODELOS if s != implementador and s in slots), implementador)
+    # a nuvem escreve as melhores especificações e é rápida; senão, outro slot local
+    ordem = ["nuvem", "ollama", "ps4"]
+    planejador = next((s for s in ordem if s != implementador and s in slots and s in MODELOS), implementador)
     repo_impl = Path(slots[implementador])
     atual = REPO / o["modulo"]  # só código PUBLICADO; o slot pode ter sobras de tentativas reprovadas/canceladas
     codigo_atual = atual.read_text(encoding="utf-8") if atual.is_file() else None
