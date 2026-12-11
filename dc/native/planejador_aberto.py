@@ -158,10 +158,11 @@ def montar_prompt(o: dict, k: int, codigo_atual: str | None, erro_anterior: str 
          f"```python\n{ancoras(o, k)}\n```" if o.get("ancoras") else "") +
         "\nREGRAS DO TESTE: só pytest e biblioteca padrão pura (math, struct, json, re, io, itertools, collections,"
         " dataclasses, typing, hashlib, statistics, base64, binascii, zlib); proibido open/os/sys/subprocess/socket/"
-        "pathlib/eval/exec; dados de entrada literais no próprio teste; de 2 a 8 funções test_*; valores esperados"
+        "pathlib/eval/exec; dados de entrada literais no próprio teste; de 2 a 5 funções test_* curtas; valores esperados"
         " calculados à mão e coerentes com a descrição (confira a aritmética); o teste DEVE falhar com o código atual"
         " e passar com uma implementação correta; inclua também verificações dos critérios já atendidos."
-        "\n\nRESPONDA EXATAMENTE com dois blocos e nada mais:\n```spec\n<especificação em português, objetiva,"
+        "\n\nSEJA CONCISO (limite de tokens): spec com no máximo 12 linhas; sem comentários no teste."
+        "\nRESPONDA EXATAMENTE com dois blocos e nada mais:\n```spec\n<especificação em português, objetiva,"
         " com assinaturas e casos limite>\n```\n```python\n<arquivo de teste completo>\n```")
     return "\n".join(partes)
 
