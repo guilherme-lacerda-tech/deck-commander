@@ -4,6 +4,7 @@ def validar_segmentos(segmentos):
     
     valid_perms = {'r', 'w', 'x'}
     seen = set()
+    intervals = []
     
     for seg in segmentos:
         if len(seg) != 3:
@@ -35,20 +36,20 @@ def validar_segmentos(segmentos):
         if 'w' in perms and 'x' in perms:
             raise ValueError("Permissão wx não permitida")
         
+        if (addr, size, perms) in seen:
+            raise ValueError("Segmentos sobrepostos não permitidos")
+        
         seen.add((addr, size, perms))
+        intervals.append((addr, addr + size, perms))
     
-    # Verificar sobreposição entre segmentos graváveis e executáveis
-    for i in range(len(segmentos)):
-        addr1, size1, perms1 = segmentos[i]
-        for j in range(i + 1, len(segmentos)):
-            addr2, size2, perms2 = segmentos[j]
+    # Verificar sobreposição entre segmentos
+    for i in range(len(intervals)):
+        addr1, end1, perms1 = intervals[i]
+        for j in range(i + 1, len(intervals)):
+            addr2, end2, perms2 = intervals[j]
             
-            # Verificar se há sobreposição
-            if addr1 < addr2 + size2 and addr2 < addr1 + size1:
-                # Se um é gravável e o outro executável, rejeitar
-                if 'w' in perms1 and 'x' in perms2:
-                    raise ValueError("Sobreposição entre segmento gravável e executável")
-                if 'w' in perms2 and 'x' in perms1:
-                    raise ValueError("Sobreposição entre segmento gravável e executável")
+            # Verificar se há sobreposição (intervalos abertos)
+            if addr1 < end2 and addr2 < end1:
+                raise ValueError("Segmentos sobrepostos não permitidos")
     
     return True
