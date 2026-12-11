@@ -195,6 +195,27 @@
         "r = responder('ps4', ['jogos'], {'jogos_ps4': [{'titulo': 'Bloodborne', 'id': 'CUSA03173'}, {'titulo': 'X', 'id': 'CUSA1'}]})\nassert 'Bloodborne (CUSA03173)' in r['texto'] and 'X (CUSA1)' in r['texto'] and r['acao'] is None\nassert 'nenhum' in responder('ps4', ['JOGOS'], {})['texto'].lower()",
         "r = responder('ps3', [], {'ps3_cobertura': 0.25})\nassert 'PS3' in r['texto'] and '25%' in r['texto'] and r['acao'] is None\nassert 'sem medição' in responder('ps3', ['status'], {})['texto']\nassert 'Uso' in responder('ps3', ['voar'], {})['texto'] and 'Uso' in responder('ps4', ['voar'], {})['texto']\nwith pytest.raises(ValueError):\n    responder('xbox', [], {})"
       ]
+    },
+    {
+      "id": "ACERVO-PS",
+      "plataforma": "ps4",
+      "marco": 13,
+      "modulo": "dc/acervo_ps.py",
+      "contexto": [],
+      "funcao": "formato",
+      "descricao": "Acervo particular: classificar downloads de PS3/PS4 e acompanhar o estado até a fila do Commander Port, separado da execução. Só caminhos e dicionários (não abre arquivos). formato(caminhos: list[str]) -> dict | None: caminhos relativos com '/' (comparação de nomes sem diferenciar maiúsculas). Regras em ordem: (a) existe 'X/eboot.bin' e 'X/sce_sys/param.sfo' com o mesmo prefixo X (X pode ser vazio) => {'console': 'ps4', 'formato': 'ps4_pasta', 'raiz': X} (raiz sem barra final; '' se na raiz); (b) existe 'X/PS3_GAME/USRDIR/EBOOT.BIN' => {'console': 'ps3', 'formato': 'ps3_pasta', 'raiz': X}; (c) algum arquivo termina em '.pkg' => console 'ps4' se o nome contém 'cusa', 'ps3' se contém 'npub'/'npeb'/'bles'/'bces'/'blus'/'bcus', senão None; formato '<console>_pkg', raiz = o caminho do primeiro .pkg em ordem alfabética; (d) algum '.iso' com 'ps3' ou 'bles'/'blus'/'bces'/'bcus' no caminho => {'console': 'ps3', 'formato': 'ps3_iso', 'raiz': esse caminho}; senão None. estado_port(formato: str | None, integro: bool) -> str: se not integro => 'integridade_falhou'; formato None => 'aguardando_analise'; 'ps4_pasta' ou 'ps3_pasta' => 'aguardando_analise_port'; 'ps3_iso' => 'aguardando_extracao'; formatos '_pkg' => 'aguardando_componentes' (PKG não é aberto nem decifrado pelo Commander); outro texto => ValueError. conferir(esperado: dict[str, str], atual: dict[str, str]) -> dict: mapas caminho->sha256; devolve {'ok': bool, 'faltando': sorted list, 'divergentes': sorted list, 'extras': sorted list}; ok só se as três listas estiverem vazias.",
+      "criterios": [
+        "formato() reconhece dump PS4 em pasta e PS3 em pasta, inclusive dentro de subpasta",
+        "formato() reconhece PKG e ISO de PS3/PS4 pelo nome e devolve None quando não sabe",
+        "estado_port() separa integridade, análise, extração e componentes; rejeita formato desconhecido",
+        "conferir() aponta faltando, divergentes e extras"
+      ],
+      "ancoras": [
+        "from dc.acervo_ps import formato\nassert formato(['Bloodborne/eboot.bin', 'Bloodborne/sce_sys/param.sfo', 'Bloodborne/sce_module/libc.prx']) == {'console': 'ps4', 'formato': 'ps4_pasta', 'raiz': 'Bloodborne'}\nassert formato(['EBOOT.BIN', 'SCE_SYS/PARAM.SFO']) == {'console': 'ps4', 'formato': 'ps4_pasta', 'raiz': ''}\nassert formato(['GoW3 [BCES00510]/PS3_GAME/USRDIR/EBOOT.BIN', 'GoW3 [BCES00510]/PS3_GAME/PARAM.SFO']) == {'console': 'ps3', 'formato': 'ps3_pasta', 'raiz': 'GoW3 [BCES00510]'}",
+        "assert formato(['a/x/eboot.bin', 'b/sce_sys/param.sfo']) is None\nassert formato(['jogo/EP9000-CUSA03173-A0109.pkg']) == {'console': 'ps4', 'formato': 'ps4_pkg', 'raiz': 'jogo/EP9000-CUSA03173-A0109.pkg'}\nassert formato(['NPUB30001.pkg'])['formato'] == 'ps3_pkg'\nassert formato(['x/BLES01807.iso']) == {'console': 'ps3', 'formato': 'ps3_iso', 'raiz': 'x/BLES01807.iso'}\nassert formato(['leia.txt', 'disco.iso']) is None and formato(['outro.pkg']) is None",
+        "from dc.acervo_ps import estado_port\nassert estado_port('ps4_pasta', True) == 'aguardando_analise_port' and estado_port('ps3_pasta', True) == 'aguardando_analise_port'\nassert estado_port('ps4_pkg', True) == 'aguardando_componentes' and estado_port('ps3_pkg', True) == 'aguardando_componentes'\nassert estado_port('ps3_iso', True) == 'aguardando_extracao' and estado_port(None, True) == 'aguardando_analise'\nassert estado_port('ps4_pasta', False) == 'integridade_falhou'\nwith pytest.raises(ValueError):\n    estado_port('xbox_iso', True)",
+        "from dc.acervo_ps import conferir\nassert conferir({'a': '1', 'b': '2'}, {'a': '1', 'b': '2'}) == {'ok': True, 'faltando': [], 'divergentes': [], 'extras': []}\nassert conferir({'b': '2', 'a': '1', 'c': '3'}, {'a': '9', 'd': '4', 'b': '2'}) == {'ok': False, 'faltando': ['c'], 'divergentes': ['a'], 'extras': ['d']}"
+      ]
     }
   ]
 }
