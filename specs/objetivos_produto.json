@@ -134,6 +134,46 @@
         "EMU = {'escala': 2, 'fps_medio': 60.0, 'low_1pct': 55.0, 'duracao_s': 120.0, 'cena': 'navio'}\nassert comparar(dict(EMU, cena='menu'), EMU)['veredito'] == 'invalido'\nassert comparar(EMU, dict(EMU, duracao_s=30.0))['veredito'] == 'invalido'",
         "EMU = {'escala': 2, 'fps_medio': 60.0, 'low_1pct': 55.0, 'duracao_s': 120.0, 'cena': 'navio'}\nwith pytest.raises(ValueError):\n    comparar({'escala': 2}, EMU)\nwith pytest.raises(ValueError):\n    comparar(dict(EMU, fps_medio='60'), EMU)"
       ]
+    },
+    {
+      "id": "PS4-BBINI",
+      "plataforma": "ps4",
+      "marco": 11,
+      "modulo": "dc/ps4/bbport_ini.py",
+      "contexto": [],
+      "funcao": "mesclar",
+      "descricao": "Ajustar o bbport.ini do port do Bloodborne no Deck sem destruir o arquivo do usuário. Formato: linhas 'chave=valor' (espaços em volta do '=' são permitidos), comentários começando com '#' ou ';', linhas vazias e cabeçalhos '[secao]' são preservados como estão. ler(texto) -> dict chave->valor (str, sem espaços nas pontas; a última ocorrência vence). mesclar(texto, novos: dict) -> str: troca o valor das chaves existentes NA MESMA LINHA (formato 'chave=valor', sem espaços), preserva todas as outras linhas e a ordem, e acrescenta as chaves ausentes no fim, uma por linha, na ordem de inserção do dict; o resultado termina com '\\n'. perfil_deck(nivel) -> dict: 'minimo' => {'output_res': '960x540'}, 'baixo' => {'output_res': '1280x720'}, 'medio' => {'output_res': '1280x800'}; outro nível => ValueError.",
+      "criterios": [
+        "ler() entende espaços, comentários, seções e última ocorrência",
+        "mesclar() troca valores existentes na mesma linha e preserva comentários e ordem",
+        "mesclar() acrescenta chaves ausentes no fim e o texto termina com quebra de linha",
+        "perfil_deck() devolve a resolução por nível e recusa nível desconhecido"
+      ],
+      "ancoras": [
+        "from dc.ps4.bbport_ini import ler\nassert ler('# c\\n[geral]\\noutput_res = 1920x1080\\n; x\\nfoo=1\\nfoo=2\\n\\n') == {'output_res': '1920x1080', 'foo': '2'}",
+        "t = '# meu ini\\noutput_res = 1920x1080\\nvsync=1\\n'\nassert mesclar(t, {'output_res': '960x540'}) == '# meu ini\\noutput_res=960x540\\nvsync=1\\n'",
+        "assert mesclar('a=1', {'b': '2', 'c': '3'}) == 'a=1\\nb=2\\nc=3\\n'\nassert mesclar('', {'x': 'y'}) == 'x=y\\n'",
+        "from dc.ps4.bbport_ini import perfil_deck\nassert perfil_deck('minimo') == {'output_res': '960x540'} and perfil_deck('baixo') == {'output_res': '1280x720'}\nwith pytest.raises(ValueError):\n    perfil_deck('ultra')"
+      ]
+    },
+    {
+      "id": "PS4-BBAJUSTE",
+      "plataforma": "ps4",
+      "marco": 11,
+      "modulo": "dc/ps4/ajuste_deck.py",
+      "contexto": [],
+      "funcao": "recomendar",
+      "descricao": "Depois de cada sessão do Bloodborne no Deck, decidir se o perfil gráfico precisa baixar. Níveis do mais pesado ao mais leve: 'medio', 'baixo', 'minimo'. recomendar(log: str, nivel: str, fps_medio: float | None = None) -> dict {'nivel': str | None, 'motivo': str}. Regras em ordem: (1) nível desconhecido => ValueError; (2) se o log tem uma linha contendo 'Texture cache: memory pressure' e essa linha contém 'critical' (sem diferenciar maiúsculas), ou se o log contém 'VK_ERROR_OUT_OF_DEVICE_MEMORY' => baixar um nível com motivo contendo 'memoria'; (3) senão, se fps_medio não é None e fps_medio < 25 => baixar um nível com motivo contendo 'fps'; (4) senão manter (nivel igual ao atual, motivo 'ok'). Se for preciso baixar e já está em 'minimo' => nivel None e motivo contendo 'sem nivel'.",
+      "criterios": [
+        "pressão crítica de memória ou falta de memória de vídeo baixa um nível",
+        "fps médio abaixo de 25 baixa um nível; sem problema mantém",
+        "no nível mínimo devolve None com motivo; nível desconhecido levanta ValueError"
+      ],
+      "ancoras": [
+        "r = recomendar('[GPU] Texture cache: memory pressure, 900 MB (CRITICAL)\\n', 'medio')\nassert r['nivel'] == 'baixo' and 'memoria' in r['motivo']\nassert recomendar('x VK_ERROR_OUT_OF_DEVICE_MEMORY y', 'baixo')['nivel'] == 'minimo'\nassert recomendar('Texture cache: memory pressure, 100 MB (low)', 'medio', 40.0)['nivel'] == 'medio'",
+        "assert recomendar('', 'medio', 20.0)['nivel'] == 'baixo' and 'fps' in recomendar('', 'medio', 20.0)['motivo']\nassert recomendar('', 'baixo', 30.0) == {'nivel': 'baixo', 'motivo': 'ok'}\nassert recomendar('', 'baixo')['nivel'] == 'baixo'",
+        "r = recomendar('', 'minimo', 10.0)\nassert r['nivel'] is None and 'sem nivel' in r['motivo']\nwith pytest.raises(ValueError):\n    recomendar('', 'alto')"
+      ]
     }
   ]
 }
