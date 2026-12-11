@@ -43,7 +43,7 @@ def amb(tmp_path, monkeypatch):
 
 
 def resposta(teste=TESTE_BOM):
-    return lambda modelo, prompt, **k: {"texto": f"```spec\nfaça soma\n```\n```python\n{teste}```", "modelo": modelo}
+    return lambda modelo, prompt, **k: {"texto": f"```spec\nImplemente soma(a, b) que devolve a soma de inteiros e rejeita tipos inválidos com TypeError.\n```\n```python\n{teste}```", "modelo": modelo}
 
 
 def vermelho(rc=1):

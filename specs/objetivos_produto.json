@@ -1,8 +1,13 @@
 {
   "schema": "dc.objetivos.v1",
   "atualizado": "2026-12-11",
-  "nota": "Objetivos persistentes do produto para o planejador aberto. Cada critério vira, no máximo, poucas tarefas verificáveis. Editar aqui muda o que as IAs locais desenvolvem; não exige Claude/Codex.",
-  "pesos": {"ps4": 60, "ps3": 25, "ps2": 10, "outros": 5},
+  "nota": "Objetivos persistentes do produto para o planejador aberto. Cada critério vira, no máximo, poucas tarefas verificáveis. Editar aqui muda o que as IAs locais desenvolvem; não exige Claude/Codex. 'ancoras' são asserções verdadeiras revisadas por humano/Claude, anexadas a todo teste gerado: o modelo planejador não consegue congelar um oráculo que as contradiga.",
+  "pesos": {
+    "ps4": 60,
+    "ps3": 25,
+    "ps2": 10,
+    "outros": 5
+  },
   "objetivos": [
     {
       "id": "PS4-DUMP",
@@ -16,6 +21,13 @@
         "eboot.bin com cabeçalho SELF => estado 'cifrado', eboot 'self' (não tentar decifrar)",
         "falta eboot.bin ou sce_sys/param.sfo => estado 'incompleto' e 'faltando' lista exatamente os ausentes em ordem alfabética; tamanho 0 conta como ausente",
         "cabeçalho com menos de 4 bytes ou magia desconhecida => eboot 'desconhecido' e estado 'incompleto'; entradas de tipo errado levantam TypeError"
+      ],
+      "funcao": "classificar",
+      "ancoras": [
+        "r = classificar({'eboot.bin': b'\\x7fELF\\x02\\x01', 'sce_sys/param.sfo': b'\\x00PSF'}, {'eboot.bin': 10, 'sce_sys/param.sfo': 5})\nassert (r['estado'], r['eboot'], r['faltando']) == ('decifrado', 'elf', [])",
+        "r = classificar({'eboot.bin': b'\\x4f\\x15\\x3d\\x1d\\x00', 'sce_sys/param.sfo': b'\\x00PSF'}, {'eboot.bin': 10, 'sce_sys/param.sfo': 5})\nassert (r['estado'], r['eboot']) == ('cifrado', 'self')",
+        "r = classificar({'eboot.bin': b'\\x7fELF'}, {'eboot.bin': 10})\nassert (r['estado'], r['eboot'], r['faltando']) == ('incompleto', 'elf', ['sce_sys/param.sfo'])\nr = classificar({'eboot.bin': b'\\x7fELF', 'sce_sys/param.sfo': b'\\x00PSF'}, {'eboot.bin': 10, 'sce_sys/param.sfo': 0})\nassert r['faltando'] == ['sce_sys/param.sfo'] and r['estado'] == 'incompleto'\nr = classificar({}, {})\nassert (r['eboot'], r['faltando']) == ('ausente', ['eboot.bin', 'sce_sys/param.sfo'])",
+        "r = classificar({'eboot.bin': b'\\x7fE', 'sce_sys/param.sfo': b'\\x00PSF'}, {'eboot.bin': 2, 'sce_sys/param.sfo': 5})\nassert (r['estado'], r['eboot']) == ('incompleto', 'desconhecido')\nwith pytest.raises(TypeError):\n    classificar([], {})"
       ]
     },
     {
@@ -30,6 +42,13 @@
         "perfil, log ('<perfil>/runtime.log') e mangohud_csv_dir ('<perfil>/bench') derivados de raiz_perfil, title_id e versao; duas versões do mesmo jogo nunca compartilham perfil",
         "env contém MANGOHUD, MANGOHUD_CONFIG (com output_folder e autostart_log=1) e HOME isolado; não herda nenhuma variável do processo atual",
         "title_id inválido (não casa ^[A-Z]{4}[0-9]{5}$) ou caminhos com '..' levantam ValueError"
+      ],
+      "funcao": "plano",
+      "ancoras": [
+        "jogo = {'title_id': 'CUSA03173', 'versao': '01.09', 'pasta': '/g/bb'}\nrt = {'executavel': '/rt/bbport', 'versoes_aceitas': ['01.09'], 'nome': 'bbport'}\nwith pytest.raises(ValueError, match='01.00'):\n    plano(dict(jogo, versao='01.00'), rt, '/p')",
+        "jogo = {'title_id': 'CUSA03173', 'versao': '01.09', 'pasta': '/g/bb'}\nrt = {'executavel': '/rt/bbport', 'versoes_aceitas': ['01.09', '01.00'], 'nome': 'bbport'}\np = plano(jogo, rt, '/p')\nassert p['perfil'] == '/p/CUSA03173/01.09' and p['log'] == '/p/CUSA03173/01.09/runtime.log'\nassert p['mangohud_csv_dir'] == '/p/CUSA03173/01.09/bench'\nassert p['argv'] == ['/rt/bbport', '/g/bb/eboot.bin']\nassert plano(dict(jogo, versao='01.00'), rt, '/p')['perfil'] != p['perfil']",
+        "jogo = {'title_id': 'CUSA03173', 'versao': '01.09', 'pasta': '/g/bb'}\nrt = {'executavel': '/rt/bbport', 'versoes_aceitas': ['01.09'], 'nome': 'bbport'}\ne = plano(jogo, rt, '/p')['env']\nassert e['MANGOHUD'] == '1' and e['HOME'] == '/p/CUSA03173/01.09/home'\nassert 'output_folder=/p/CUSA03173/01.09/bench' in e['MANGOHUD_CONFIG'] and 'autostart_log=1' in e['MANGOHUD_CONFIG']\nassert 'PATH' not in e and 'USERPROFILE' not in e",
+        "rt = {'executavel': '/rt/bbport', 'versoes_aceitas': ['01.09'], 'nome': 'bbport'}\nwith pytest.raises(ValueError):\n    plano({'title_id': 'XX1', 'versao': '01.09', 'pasta': '/g/bb'}, rt, '/p')\nwith pytest.raises(ValueError):\n    plano({'title_id': 'CUSA03173', 'versao': '01.09', 'pasta': '/g/../etc'}, rt, '/p')"
       ]
     },
     {
@@ -44,6 +63,13 @@
         "nao_implementadas agrega por função, ordena por contagem desc e nome asc, casa as palavras-chave sem diferenciar maiúsculas",
         "fatal é a primeira linha Critical completa (sem quebra de linha) ou None",
         "linhas fora do formato contam em linhas_invalidas e não quebram a análise; entrada não-str levanta TypeError"
+      ],
+      "funcao": "analisar",
+      "ancoras": [
+        "LOG = ('[Lib.GnmDriver] <Warning> gnmdriver.cpp:120 sceGnmSubmitDone: called\\n[Lib.Kernel] <Error> memory.cpp:10 sceKernelFoo: unimplemented\\n'\n       '[Lib.Kernel] <Error> memory.cpp:11 sceKernelFoo: Unimplemented flag\\n[Lib.Pad] <Info> pad.cpp:5 scePadBar: STUB\\n\\nlixo sem formato\\n'\n       '[Core] <Critical> emu.cpp:1 Run: crash at 0x1\\n')\nr = analisar(LOG)\nassert r['por_nivel'] == {'Warning': 1, 'Error': 2, 'Info': 1, 'Critical': 1}\nassert r['por_classe'] == {'Lib.GnmDriver': 1, 'Lib.Kernel': 2, 'Lib.Pad': 1, 'Core': 1}",
+        "r = analisar('[Lib.Pad] <Info> pad.cpp:5 scePadBar: STUB\\n[Lib.Kernel] <Error> m.cpp:10 sceKernelFoo: unimplemented\\n[Lib.Kernel] <Error> m.cpp:11 sceKernelFoo: Not Implemented\\n[Lib.A] <Info> a.cpp:1 sceA: ok\\n')\nassert [tuple(x) for x in r['nao_implementadas']] == [('sceKernelFoo', 2), ('scePadBar', 1)]",
+        "r = analisar('[A] <Info> a.cpp:1 f: ok\\n[Core] <Critical> emu.cpp:1 Run: crash at 0x1\\n[Core] <Critical> emu.cpp:2 Run: segundo\\n')\nassert r['fatal'] == '[Core] <Critical> emu.cpp:1 Run: crash at 0x1'\nassert analisar('[A] <Info> a.cpp:1 f: ok')['fatal'] is None",
+        "r = analisar('lixo\\n[A] <Info> a.cpp:1 f: ok\\n\\n')\nassert r['linhas_invalidas'] == 1 and r['por_nivel'] == {'Info': 1}\nwith pytest.raises(TypeError):\n    analisar(b'x')"
       ]
     },
     {
@@ -58,6 +84,13 @@
         "fps_medio, frametime_p99_ms e low_1pct corretos para amostras conhecidas (arredondar a 2 casas)",
         "duração vem de elapsed (ns) entre primeira e última amostra; captura curta ou com menos de 100 amostras => valido False e motivo explicando",
         "temperaturas máximas; colunas ausentes resultam em None; texto sem cabeçalho de amostras levanta ValueError"
+      ],
+      "funcao": "resumir",
+      "ancoras": [
+        "def csv(fts, passo_s, cols='fps,frametime,cpu_load,cpu_temp,gpu_temp,elapsed'):\n    linhas = ['os,cpu,gpu', 'Linux,zen2,rdna2', cols]\n    for i, ft in enumerate(fts):\n        v = {'fps': round(1000 / ft, 1), 'frametime': ft, 'cpu_load': 50, 'cpu_temp': 80 if i == 5 else 70, 'gpu_temp': 60, 'elapsed': int(i * passo_s * 1e9)}\n        linhas.append(','.join(str(v[c]) for c in cols.split(',')))\n    return '\\n'.join(linhas) + '\\n'\nr = resumir(csv([16.0] * 197 + [40.0] * 3, 0.5))\nassert r['amostras'] == 200 and r['valido'] is True and r['motivo'] == ''\nr2 = resumir(csv([16.0] * 197 + [40.0] * 3, 0.5, 'elapsed,gpu_temp,cpu_temp,cpu_load,frametime,fps'))\nassert r2['amostras'] == 200",
+        "def csv(fts):\n    return 'os\\nLinux\\nfps,frametime,cpu_temp,gpu_temp,elapsed\\n' + ''.join(f'{1000/ft},{ft},70,60,{int(i*5e8)}\\n' for i, ft in enumerate(fts))\nr = resumir(csv([16.0] * 197 + [40.0] * 3))\nassert r['fps_medio'] == 61.94 and r['frametime_p99_ms'] == 40.0 and r['low_1pct'] == 25.0",
+        "def csv(n, passo):\n    return 'os\\nLinux\\nfps,frametime,cpu_temp,gpu_temp,elapsed\\n' + ''.join(f'60,16.0,70,60,{int(i*passo*1e9)}\\n' for i in range(n))\nr = resumir(csv(200, 0.5))\nassert r['duracao_s'] == 99.5 and r['valido'] is True\nr = resumir(csv(150, 0.1))\nassert r['valido'] is False and r['motivo']\nr = resumir(csv(50, 2.0))\nassert r['valido'] is False and r['motivo']",
+        "t = 'os\\nLinux\\nfps,frametime,cpu_temp,elapsed\\n' + ''.join(f'60,16.0,{70+i%3},{int(i*5e8)}\\n' for i in range(200))\nr = resumir(t)\nassert r['cpu_temp_max'] == 72 and r['gpu_temp_max'] is None\nwith pytest.raises(ValueError):\n    resumir('os,cpu\\nLinux,x\\n')"
       ]
     },
     {
@@ -72,6 +105,13 @@
         "faltando ordenado por chamadas desc, biblioteca asc, nid asc, com nid formatado '0x%08X'",
         "por_biblioteca correto inclusive para bibliotecas sem nenhuma implementada",
         "nid fora de u32 ou negativo, chamadas negativas ou tipos errados levantam ValueError/TypeError; lista vazia dá percentual 0.0"
+      ],
+      "funcao": "cobertura",
+      "ancoras": [
+        "IMP = [{'biblioteca': 'cellGcmSys', 'nid': 0x15bae46b, 'chamadas': 10}, {'biblioteca': 'cellGcmSys', 'nid': 0x15bae46b, 'chamadas': 5},\n       {'biblioteca': 'cellGcmSys', 'nid': 1, 'chamadas': 3}, {'biblioteca': 'sysPrxForUser', 'nid': 2, 'chamadas': 7}, {'biblioteca': 'cellSpurs', 'nid': 3, 'chamadas': 7}]\nr = cobertura(IMP, {'cellGcmSys': [0x15bae46b]})\nassert (r['total'], r['cobertas'], r['percentual']) == (4, 1, 25.0)",
+        "IMP = [{'biblioteca': 'cellGcmSys', 'nid': 1, 'chamadas': 3}, {'biblioteca': 'sysPrxForUser', 'nid': 2, 'chamadas': 7}, {'biblioteca': 'cellSpurs', 'nid': 3, 'chamadas': 7}, {'biblioteca': 'cellSpurs', 'nid': 3, 'chamadas': 1}]\nr = cobertura(IMP, {})\nassert [tuple(x) for x in r['faltando']] == [('cellSpurs', '0x00000003', 8), ('sysPrxForUser', '0x00000002', 7), ('cellGcmSys', '0x00000001', 3)]",
+        "IMP = [{'biblioteca': 'cellGcmSys', 'nid': 9, 'chamadas': 1}, {'biblioteca': 'cellGcmSys', 'nid': 1, 'chamadas': 3}, {'biblioteca': 'cellSpurs', 'nid': 3, 'chamadas': 7}]\nr = cobertura(IMP, {'cellGcmSys': {9}})\nassert r['por_biblioteca']['cellGcmSys'] == {'total': 2, 'cobertas': 1}\nassert r['por_biblioteca']['cellSpurs'] == {'total': 1, 'cobertas': 0}",
+        "for nid in (-1, 2 ** 32):\n    with pytest.raises(ValueError):\n        cobertura([{'biblioteca': 'a', 'nid': nid, 'chamadas': 1}], {})\nassert cobertura([], {})['percentual'] == 0.0"
       ]
     },
     {
@@ -86,6 +126,13 @@
         "cada condição violada gera um motivo próprio e veredito reprovado (pode haver vários motivos)",
         "cenas diferentes ou duração < 60 s em qualquer lado => invalido",
         "chaves ausentes ou tipos errados levantam ValueError"
+      ],
+      "funcao": "comparar",
+      "ancoras": [
+        "EMU = {'escala': 2, 'fps_medio': 60.0, 'low_1pct': 55.0, 'duracao_s': 120.0, 'cena': 'navio'}\nassert comparar(dict(EMU, escala=3, low_1pct=56.0), EMU) == {'veredito': 'aprovado', 'motivos': []}",
+        "EMU = {'escala': 2, 'fps_medio': 60.0, 'low_1pct': 55.0, 'duracao_s': 120.0, 'cena': 'navio'}\nr = comparar(dict(EMU, escala=1, fps_medio=50.0), EMU)\nassert r['veredito'] == 'reprovado' and len(r['motivos']) == 2\nassert comparar(dict(EMU, low_1pct=50.0), EMU)['veredito'] == 'reprovado'",
+        "EMU = {'escala': 2, 'fps_medio': 60.0, 'low_1pct': 55.0, 'duracao_s': 120.0, 'cena': 'navio'}\nassert comparar(dict(EMU, cena='menu'), EMU)['veredito'] == 'invalido'\nassert comparar(EMU, dict(EMU, duracao_s=30.0))['veredito'] == 'invalido'",
+        "EMU = {'escala': 2, 'fps_medio': 60.0, 'low_1pct': 55.0, 'duracao_s': 120.0, 'cena': 'navio'}\nwith pytest.raises(ValueError):\n    comparar({'escala': 2}, EMU)\nwith pytest.raises(ValueError):\n    comparar(dict(EMU, fps_medio='60'), EMU)"
       ]
     }
   ]

@@ -153,6 +153,8 @@ def montar_prompt(o: dict, k: int, codigo_atual: str | None, erro_anterior: str 
     if erro_anterior:
         partes.append(f"\nPLANO ANTERIOR RECUSADO OU INVIÁVEL, corrija:\n{erro_anterior[-3000:]}")
     partes.append(
+        (f"\nASSERÇÕES-ÂNCORA (verdade obrigatória, serão anexadas ao seu teste; seu teste NÃO pode contradizê-las):\n"
+         f"```python\n{ancoras(o, k)}\n```" if o.get("ancoras") else ""),
         "\nREGRAS DO TESTE: só pytest e biblioteca padrão pura (math, struct, json, re, io, itertools, collections,"
         " dataclasses, typing, hashlib, statistics, base64, binascii, zlib); proibido open/os/sys/subprocess/socket/"
         "pathlib/eval/exec; dados de entrada literais no próprio teste; de 2 a 8 funções test_*; valores esperados"
@@ -164,11 +166,23 @@ def montar_prompt(o: dict, k: int, codigo_atual: str | None, erro_anterior: str 
 
 
 def extrair(texto: str) -> tuple[str, str]:
-    spec = re.search(r"```spec\s*\n(.*?)```", texto, re.S)
-    teste = re.search(r"```python\s*\n(.*?)```", texto, re.S)
-    if not spec or not teste:
-        raise ValueError("resposta sem blocos ```spec``` e ```python```")
-    return spec.group(1).strip() + "\n", teste.group(1).strip() + "\n"
+    """Tolerante a variações comuns dos modelos locais (```py, ```markdown, spec em texto corrido)."""
+    blocos = re.findall(r"```([A-Za-z0-9_+-]*)[ \t]*\n(.*?)```", texto, re.S)
+    py = [c for lang, c in blocos if lang.lower() in ("python", "py", "python3") and "def test_" in c]
+    if not py:
+        py = [c for lang, c in blocos if "def test_" in c and "import" in c]
+    if not py:
+        raise ValueError("resposta sem bloco de teste python (```python com def test_)")
+    teste = py[-1]
+    outros = [c for lang, c in blocos if c is not teste and "def test_" not in c and len(c.strip()) >= 60]
+    if outros:
+        spec = outros[0]
+    else:
+        antes = texto[:texto.find(teste)]
+        spec = re.sub(r"```[A-Za-z0-9_+-]*\s*$", "", antes).strip()
+    if len(spec.strip()) < 60:
+        raise ValueError("especificação ausente ou curta demais (< 60 caracteres)")
+    return spec.strip() + "\n", teste.strip() + "\n"
 
 
 def validar_teste(teste: str, o: dict) -> None:
@@ -206,6 +220,17 @@ def validar_teste(teste: str, o: dict) -> None:
     verif = sum(isinstance(n, ast.Assert) for n in ast.walk(arv)) + teste.count("pytest.raises")
     if verif < 3:
         raise ValueError("menos de 3 verificações (assert/pytest.raises)")
+
+
+def ancoras(o: dict, k: int) -> str:
+    """Asserções verdadeiras (revisadas) dos critérios 1..k, anexadas ao teste gerado."""
+    mod = o["modulo"][:-3].replace("/", ".")
+    out = ["\n\n# --- âncoras dos objetivos (specs/objetivos_produto.json); não editáveis pelo modelo ---\n"]
+    for j, codigo in enumerate(o.get("ancoras", [])[:k], 1):
+        corpo = "\n".join("    " + linha if linha else "" for linha in codigo.splitlines())
+        out.append(f"\ndef test_ancora_c{j}():\n    import pytest  # noqa: F401\n"
+                   f"    from {mod} import {o['funcao']}\n{corpo}\n")
+    return "".join(out) if o.get("ancoras") else ""
 
 
 def _put(path: Path, conteudo: str) -> None:
@@ -255,9 +280,13 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
         r = chamar(MODELOS[planejador], prompt, papel="raciocinio", timeout=2400)
         spec, teste = extrair(r["texto"])
         validar_teste(teste, o)
+        if "test_ancora_" in teste:
+            raise ValueError("o modelo não pode declarar funções test_ancora_*")
+        teste = teste + ancoras(o, k)
     except Exception as e:  # noqa: BLE001 - qualquer falha vira contexto para o próximo plano
         ev = {"tipo": "plano_recusado", "etapa": et, "planejador": MODELOS[planejador],
-              "motivo": f"{type(e).__name__}: {e}"[:3000], "segundos": round(time.time() - t0, 1)}
+              "motivo": f"{type(e).__name__}: {e}"[:3000], "segundos": round(time.time() - t0, 1),
+              "resposta_inicio": (locals().get("r") or {}).get("texto", "")[:1500]}
         _registro(base, ev)
         return ev
     v = sit["versoes"] + 1
