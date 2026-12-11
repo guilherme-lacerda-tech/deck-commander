@@ -34,7 +34,7 @@ def test_r3_vai_para_ollama_e_apos_r4_vai_para_revisao(tmp_path):
     assert rf.recuperar(tmp_path, {}, fila)["criadas"] == ["M09-02-y-r3"]
     t3 = [t for t in fila.listar(paths) if t["etapa"] == "M09-02-y-r3"][0]
     assert t3["recurso_preferido"] == "ollama" and t3["orcamento"]["modelo"] == "ollama:qwen3-coder:30b"
-    _falhar(paths, "M09-03-z-r4", recurso="ollama")
+    _falhar(paths, "M09-03-z-r4", recurso="ps4")
     rel = rf.recuperar(tmp_path, {}, fila)
     assert "M09-03-z" in rel["revisao"] and "M09-03-z-r5" not in rel["criadas"]
     assert "M09-03-z" in json.loads((tmp_path / "revisao_oraculo.json").read_text())
