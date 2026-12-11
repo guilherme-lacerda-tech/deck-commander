@@ -111,7 +111,9 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
         saida_final.write_text(codigo, encoding="utf-8", newline="\n")
 
         try:
-            if os.name == "nt" and rodar is subprocess.run:
+            if rodar is subprocess.run:
+                if os.name != "nt":
+                    raise RuntimeError('executor isolado WSL indisponível; execução recusada')
                 from dc.native.oraculo_isolado import executar
                 resultado = executar(repo, orc["oraculo"], orc.get("timeout_s", timeout_s))
             else:
@@ -261,8 +263,16 @@ def loop(cfg: Config, *, parar: threading.Event | None = None, chamar: callable,
             return t
 
         threads = {slot: iniciar(slot) for slot in cfg.slots}
+        ultimo_status = 0.0
         # vigia: um slot cuja thread morreu é relançado (o processo vivo escondia slots parados)
         while not parar.is_set():
+            if time.monotonic() - ultimo_status >= 300:
+                try:
+                    from dc.native import produtividade_local
+                    produtividade_local.atualizar(cfg.base, cfg.slots)
+                except Exception as e:
+                    print(f"[produtividade] erro: {e!r}", file=sys.stderr, flush=True)
+                ultimo_status = time.monotonic()
             try:
                 from dc.native import planejador_local
                 criadas = planejador_local.ciclo(cfg.base, cfg.slots)

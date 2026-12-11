@@ -69,8 +69,8 @@ def _git(cwd, *a, check=True):
 
 
 def _oraculo_padrao(cwd: Path, oraculo: str) -> tuple[bool, str]:
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", oraculo],
-                       cwd=cwd, capture_output=True, text=True, timeout=600)
+    from dc.native.oraculo_isolado import executar
+    r = executar(cwd, oraculo, 600)
     return r.returncode == 0, (r.stdout + r.stderr)[-1500:]
 
 

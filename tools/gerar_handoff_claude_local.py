@@ -1,0 +1,75 @@
+"""Handoff sanitizado de evidências locais; nunca copia jogos ou credenciais."""
+from __future__ import annotations
+import hashlib
+import json
+import subprocess
+import zipfile
+from datetime import datetime
+from pathlib import Path
+
+DEST = Path(r'C:\dev\CLAUDE_HANDOFF_DECK_COMMANDER')
+ARCHIVE = Path(r'C:\dev\CLAUDE_HANDOFF_DECK_COMMANDER.zip')
+ROOTS = [Path(p) for p in (r'C:\dev\dc-retomada',r'C:\dev\dc-operacao-nativa',r'C:\dev\dc-consolida',r'C:\dev\dc-ws-campanha-ps34',r'C:\dev\dc-ws-ollama',r'C:\dev\dc-ws-ps4')]
+BASE = Path(r'C:\dev\dc-consolida\work\retomada-local')
+def git(repo, *args):
+    p=subprocess.run(['git','-C',str(repo),*args],capture_output=True,text=True,timeout=30)
+    return p.stdout.strip() if p.returncode == 0 else 'indisponível'
+def main():
+    if DEST.exists() or ARCHIVE.exists():
+        raise FileExistsError('handoff ou ZIP já existe; não sobrescrever')
+    DEST.mkdir(parents=False)
+    repos=[]
+    for root in ROOTS:
+        if root.is_dir():
+            repos.append({'path':str(root),'top':git(root,'rev-parse','--show-toplevel'),
+              'branch':git(root,'branch','--show-current'),'head':git(root,'rev-parse','HEAD'),
+              'status':git(root,'status','--short'),'worktrees':git(root,'worktree','list','--porcelain')})
+    queue=BASE/'estado'/'native'/'fila.json'
+    tasks=json.loads(queue.read_text(encoding='utf-8')) if queue.exists() else []
+    records=[{k:t.get(k) for k in ('id','etapa','estado','worker','tentativas','recurso_preferido','atualizado_em')} for t in tasks if t.get('projeto') in ('operacao-local','operacao-autonoma')]
+    status={'generated_at':datetime.now().astimezone().isoformat(),'repositories':repos,'tasks':records,
+            'limits':['backlog finito; não comprova trabalho até 15h','60 minutos de produtividade contínua não comprovados','nenhum gameplay PS3/PS4 comprovado','sandbox tem limites por processo, não limites agregados demonstrados'],
+            'incident':{'worker_inicio':'2026-12-10 22:50 BRT','ollama_inferencias':11,'ollama_segundos':582.6,'garlic_inferencias':5,'garlic_segundos':559,'ultimo_resultado':'23:48:53 BRT','revisao':'23:50:21 BRT'}}
+    docs={
+     '00_LEIA_PRIMEIRO':'Evidências são parciais e devem ser verificadas. Nenhum port comercial PS3/PS4 foi demonstrado. Leia 06, 07, 21, 23 e 24 antes de alterar a operação.',
+     '01_OBJETIVOS_E_REQUISITOS':'Desenvolvimento local PS3/PS4; preservação de jogos, saves, GL Games, SSH, TLS, orçamento R$ 0; não contornar DRM; gameplay e 60 FPS exigem evidência física.',
+     '02_INVENTARIO_PROJETO':'Confira STATUS_CONSOLIDADO.json para branches, HEADs, alterações pendentes e worktrees. Inventário de arquivos é limitado a nomes rastreados filtrados.',
+     '03_HISTORICO_CAMPANHAS':'Consulte C:\\dev\\dc-operacao-nativa\\HANDOFF_OPERACAO_NATIVA.md e C:\\dev\\dc-consolida\\work\\retomada-local. Dados históricos não foram revalidados integralmente.',
+     '04_ARQUITETURA_ATUAL':'Fila JSON dc.native.fila; worker dc.native.worker_ia; supervisor tools/supervisor_local.py; planejador dc.native.planejador_local. Há coordenador separado em dc-operacao-nativa com SQLite e runners restritos.',
+     '05_EMPRESA_VIRTUAL':'A qualificação dos 122 agentes não é prioridade. Não reativar operação organizacional anterior sem instrução atual.',
+     '06_INCIDENTE_AUTONOMIA':'10/12: processo iniciado 22h50, Ollama 11 inferências/582,6 s/0 aprovações, Garlic 5/559 s/1 aprovação. Última inferência 23h48min53s; revisão final 23h50min21s. Cerca de 6h49 sem resultados de desenvolvimento até consulta. Entrega 07h não cumprida.',
+     '07_SEGURANCA_EXECUTOR':'098a958 executa oráculos Python WSL/bubblewrap; ausência de rede, /mnt/c e escrita no código testadas. Limites posteriores são por processo; controle agregado, C/C++, subprocessos e todos os caminhos ainda requerem auditoria. Falha deve fechar sem fallback.',
+     '08_INFRAESTRUTURA_E_IAS':'Gateway local 127.0.0.1:8091; Ollama qwen3-coder:30b e Garlic ps4-27b observados. Cofre DPAPI e credenciais excluídos. Cloud permanece desativada nesta operação.',
+     '09_COMMANDER_PORT_PS2':'Verificar runtime, isolamento e build existentes antes de alterar. GoW1 possui biblioteca GS no Deck; estado de cena e execução não revalidados aqui.',
+     '10_COMMANDER_PORT_PS3':'GoW III BCES00510 copiado para área experimental Deck; EBOOT e PARAM.SFO conferidos, não jogo iniciado. PUP não encontrado nos locais então pesquisados. ADDI/ADDIS/ORI são componentes experimentais, não gameplay.',
+     '11_COMMANDER_PORT_PS4':'Bloodborne, RE4 Remake e Miles foram identificados em PKG; não há executável acessível/backend validado comprovado. Guardas W^X e ELF são componentes, não port funcional.',
+     '12_STATUS_INDIVIDUAL_JOGOS':'Fonte anterior C:\\dev\\dc-operacao-nativa\\STATUS_JOGOS.json pode estar desatualizada. Nenhum dos seis jogos prioritários tem gameplay ou FPS comprovado nesta operação.',
+     '13_STEAM_DECK':'Cópia isolada /home/deck/Games/Commander-Experimental/ps3/BCES00510, 97 arquivos. EBOOT SHA256 49e894c2c9ca9d87824292a93eded16b733bdaf0eef4d28918483007f9bc35b0. SSH estrito; não alterar saves.',
+     '14_COMMANDER_REMASTER_E_MODULOS':'Commander Play, Remaster, catálogo, biblioteca, mobile e streaming não foram auditados integralmente neste handoff. Não presumir conclusão nem reverter alterações existentes.',
+     '15_TESTES_E_REGRESSOES':'Validados anteriormente: 48 escritas concorrentes; retomada de lease entre processos; sandbox pytest; correção ORI e tipos PS4 publicada. Suíte integral e cenários A–P permanecem incompletos.',
+     '16_BACKLOG_PRIORIZADO':'Arquivo C:\\dev\\dc-retomada\\specs\\backlog_operacao_local.json contém seis tarefas revisadas. É finito; implementação de planejador verdadeiramente gerador permanece pendente.',
+     '17_BLOQUEIOS_E_DEPENDENCIAS':'Sem backend PS4 e executáveis legalmente acessíveis comprovados; firmware RPCS3 não identificado no perfil isolado; execução de código original ainda não demonstrada. Não adquirir nem contornar proteções.',
+     '18_COMANDOS_E_CAMINHOS':'Repo executor C:\\dev\\dc-retomada; produto C:\\dev\\dc-operacao-nativa; estado C:\\dev\\dc-consolida\\work\\retomada-local; logs worker-backlog.* e supervisor.log. Não expor segredos.',
+     '19_HANDOFF_EXECUTIVO_CLAUDE':'Recuperar autonomia com tarefas técnicas sustentáveis, oráculos independentes e sandbox completo. O progresso atual é parcial; não prometer ports ou 60 FPS.',
+     '20_PROMPT_INICIAL_CLAUDE':'Revise a arquitetura e evidências, preserve dados e testes, corrija ou substitua componentes defeituosos e continue PS3/PS4. Respeite isolamento, licenças e custo zero; não confie em alegações sem prova.',
+     '21_VALIDACAO_AUTONOMIA':'A: liberação real observada; B: tentativas e troca de modelo observadas; E: lease em teste isolado; G: duas rodadas reais observadas. F, H completo, I–P e 60 minutos contínuos não demonstrados.',
+     '22_CORRECOES_POS_INCIDENTE':'098a958 isolamento, fff3f90 backlog/planejador limitado, 3285ca1 concorrência, ef3890e ORI corrigido, 1b0d7bd booleanos PS4 corrigidos. Verificar HEAD e alterações ainda não commitadas.',
+     '23_PLANEJADOR_BACKLOG_SUPERVISOR':'planejador_local.py alimenta fila a partir de tarefas declaradas e verifica publicação para dependências; não gera objetivos novos sozinho. recuperar_falhas.py troca modelos até limite, depois registra revisão.',
+     '24_RESULTADOS_OPERACAO_ATUAL':'Consulte fila resumida em STATUS_CONSOLIDADO.json. Handoff não é certificação de autonomia, build de jogo ou medição física. Resultados após geração exigem nova coleta.'}
+    for name,body in docs.items():
+        (DEST/(name+'.md')).write_text('# '+name.replace('_',' ')+'\n\n'+body+'\n',encoding='utf-8')
+    (DEST/'STATUS_CONSOLIDADO.json').write_text(json.dumps(status,ensure_ascii=False,indent=2),encoding='utf-8')
+    forbidden=('secret','credential','token','password','senha','vault','key','private','id_rsa','dpapi')
+    inventory=[]
+    for root in ROOTS[:4]:
+        if not root.is_dir(): continue
+        out=git(root,'ls-files','-z')
+        paths=[x for x in out.split('\0') if x and not any(s in x.lower() for s in forbidden)] if out!='indisponível' else []
+        inventory.append({'repo':str(root),'tracked_files_filtered':paths,'note':'somente nomes rastreados filtrados; não é inventário completo do disco'})
+    (DEST/'INVENTARIO_ARQUIVOS.json').write_text(json.dumps(inventory,ensure_ascii=False,indent=2),encoding='utf-8')
+    files=sorted(DEST.iterdir())
+    (DEST/'MANIFESTO_SHA256.txt').write_text(''.join(hashlib.sha256(f.read_bytes()).hexdigest()+'  '+f.name+'\n' for f in files),encoding='utf-8')
+    with zipfile.ZipFile(ARCHIVE,'x',compression=zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(DEST.iterdir()): z.write(f,f.name)
+    print(json.dumps({'directory':str(DEST),'zip':str(ARCHIVE),'files':len(list(DEST.iterdir())),'zip_sha256':hashlib.sha256(ARCHIVE.read_bytes()).hexdigest()}))
+if __name__=='__main__': main()
