@@ -103,5 +103,22 @@ def executar(instruction, regs):
         
         return new_regs
     
+    elif opcode == 26:  # XORI
+        rs = (instruction >> 21) & 0x1F
+        ra = (instruction >> 16) & 0x1F
+        imm = instruction & 0xFFFF
+        
+        # XORI lê RS normalmente, mesmo se RS=0
+        source_value = regs[rs]
+        
+        # Aritmética modular 64 bits
+        result = (source_value ^ imm) & 0xFFFFFFFFFFFFFFFF
+        
+        # Criar nova lista de registradores sem mutar a entrada
+        new_regs = regs[:]
+        new_regs[ra] = result
+        
+        return new_regs
+    
     else:
-        raise ValueError("Apenas instruções ADDI (opcode 14), ADDIS (opcode 15), ORI (opcode 24) e ORIS (opcode 25) são suportadas")
+        raise ValueError("Apenas instruções ADDI (opcode 14), ADDIS (opcode 15), ORI (opcode 24), ORIS (opcode 25) e XORI (opcode 26) são suportadas")
