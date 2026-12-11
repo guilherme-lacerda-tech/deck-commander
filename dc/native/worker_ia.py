@@ -17,6 +17,20 @@ from dc.native import ia_tarefa
 from dc.native.trava_unica import TravaUnica
 
 
+def _diretriz_local() -> str:
+    """Política persistente anexada aos prompts, sem depender do Codex."""
+    configured = os.environ.get(
+        "DC_LOCAL_DIRECTIVE",
+        r"C:\dev\dc-operacao-nativa\DIRETRIZ_OPERACAO_LOCAL_AUTONOMA.md",
+    )
+    try:
+        text = Path(configured).read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    # Política é contexto de segurança, não substitui a especificação/oráculo.
+    return text[:12000]
+
+
 @dataclass
 class Config:
     base: Path
@@ -30,7 +44,12 @@ class Config:
 
 def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout_s: int = 1800) -> dict | None:
     worker_id = f"worker_ia:{slot}"
-    tarefa = fila.reservar(cfg.paths(), worker_id, lease_segundos=timeout_s+120, recursos={slot})
+    # Uma tarefa de IA tem duas fases potencialmente longas: inferência e
+    # teste-oráculo. A lease anterior cobria apenas uma delas e expirava antes
+    # de o executor poder publicar a falha/resultado. A margem abaixo só
+    # protege a posse; o timeout individual continua sendo imposto ao modelo e
+    # ao teste, e a fila recupera a tarefa se o processo realmente cair.
+    tarefa = fila.reservar(cfg.paths(), worker_id, lease_segundos=max(timeout_s * 3, 7200), recursos={slot})
     if tarefa is None:
         return None
 
@@ -76,6 +95,9 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
             except OSError:
                 anterior = None
         prompt = ia_tarefa.montar_prompt(spec_txt, contexto, oraculo_txt, erro, codigo_anterior=anterior)
+        diretriz = _diretriz_local()
+        if diretriz:
+            prompt = "DIRETRIZ LOCAL VINCULANTE:\n" + diretriz + "\n\n" + prompt
 
         try:
             r = chamar(orc["modelo"], prompt, timeout=orc.get("timeout_s", timeout_s))
