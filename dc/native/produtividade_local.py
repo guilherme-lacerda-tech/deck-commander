@@ -34,7 +34,7 @@ def atualizar(base: Path, slots: dict[str, Path]):
       'fila_pendente':pending,'backlog_cadastrado':len(plan.get('tasks',[])),
       'tarefas_dinamicas':dynamic,
       'geracao_aberta_de_tarefas_comprovada':False,'teste_60_minutos_aprovado':False,
-      'aviso':'expansão PPC limitada a três instruções; heartbeat não demonstra desenvolvimento contínuo'}
+      'aviso':'expansão limitada a três instruções PPC e uma correção de memória PS4; heartbeat não demonstra desenvolvimento contínuo'}
     gravar(base/'autonomia-produtividade.json',status)
     with (base/'autonomia-produtividade.jsonl').open('a',encoding='utf8') as f:
         f.write(json.dumps(status,ensure_ascii=False,separators=(',',':'))+'\n')

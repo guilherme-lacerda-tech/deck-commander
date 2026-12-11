@@ -24,6 +24,9 @@ def ciclo(base: Path, slots: dict[str, Path], now=None):
     if any(t.get('projeto') == 'operacao-autonoma' and t.get('etapa','').split('-r')[0] == 'AUTO-PS3-PPU-ORI-FIX' and t.get('estado') == fila.CONCLUIDA for t in rows):
         from dc.native import backlog_ppu_local
         plan['tasks'] += backlog_ppu_local.expandir(REPO,slots)
+    if any(t.get('projeto') == 'operacao-autonoma' and t.get('etapa','').split('-r')[0] == 'AUTO-PS4-MEM-TYPES-FIX' and t.get('estado') == fila.CONCLUIDA for t in rows):
+        from dc.native import backlog_ps4_local
+        plan['tasks'] += backlog_ps4_local.expandir(REPO,slots)
     created = []
     for task in plan['tasks']:
         ident = task['id']; slot = task['slot']

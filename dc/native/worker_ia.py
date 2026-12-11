@@ -161,6 +161,9 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
         _gravar_metrica(cfg.base, metrica)
 
     elif orc["tipo"] == "deterministico":
+        if tarefa.get('projeto') == 'operacao-autonoma':
+            fila.falhar(cfg.paths(), tarefa_id, worker_id, 'runner determinístico não autorizado para candidatos autônomos sem sandbox')
+            return {'estado': 'falhou', 'tarefa': tarefa_id, 'slot': slot}
         argv = orc["argv"]
         if not (argv[0] in ("python", "python3", sys.executable) and
                 ((argv[1] == "-m" and argv[2].startswith(("dc.", "tools."))) or
