@@ -1,4 +1,4 @@
-"""Roda a cada 10 min (tarefa agendada). Quando o Deck aparece, envia firmware PS3 + script e dispara a preparação.
+"""Roda a cada 10 min (tarefa agendada). Quando o Deck aparece, envia o script e dispara a preparação do port PS4.
 
 Não precisa de Claude. Idempotente: o próprio script do Deck pula etapas concluídas.
 Estado: C:\\dev\\dc-consolida\\work\\retomada-local\\deck-preparacao.json
@@ -13,11 +13,10 @@ from pathlib import Path
 HOST = "deck@100.116.132.122"
 CHAVE = str(Path.home() / ".ssh" / "deck_commander_ed25519")
 REPO = Path(__file__).resolve().parents[2]
-PUP = Path(r"C:\dev\ps3-firmware-oficial\PS3UPDAT.PUP")
 ESTADO = Path(r"C:\dev\dc-consolida\work\retomada-local\deck-preparacao.json")
 REMOTO = "native/commander-exp"
 SSH = ["ssh", "-i", CHAVE, "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=yes"]
-ETAPAS = {"ps3_firmware", "ps3_atalho_gow3", "ps4_bb_fonte", "ps4_bb_build"}
+ETAPAS = {"ps4_bb_fonte", "ps4_bb_build"}
 
 
 def ssh(cmd: str, timeout=60) -> subprocess.CompletedProcess:
@@ -46,12 +45,10 @@ def main() -> int:
     rodando = "active" in linhas
     est.update(deck="online", concluidas=concluidas, rodando=rodando)
     if set(concluidas) != ETAPAS and not rodando:
-        if "ps3_firmware" not in concluidas and ssh(f"test -s {REMOTO}/PS3UPDAT.PUP").returncode != 0:
-            est["pup_enviado"] = scp(PUP, f"{REMOTO}/PS3UPDAT.PUP")
-        script = REPO / "tools" / "deck" / "preparar_ps3_ps4.sh"
-        if scp(script, f"{REMOTO}/preparar_ps3_ps4.sh", timeout=120):
-            p = ssh(f"sed -i 's/\\r$//' {REMOTO}/preparar_ps3_ps4.sh; systemctl --user reset-failed commander-preparar 2>/dev/null; "
-                    f"systemd-run --user --unit=commander-preparar --setenv=DISPLAY=:0 bash $HOME/{REMOTO}/preparar_ps3_ps4.sh")
+        script = REPO / "tools" / "deck" / "preparar_port_ps4.sh"
+        if scp(script, f"{REMOTO}/preparar_port_ps4.sh", timeout=120):
+            p = ssh(f"sed -i 's/\\r$//' {REMOTO}/preparar_port_ps4.sh; systemctl --user reset-failed commander-preparar 2>/dev/null; "
+                    f"systemd-run --user --unit=commander-preparar --setenv=DISPLAY=:0 bash $HOME/{REMOTO}/preparar_port_ps4.sh")
             est["disparado_em"] = time.strftime("%Y-%m-%d %H:%M:%S") if p.returncode == 0 else f"falha: {p.stderr[-300:]}"
     try:
         est["log_cauda"] = ssh(f"tail -15 {REMOTO}/preparar.log 2>/dev/null").stdout[-2000:]
