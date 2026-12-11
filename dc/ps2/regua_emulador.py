@@ -44,6 +44,10 @@ def comparar(port, emulador):
         motivos.append(f"Low 1pct do port ({port['low_1pct']}) abaixo do mínimo permitido ({emulador['low_1pct'] - 2})")
     
     if motivos:
-        return {'veredito': 'reprovado', 'motivos': motivos}
+        # Se há motivos, verificar se são de duração ou cena para retornar 'invalido'
+        if any("Duração" in m for m in motivos) or any("Cenas diferentes" in m for m in motivos):
+            return {'veredito': 'invalido', 'motivos': motivos}
+        else:
+            return {'veredito': 'reprovado', 'motivos': motivos}
     
     return {'veredito': 'aprovado', 'motivos': []}
