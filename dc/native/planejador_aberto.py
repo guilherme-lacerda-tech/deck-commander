@@ -154,7 +154,7 @@ def montar_prompt(o: dict, k: int, codigo_atual: str | None, erro_anterior: str 
         partes.append(f"\nPLANO ANTERIOR RECUSADO OU INVIÁVEL, corrija:\n{erro_anterior[-3000:]}")
     partes.append(
         (f"\nASSERÇÕES-ÂNCORA (verdade obrigatória, serão anexadas ao seu teste; seu teste NÃO pode contradizê-las):\n"
-         f"```python\n{ancoras(o, k)}\n```" if o.get("ancoras") else ""),
+         f"```python\n{ancoras(o, k)}\n```" if o.get("ancoras") else "") +
         "\nREGRAS DO TESTE: só pytest e biblioteca padrão pura (math, struct, json, re, io, itertools, collections,"
         " dataclasses, typing, hashlib, statistics, base64, binascii, zlib); proibido open/os/sys/subprocess/socket/"
         "pathlib/eval/exec; dados de entrada literais no próprio teste; de 2 a 8 funções test_*; valores esperados"

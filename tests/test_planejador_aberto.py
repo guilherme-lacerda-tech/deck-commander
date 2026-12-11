@@ -127,3 +127,21 @@ def test_sem_trabalho_registra_impedimento_uma_vez(amb, monkeypatch):
         assert pa.planejar_um(amb.base, amb.slots, chamar=resposta(), oraculo=vermelho())["tipo"] == "sem_trabalho_viavel"
     linhas = (amb.base / "planejamento" / "planejamento.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(linhas) == 1
+
+
+def test_ancoras_entram_no_prompt_e_no_oraculo_congelado(amb):
+    obj = json.loads(pa.OBJETIVOS.read_text(encoding="utf-8"))
+    obj["objetivos"][0].update(funcao="soma", ancoras=["assert soma(2, 3) == 5", "with pytest.raises(TypeError):\n    soma('a', 1)"])
+    pa.OBJETIVOS.write_text(json.dumps(obj), encoding="utf-8")
+    vistos = []
+    def chamar(modelo, prompt, **k):
+        vistos.append(prompt); return resposta()(modelo, prompt)
+    ev = pa.planejar_um(amb.base, amb.slots, chamar=chamar, oraculo=vermelho())
+    assert ev["tipo"] == "plano_enfileirado" and "ASSERÇÕES-ÂNCORA" in vistos[0]
+    t = fila.listar(amb.paths)[0]
+    congelado = (amb.repo / t["orcamento"]["oraculo"]).read_text(encoding="utf-8")
+    assert "def test_ancora_c1():" in congelado and "soma(2, 3) == 5" in congelado
+    assert "test_ancora_c2" not in congelado  # só critérios 1..k
+    ev = pa.planejar_um(amb.base, amb.slots, chamar=resposta(TESTE_BOM + "\ndef test_ancora_c9():\n    assert True\n"),
+                        oraculo=vermelho())
+    assert ev["tipo"] == "plano_recusado"

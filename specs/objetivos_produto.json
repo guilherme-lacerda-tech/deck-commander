@@ -76,7 +76,7 @@
       "id": "BENCH-MANGOHUD",
       "plataforma": "outros",
       "marco": 12,
-      "modulo": "dc/bench/mangohud_csv.py",
+      "modulo": "dc/medicao/mangohud_csv.py",
       "contexto": [],
       "descricao": "Resumir o CSV do MangoHud para validação física de desempenho. O texto tem: linha 1 cabeçalho de sistema (os,cpu,gpu,...), linha 2 valores, e depois um cabeçalho de colunas que começa com 'fps,frametime' seguido das amostras. Colunas relevantes: fps, frametime (ms), cpu_temp, gpu_temp, elapsed (nanossegundos desde o início). Função resumir(texto: str, minimo_s: float = 60.0) -> dict com 'amostras', 'duracao_s', 'fps_medio' (média de 1000/frametime), 'low_1pct' (FPS = 1000 / percentil 99 de frametime, percentil por ordenação e índice ceil(0.99*n)-1), 'frametime_p99_ms', 'cpu_temp_max', 'gpu_temp_max', 'valido' (duracao_s >= minimo_s e amostras >= 100) e 'motivo' (str vazia se válido).",
       "criterios": [
