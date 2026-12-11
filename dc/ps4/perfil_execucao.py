@@ -14,6 +14,6 @@ def plano(jogo, runtime, raiz_perfil):
             'HOME': f"{perfil}/home"
         },
         'perfil': perfil,
-        'log': '',
+        'log': f"{perfil}/runtime.log",
         'mangohud_csv_dir': f"{perfil}/bench"
     }
