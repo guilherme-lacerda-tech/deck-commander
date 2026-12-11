@@ -13,29 +13,32 @@ def ler(texto: str) -> dict:
 def mesclar(texto: str, novos: dict) -> str:
     linhas = texto.splitlines(keepends=True)
     resultado = []
-    chaves_existentes = set()
+    chaves_atuais = {}
 
     for linha in linhas:
         linha_original = linha
-        linha = linha.strip()
-        if not linha or linha.startswith(('#', ';')) or linha.startswith('['):
+        linha_limpa = linha.strip()
+        if not linha_limpa or linha_limpa.startswith(('#', ';')) or linha_limpa.startswith('['):
             resultado.append(linha_original)
             continue
-        if '=' in linha:
-            chave, _ = linha.split('=', 1)
+
+        if '=' in linha_limpa:
+            chave, valor = linha_limpa.split('=', 1)
             chave = chave.strip()
+            valor = valor.strip()
+            chaves_atuais[chave] = linha_original
             if chave in novos:
-                nova_linha = f"{chave}={novos[chave]}"
-                resultado.append(nova_linha + '\n')
-                chaves_existentes.add(chave)
+                novo_valor = novos[chave]
+                nova_linha = f'{chave}={novo_valor}\n'
+                resultado.append(nova_linha)
+                del novos[chave]
             else:
                 resultado.append(linha_original)
         else:
             resultado.append(linha_original)
 
     for chave, valor in novos.items():
-        if chave not in chaves_existentes:
-            resultado.append(f"{chave}={valor}\n")
+        resultado.append(f'{chave}={valor}\n')
 
     return ''.join(resultado)
 
@@ -47,5 +50,5 @@ def perfil_deck(nivel: str) -> dict:
         'medio': '1280x800'
     }
     if nivel not in perfis:
-        raise ValueError
+        raise ValueError(f"Nível inválido: {nivel}")
     return {'output_res': perfis[nivel]}
