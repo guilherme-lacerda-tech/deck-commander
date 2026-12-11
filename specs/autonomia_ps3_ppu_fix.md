@@ -1,0 +1,1 @@
+Corrija dc/ps3_ppu_exec_local.py mantendo ADDI, ADDIS e ORI. Falha real: ORI usa RS=0 como zero constante, mas ORI deve ler sempre o conteúdo de GPR0; apenas ADDI/ADDIS interpretam RA=0 como zero. Recuse instruções fora de 0..2**32-1, bool, registradores que não sejam exatamente 32 inteiros não bool em 0..2**64-1. Preserve entrada imutável; sem rede, execução externa ou arquivos.

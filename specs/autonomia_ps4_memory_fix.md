@@ -1,0 +1,1 @@
+Corrija dc/ps4_vm_guard_local.py. Falha real: bool é aceito como endereço ou tamanho por ser subtipo de int. Recuse bool e todas as entradas malformadas com ValueError; preserve W^X, recusa de qualquer sobreposição, permissões sem repetição e limites 64 bits. Sem acessar SO ou arquivos.
