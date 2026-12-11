@@ -1,6 +1,19 @@
 def executar(instruction, regs):
-    if len(regs) != 32:
+    # Validação de instrução
+    if not isinstance(instruction, int) or isinstance(instruction, bool):
+        raise ValueError("instrução inválida")
+    if instruction < 0 or instruction >= 2**32:
+        raise ValueError("instrução inválida")
+    
+    # Validação de registradores
+    if not isinstance(regs, list) or len(regs) != 32:
         raise ValueError("regs deve ter exatamente 32 registradores")
+    
+    for r in regs:
+        if not isinstance(r, int) or isinstance(r, bool):
+            raise ValueError("registradores devem ser inteiros não negativos em 0..2**64-1")
+        if r < 0 or r >= 2**64:
+            raise ValueError("registradores devem ser inteiros não negativos em 0..2**64-1")
     
     opcode = (instruction >> 26) & 0x3F
     
@@ -58,8 +71,8 @@ def executar(instruction, regs):
         ra = (instruction >> 16) & 0x1F
         imm = instruction & 0xFFFF
         
-        # Valor do registrador fonte (RS)
-        source_value = regs[rs] if rs != 0 else 0
+        # ORI lê sempre o valor do registrador RS, mesmo que RS=0
+        source_value = regs[rs]
         
         # Aritmética modular 64 bits
         result = (source_value | imm) & 0xFFFFFFFFFFFFFFFF
