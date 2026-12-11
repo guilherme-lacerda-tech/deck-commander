@@ -7,6 +7,8 @@
     {"id":"AUTO-PS4-MEM-WX", "slot":"ps4", "platform":"ps4", "spec":"autonomia_ps4_memory.md", "test":"tests/test_native_backlog_ps4_memory.py", "output":"dc/ps4_vm_guard_local.py", "depends":null},
     {"id":"AUTO-PS4-MEM-OVERLAP", "slot":"ps4", "platform":"ps4", "spec":"autonomia_ps4_memory_next.md", "test":"tests/test_native_backlog_ps4_memory_next.py", "output":"dc/ps4_vm_guard_local.py", "depends":"AUTO-PS4-MEM-WX"},
     {"id":"AUTO-PS3-PPU-ORI-FIX", "slot":"ollama", "platform":"ps3", "spec":"autonomia_ps3_ppu_fix.md", "test":"tests/test_native_backlog_ps3_ppu_fix.py", "output":"dc/ps3_ppu_exec_local.py", "depends":"AUTO-PS3-PPU-ADDIS-ORI"},
-    {"id":"AUTO-PS4-MEM-TYPES-FIX", "slot":"ps4", "platform":"ps4", "spec":"autonomia_ps4_memory_fix.md", "test":"tests/test_native_backlog_ps4_memory_fix.py", "output":"dc/ps4_vm_guard_local.py", "depends":"AUTO-PS4-MEM-OVERLAP"}
+    {"id":"AUTO-PS4-MEM-TYPES-FIX", "slot":"ps4", "platform":"ps4", "spec":"autonomia_ps4_memory_fix.md", "test":"tests/test_native_backlog_ps4_memory_fix.py", "output":"dc/ps4_vm_guard_local.py", "depends":"AUTO-PS4-MEM-OVERLAP"},
+    {"id":"INTEG-PS3-PPU-MEM", "slot":"ollama", "platform":"ps3", "spec":"integracao_ps3_ppu_programa_local.md", "test":"tests/test_integracao_ppu_programa_local.py", "output":"dc/ps3_ppu_programa_local.py", "depends":"DYN-PS3-PPU-XORIS", "context":["dc/ps3_ppu_exec_local.py"]},
+    {"id":"INTEG-PS4-ELF-MEM", "slot":"ps4", "platform":"ps4", "spec":"integracao_ps4_elf_mapa_local.md", "test":"tests/test_integracao_ps4_elf_mapa_local.py", "output":"dc/ps4_elf_map_local.py", "depends":"DYN-PS4-MEM-LIMIT", "context":["dc/elf_segmentos.py","dc/ps4_vm_guard_local.py"]}
   ]
 }

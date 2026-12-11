@@ -41,6 +41,22 @@ def main():
     status={'generated_at':datetime.now().astimezone().isoformat(),'repositories':repos,'tasks':records,
             'limits':['expansão determinística limitada; não comprova trabalho até 15h','60 minutos de produtividade contínua não comprovados','nenhum gameplay PS3/PS4 comprovado','sandbox tem limites por processo, não limites agregados demonstrados'],
             'incident':{'worker_inicio':'2026-12-10 22:50 BRT','ollama_inferencias':11,'ollama_segundos':582.6,'garlic_inferencias':5,'garlic_segundos':559,'ultimo_resultado':'23:48:53 BRT','revisao':'23:50:21 BRT'}}
+    productivity=BASE/'autonomia-produtividade.json'
+    if productivity.is_file():
+        status['productivity']=json.loads(productivity.read_text(encoding='utf8'))
+    metric_path=BASE/'metricas.jsonl'; metrics=[]
+    if metric_path.is_file():
+        with metric_path.open(encoding='utf8') as f:
+            for line in f:
+                try: item=json.loads(line)
+                except ValueError: continue
+                if str(item.get('etapa','')).startswith(('AUTO-','DYN-')):
+                    metrics.append({k:item.get(k) for k in ('ts','tipo','equipamento','modelo','backend','tarefa','etapa','passou','duracao_s','inferencia_s','teste')})
+    status['sanitized_metrics']=metrics[-200:]
+    status['recent_commits']={str(root):git(root,'log','-15','--format=%h %cs %s') for root in ROOTS[:4] if root.is_dir()}
+    build=Path(r'C:\dev\dc-operacao-nativa\build\linux-x86_64\ps34_scene_stage')
+    if build.is_file():
+        status['fixture_build']={'path':str(build),'bytes':build.stat().st_size,'sha256':hashlib.sha256(build.read_bytes()).hexdigest(),'scope':'cena própria de fixture; não jogo'}
     docs={
      '00_LEIA_PRIMEIRO':'Evidências são parciais e devem ser verificadas. Nenhum port comercial PS3/PS4 foi demonstrado. Leia 06, 07, 21, 23 e 24 antes de alterar a operação.',
      '01_OBJETIVOS_E_REQUISITOS':'Desenvolvimento local PS3/PS4; preservação de jogos, saves, GL Games, SSH, TLS, orçamento R$ 0; não contornar DRM; gameplay e 60 FPS exigem evidência física.',
@@ -62,10 +78,10 @@ def main():
      '17_BLOQUEIOS_E_DEPENDENCIAS':'Sem backend PS4 e executáveis legalmente acessíveis comprovados; firmware RPCS3 não identificado no perfil isolado; execução de código original ainda não demonstrada. Não adquirir nem contornar proteções.',
      '18_COMANDOS_E_CAMINHOS':'Repo executor C:\\dev\\dc-retomada; produto C:\\dev\\dc-operacao-nativa; estado C:\\dev\\dc-consolida\\work\\retomada-local; logs worker-backlog.* e supervisor.log. Não expor segredos.',
      '19_HANDOFF_EXECUTIVO_CLAUDE':'Recuperar autonomia com tarefas técnicas sustentáveis, oráculos independentes e sandbox completo. O progresso atual é parcial; não prometer ports ou 60 FPS.',
-     '20_PROMPT_INICIAL_CLAUDE':'Revise a arquitetura e evidências, preserve dados e testes, corrija ou substitua componentes defeituosos e continue PS3/PS4. Respeite isolamento, licenças e custo zero; não confie em alegações sem prova.',
-     '21_VALIDACAO_AUTONOMIA':'A: liberação real observada; B: tentativas e troca de modelo observadas; E: lease em teste isolado; G: duas rodadas reais observadas. F, H completo, I–P e 60 minutos contínuos não demonstrados.',
+     '20_PROMPT_INICIAL_CLAUDE':'Revise arquitetura e evidências, sem presumir que instruções incrementais sejam a melhor estratégia. Compare ports anteriores, recompilação estática e dinâmica, tradução binária, camadas de compatibilidade e runtimes abertos disponíveis, inclusive licenças e viabilidade no Deck. Objetivo: ports legítimos funcionais com qualidade original e 60 FPS; não criar emulador completo por inércia. Você pode substituir componentes, mas preserve histórico, dados, GL Games, SSH, TLS, testes independentes e orçamento zero. Não confie em alegações sem prova.',
+     '21_VALIDACAO_AUTONOMIA':'A: liberação real observada; B: falha, tentativas e troca de modelo observadas; C: fila vazia cria tarefa de catálogo predefinido em teste; D: não comprovado por falha real; E: lease entre processos em teste temporário; F: não comprovado; G: três rodadas reais limitadas; H: módulos Python testados e publicados, sem integração com jogo; I: quatro tarefas geradas por regras finitas, não expansão aberta; J: bloqueio sem sandbox não coberto de ponta a ponta; K: não comprovado; L: não comprovado; M: idempotência parcial, não publicação após reinício; N: não comprovado; O: montagem readonly testada, não todos os caminhos; P: workers locais observados, independência total não comprovada. Sessão de 60 minutos e compilação de runtime não demonstradas.',
      '22_CORRECOES_POS_INCIDENTE':'098a958 isolamento, fff3f90 backlog/planejador limitado, 3285ca1 concorrência, ef3890e ORI corrigido, 1b0d7bd booleanos PS4 corrigidos, ff3ec4a amplia isolamento e registra produtividade, 78e78c2 e c8ee143 geram tarefas limitadas. Verificar HEAD e alterações ainda não commitadas.',
-     '23_PLANEJADOR_BACKLOG_SUPERVISOR':'planejador_local.py alimenta fila, verifica publicação e gera quatro tarefas de templates determinísticos após dependências. Não identifica novas famílias livremente nem usa modelo como planejador. recuperar_falhas.py troca modelos até limite, depois registra revisão. Na versão em execução a tarefa PS4 foi enfileirada por chamada manual ao ciclo; o processo carregado pode ser anterior ao código atual.',
+     '23_PLANEJADOR_BACKLOG_SUPERVISOR':'dc/native/planejador_local.py:ciclo lê specs/backlog_operacao_local.json e chama fila.pedir; backlog_ppu_local.py:expandir e backlog_ps4_local.py:expandir geram quatro tarefas com oráculos fixos, após dependências. worker_ia.py:loop chama planejador e produtividade_local.atualizar. ia_tarefa.py:chamar acessa gateway local 8091 para código; modelos não planejam novas famílias. Sem novos templates a fila esgota. recuperar_falhas.py troca modelos até limite e depois registra revisão. PS4 foi enfileirada por chamada manual ao ciclo; processo carregado pode ser anterior ao código atual.',
      '24_RESULTADOS_OPERACAO_ATUAL':'Consulte fila resumida em STATUS_CONSOLIDADO.json. Handoff não é certificação de autonomia, build de jogo ou medição física. Resultados após geração exigem nova coleta.'}
     for name,body in docs.items():
         (DEST/(name+'.md')).write_text('# '+name.replace('_',' ')+'\n\n'+body+'\n',encoding='utf-8')

@@ -40,19 +40,22 @@ def ciclo(base: Path, slots: dict[str, Path], now=None):
             if not matching:
                 continue
             previous = matching[-1]
-            candidate = base / 'aprovados' / previous['id'] / task['output']
+            dependency_output = previous['orcamento']['saida']
+            candidate = base / 'aprovados' / previous['id'] / dependency_output
             if not candidate.is_file():
                 continue
-            p = subprocess.run(['git','show','HEAD:' + task['output']], cwd=REPO, capture_output=True, timeout=20)
+            p = subprocess.run(['git','show','HEAD:' + dependency_output], cwd=REPO, capture_output=True, timeout=20)
             if p.returncode != 0 or p.stdout.replace(b'\r\n',b'\n') != candidate.read_bytes().replace(b'\r\n',b'\n'):
                 continue
-            if not (slots[slot] / task['output']).is_file():
+            if not (slots[slot] / dependency_output).is_file():
                 continue
         spec = REPO / 'specs' / task['spec']
         test = slots[slot] / task['test']
         if not spec.is_file() or not test.is_file():
             continue
-        context = [task['output']] if dep else []
+        context = task.get('context', [task['output']] if dep else [])
+        if any(not (slots[slot] / name).is_file() for name in context):
+            continue
         row = fila.pedir(paths, 'operacao-autonoma', task['platform'], ident, prioridade=100,
             max_tentativas=2, recurso_preferido=slot,
             criterios_aceite=['oráculo independente no WSL isolado', 'não declarar execução de jogo'],
