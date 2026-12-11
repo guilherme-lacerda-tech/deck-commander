@@ -7,13 +7,16 @@ def validar_segmentos(segmentos):
     intervals = []
     
     for seg in segmentos:
-        if len(seg) != 3:
+        if not isinstance(seg, (tuple, list)) or len(seg) != 3:
             raise ValueError("Cada segmento deve ser uma tupla de 3 elementos")
         
         addr, size, perms = seg
         
-        if not isinstance(addr, int) or not isinstance(size, int):
-            raise ValueError("Endereço e tamanho devem ser inteiros")
+        if isinstance(addr, bool) or not isinstance(addr, int):
+            raise ValueError("Endereço deve ser um inteiro não-booleano")
+        
+        if isinstance(size, bool) or not isinstance(size, int):
+            raise ValueError("Tamanho deve ser um inteiro não-booleano")
         
         if addr < 0 or size <= 0:
             raise ValueError("Endereço deve ser não-negativo e tamanho positivo")
