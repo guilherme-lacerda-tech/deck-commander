@@ -39,7 +39,7 @@ def main():
     tasks=json.loads(queue.read_text(encoding='utf-8')) if queue.exists() else []
     records=[{k:t.get(k) for k in ('id','etapa','estado','worker','tentativas','recurso_preferido','atualizado_em')} for t in tasks if t.get('projeto') in ('operacao-local','operacao-autonoma')]
     status={'generated_at':datetime.now().astimezone().isoformat(),'repositories':repos,'tasks':records,
-            'limits':['backlog finito; não comprova trabalho até 15h','60 minutos de produtividade contínua não comprovados','nenhum gameplay PS3/PS4 comprovado','sandbox tem limites por processo, não limites agregados demonstrados'],
+            'limits':['expansão determinística limitada; não comprova trabalho até 15h','60 minutos de produtividade contínua não comprovados','nenhum gameplay PS3/PS4 comprovado','sandbox tem limites por processo, não limites agregados demonstrados'],
             'incident':{'worker_inicio':'2026-12-10 22:50 BRT','ollama_inferencias':11,'ollama_segundos':582.6,'garlic_inferencias':5,'garlic_segundos':559,'ultimo_resultado':'23:48:53 BRT','revisao':'23:50:21 BRT'}}
     docs={
      '00_LEIA_PRIMEIRO':'Evidências são parciais e devem ser verificadas. Nenhum port comercial PS3/PS4 foi demonstrado. Leia 06, 07, 21, 23 e 24 antes de alterar a operação.',
@@ -58,14 +58,14 @@ def main():
      '13_STEAM_DECK':'Cópia isolada /home/deck/Games/Commander-Experimental/ps3/BCES00510, 97 arquivos. EBOOT SHA256 49e894c2c9ca9d87824292a93eded16b733bdaf0eef4d28918483007f9bc35b0. SSH estrito; não alterar saves.',
      '14_COMMANDER_REMASTER_E_MODULOS':'Commander Play, Remaster, catálogo, biblioteca, mobile e streaming não foram auditados integralmente neste handoff. Não presumir conclusão nem reverter alterações existentes.',
      '15_TESTES_E_REGRESSOES':'Validados anteriormente: 48 escritas concorrentes; retomada de lease entre processos; sandbox pytest; correção ORI e tipos PS4 publicada. Suíte integral e cenários A–P permanecem incompletos.',
-     '16_BACKLOG_PRIORIZADO':'Arquivo C:\\dev\\dc-retomada\\specs\\backlog_operacao_local.json contém seis tarefas revisadas. É finito; implementação de planejador verdadeiramente gerador permanece pendente.',
+     '16_BACKLOG_PRIORIZADO':'backlog_operacao_local.json contém seis tarefas revisadas. backlog_ppu_local.py gera três estágios PPC, backlog_ps4_local.py gera um limite de segmentos. Expansão é limitada e ainda não produz novas famílias com modelos locais.',
      '17_BLOQUEIOS_E_DEPENDENCIAS':'Sem backend PS4 e executáveis legalmente acessíveis comprovados; firmware RPCS3 não identificado no perfil isolado; execução de código original ainda não demonstrada. Não adquirir nem contornar proteções.',
      '18_COMANDOS_E_CAMINHOS':'Repo executor C:\\dev\\dc-retomada; produto C:\\dev\\dc-operacao-nativa; estado C:\\dev\\dc-consolida\\work\\retomada-local; logs worker-backlog.* e supervisor.log. Não expor segredos.',
      '19_HANDOFF_EXECUTIVO_CLAUDE':'Recuperar autonomia com tarefas técnicas sustentáveis, oráculos independentes e sandbox completo. O progresso atual é parcial; não prometer ports ou 60 FPS.',
      '20_PROMPT_INICIAL_CLAUDE':'Revise a arquitetura e evidências, preserve dados e testes, corrija ou substitua componentes defeituosos e continue PS3/PS4. Respeite isolamento, licenças e custo zero; não confie em alegações sem prova.',
      '21_VALIDACAO_AUTONOMIA':'A: liberação real observada; B: tentativas e troca de modelo observadas; E: lease em teste isolado; G: duas rodadas reais observadas. F, H completo, I–P e 60 minutos contínuos não demonstrados.',
-     '22_CORRECOES_POS_INCIDENTE':'098a958 isolamento, fff3f90 backlog/planejador limitado, 3285ca1 concorrência, ef3890e ORI corrigido, 1b0d7bd booleanos PS4 corrigidos, ff3ec4a amplia isolamento e registra produtividade. Verificar HEAD e alterações ainda não commitadas.',
-     '23_PLANEJADOR_BACKLOG_SUPERVISOR':'planejador_local.py alimenta fila a partir de tarefas declaradas e verifica publicação para dependências; não gera objetivos novos sozinho. recuperar_falhas.py troca modelos até limite, depois registra revisão.',
+     '22_CORRECOES_POS_INCIDENTE':'098a958 isolamento, fff3f90 backlog/planejador limitado, 3285ca1 concorrência, ef3890e ORI corrigido, 1b0d7bd booleanos PS4 corrigidos, ff3ec4a amplia isolamento e registra produtividade, 78e78c2 e c8ee143 geram tarefas limitadas. Verificar HEAD e alterações ainda não commitadas.',
+     '23_PLANEJADOR_BACKLOG_SUPERVISOR':'planejador_local.py alimenta fila, verifica publicação e gera quatro tarefas de templates determinísticos após dependências. Não identifica novas famílias livremente nem usa modelo como planejador. recuperar_falhas.py troca modelos até limite, depois registra revisão. Na versão em execução a tarefa PS4 foi enfileirada por chamada manual ao ciclo; o processo carregado pode ser anterior ao código atual.',
      '24_RESULTADOS_OPERACAO_ATUAL':'Consulte fila resumida em STATUS_CONSOLIDADO.json. Handoff não é certificação de autonomia, build de jogo ou medição física. Resultados após geração exigem nova coleta.'}
     for name,body in docs.items():
         (DEST/(name+'.md')).write_text('# '+name.replace('_',' ')+'\n\n'+body+'\n',encoding='utf-8')
