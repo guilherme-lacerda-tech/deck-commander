@@ -7,6 +7,17 @@ from types import SimpleNamespace
 from dc.arquivo_json import gravar
 from dc.native import fila
 
+def _planejamento(base: Path) -> dict:
+    p=base/'planejamento'/'planejamento.jsonl'; ev=[]
+    if p.is_file():
+        for line in p.read_text(encoding='utf-8').splitlines():
+            try: ev.append(json.loads(line))
+            except ValueError: pass
+    cont={}
+    for e in ev: cont[e.get('tipo')]=cont.get(e.get('tipo'),0)+1
+    return {'eventos':cont,'ultimo':ev[-1] if ev else None,
+            'geracao_aberta_de_tarefas_comprovada':cont.get('plano_enfileirado',0)>0}
+
 def atualizar(base: Path, slots: dict[str, Path]):
     now=time.time(); rows=fila.listar(SimpleNamespace(state=base/'estado'))
     active=[{'id':t['id'],'etapa':t['etapa'],'worker':t['worker'],'atualizado_em':t.get('atualizado_em')} for t in rows if t['estado']==fila.EM_EXECUCAO]
@@ -33,8 +44,9 @@ def atualizar(base: Path, slots: dict[str, Path]):
     status={'schema':'dc.produtividade-local.v1','at':now,'workers':lanes,'fila_executando':active,
       'fila_pendente':pending,'backlog_cadastrado':len(plan.get('tasks',[])),
       'tarefas_dinamicas':dynamic,
-      'geracao_aberta_de_tarefas_comprovada':False,'teste_60_minutos_aprovado':False,
-      'aviso':'expansão limitada a três instruções PPC e uma correção de memória PS4; heartbeat não demonstra desenvolvimento contínuo'}
+      'planejador_aberto':_planejamento(base),
+      'teste_60_minutos_aprovado':False,
+      'aviso':'heartbeat não demonstra desenvolvimento; ver planejador_aberto.enfileirados e métricas passou=True'}
     gravar(base/'autonomia-produtividade.json',status)
     with (base/'autonomia-produtividade.jsonl').open('a',encoding='utf8') as f:
         f.write(json.dumps(status,ensure_ascii=False,separators=(',',':'))+'\n')

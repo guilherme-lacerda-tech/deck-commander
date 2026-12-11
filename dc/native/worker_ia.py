@@ -283,6 +283,12 @@ def loop(cfg: Config, *, parar: threading.Event | None = None, chamar: callable,
                     print(f"[planejador] criadas: {criadas}", flush=True)
             except Exception as e:
                 print(f"[planejador] erro: {e!r}", file=sys.stderr, flush=True)
+            try:
+                # backlog fixo esgotado não pode mais parar a operação: objetivos -> modelos locais -> tarefas
+                from dc.native import planejador_aberto
+                planejador_aberto.ciclo(cfg.base, cfg.slots)
+            except Exception as e:
+                print(f"[planejador-aberto] erro: {e!r}", file=sys.stderr, flush=True)
             for slot, t in list(threads.items()):
                 if not t.is_alive() and not parar.is_set():
                     print(f"[worker] slot {slot} parado; relançando", file=sys.stderr, flush=True)
