@@ -44,6 +44,8 @@ def main() -> int:
     concluidas = sorted(ETAPAS & set(linhas))
     rodando = "active" in linhas
     est.update(deck="online", concluidas=concluidas, rodando=rodando)
+    est["rodar_port_enviado"] = scp(REPO / "tools" / "deck" / "rodar_port_ps4.sh", f"{REMOTO}/rodar_port_ps4.sh", timeout=60) \
+        and ssh(f"sed -i 's/\\r$//' {REMOTO}/rodar_port_ps4.sh; chmod +x {REMOTO}/rodar_port_ps4.sh").returncode == 0
     if set(concluidas) != ETAPAS and not rodando:
         script = REPO / "tools" / "deck" / "preparar_port_ps4.sh"
         if scp(script, f"{REMOTO}/preparar_port_ps4.sh", timeout=120):

@@ -18,7 +18,7 @@ if ! feito ps4_bb_fonte; then
 fi
 if feito ps4_bb_fonte && ! feito ps4_bb_build; then
   distrobox enter dcbuild -- bash -lc '
-    pkgs="base-devel cmake ninja pkgconf git python python-gobject gtk4 libadwaita sdl3 vulkan-headers vulkan-icd-loader glslang spirv-headers spirv-cross ffmpeg boost fmt robin-map xxhash zydis miniz protobuf nlohmann-json openssl miniupnpc python-pillow ttf-dejavu libx11"  # lista do README do bloodborne_linux
+    pkgs="base-devel cmake ninja pkgconf git python python-gobject gtk4 libadwaita sdl3 vulkan-headers vulkan-icd-loader glslang spirv-headers spirv-cross ffmpeg boost fmt robin-map mangohud xxhash zydis miniz protobuf nlohmann-json openssl miniupnpc python-pillow ttf-dejavu libx11"  # lista do README do bloodborne_linux
     sudo -n pacman -Sy --noconfirm >/dev/null 2>&1; sudo -n pacman -S --needed --noconfirm vulkan-memory-allocator 2>/dev/null || true
     test -f /usr/local/include/vk_mem_alloc.h || { curl -fsSL https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/v3.3.0/include/vk_mem_alloc.h -o /tmp/vk_mem_alloc.h && sudo -n install -m644 /tmp/vk_mem_alloc.h /usr/local/include/vk_mem_alloc.h; }  # VMA (MIT, AMD) fora dos repositórios do Arch
     test -f /usr/local/include/xbyak/xbyak.h || { rm -rf /tmp/xbyak && git clone -q --depth 1 https://github.com/herumi/xbyak /tmp/xbyak && sudo -n mkdir -p /usr/local/include/xbyak && sudo -n cp /tmp/xbyak/xbyak/*.h /usr/local/include/xbyak/; }  # xbyak (BSD-3, só cabeçalhos; AUR no README)

@@ -81,6 +81,10 @@ CONSOLES = {
     # dc.pc_remoto.jogar (acorda o PC, espera o Sunshine, transmite). Lista vem do PC: dc.pc_remoto.sincronizar.
     "pc":     {"label": "Computador", "exts": [], "remoto": True, "cmd": []},
     # Switch 2 (experimental): dumps extraídos <jogo>/base/exefs/main, abertos pelo Lichii como o usuário já fazia
+    # PS4: só dump em pasta (eboot.bin + sce_sys/param.sfo) do próprio console, rodado pelo Commander Port
+    # (port nativo, sem emulador). PKG fica no acervo esperando componentes: o Commander não abre nem decifra PKG.
+    "ps4":    {"label": "PlayStation 4", "exts": [], "ps4dump": True, "port": True,
+               "cmd": [str(H / "native/commander-exp/rodar_port_ps4.sh"), "{rom}"]},
     "switch2": {"label": "Nintendo Switch 2", "exts": [], "dump": True,
                 "cmd": [str(H / "Emulation/Lichii/lichii-linux-x86_64-pgo.AppImage"), "-f", "-g", "{rom}"]},
 }
