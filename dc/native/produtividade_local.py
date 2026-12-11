@@ -48,6 +48,35 @@ def atualizar(base: Path, slots: dict[str, Path]):
       'teste_60_minutos_aprovado':False,
       'aviso':'heartbeat não demonstra desenvolvimento; ver planejador_aberto.enfileirados e métricas passou=True'}
     gravar(base/'autonomia-produtividade.json',status)
+    try: _status_md(base, status, metrics, rows, now)
+    except Exception: pass  # painel é auxiliar; nunca derruba o worker
     with (base/'autonomia-produtividade.jsonl').open('a',encoding='utf8') as f:
         f.write(json.dumps(status,ensure_ascii=False,separators=(',',':'))+'\n')
     return status
+
+
+def _status_md(base: Path, status: dict, metrics: list, rows: list, now: float) -> None:
+    """STATUS_IAS.md legível: o que cada IA faz, quanto trabalhou, o que passou/falhou, por que está ociosa."""
+    def hora(ts): return time.strftime('%d/%m %H:%M', time.localtime(ts)) if ts else '-'
+    dia = now - 86400
+    out = ['# STATUS DAS IAs LOCAIS', '', f'Gerado {hora(now)} pelo worker (sem Claude/Codex).', '']
+    for w in status['workers']:
+        lane = [m for m in metrics if m.get('equipamento') == w['slot'] and m.get('ts', 0) >= dia]
+        ok = sum(1 for m in lane if m.get('passou')); seg = sum(m.get('inferencia_s') or 0 for m in lane)
+        out += [f"## {w['slot']}", f"- tarefa atual: {(w['tarefa'] or {}).get('etapa') or 'nenhuma'}",
+                f"- últimas 24 h: {len(lane)} inferências, {ok} aprovadas, {seg/60:.0f} min de inferência"]
+        u = w.get('ultima_inferencia')
+        if u: out.append(f"- última: {hora(u['ts'])} {u['etapa']} ({u['modelo']}) {'APROVADA' if u['passou'] else 'reprovada'}")
+        if not w['tarefa']:
+            pend = [t for t in status['fila_pendente'] if t.get('recurso') == w['slot']]
+            out.append('- OCIOSO: ' + ('há tarefa pendente para este slot — investigar' if pend else 'sem tarefa pendente; aguardando o planejador'))
+        out.append('')
+    pl = status.get('planejador_aberto') or {}
+    out += ['## Planejador aberto', f"- eventos: {pl.get('eventos')}", f"- último: {(pl.get('ultimo') or {}).get('tipo')} "
+            f"{(pl.get('ultimo') or {}).get('etapa', '')} {((pl.get('ultimo') or {}).get('motivo') or '')[:200]}", '',
+            '## Fila', f"- executando: {[t['etapa'] for t in status['fila_executando']]}",
+            f"- pendentes: {[t['etapa'] for t in status['fila_pendente']]}", '',
+            '## Aprovadas recentes']
+    for m in sorted((m for m in metrics if m.get('passou')), key=lambda m: m['ts'])[-8:]:
+        out.append(f"- {hora(m['ts'])} {m['etapa']} ({m['modelo']})")
+    (base / 'STATUS_IAS.md').write_text('\n'.join(out) + '\n', encoding='utf-8')
