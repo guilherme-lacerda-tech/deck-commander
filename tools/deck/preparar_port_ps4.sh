@@ -20,6 +20,6 @@ if feito ps4_bb_fonte && ! feito ps4_bb_build; then
   distrobox enter dcbuild -- bash -lc '
     pkgs="sdl3 vulkan-headers vulkan-icd-loader cmake ninja pkgconf git python"
     sudo -n pacman -S --needed --noconfirm $pkgs || echo "AVISO: pacman sem sudo -n; seguindo com o que existe"
-    cd "'"$SRC"'" && BB_LTO=OFF nice -n 10 ./build.sh' && marca ps4_bb_build || echo "FALHA ps4_bb_build (ver $LOG)"
+    cd "'"$SRC"'" && BB_LTO=OFF nice -n 10 bash ./build.sh' && marca ps4_bb_build || echo "FALHA ps4_bb_build (ver $LOG)"
 fi
 echo "=== $(date -Is) fim; estado: $(ls "$EST" | tr '\n' ' ')"
