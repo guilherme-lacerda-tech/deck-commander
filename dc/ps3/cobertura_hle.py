@@ -1,4 +1,41 @@
 def cobertura(importacoes, implementadas):
+    # Validação de tipos para importacoes
+    if not isinstance(importacoes, list):
+        raise TypeError("importacoes deve ser uma lista")
+
+    # Validação de tipos para implementadas
+    if not isinstance(implementadas, dict):
+        raise TypeError("implementadas deve ser um dicionário")
+
+    # Validação dos itens em importacoes
+    for imp in importacoes:
+        if not isinstance(imp, dict):
+            raise TypeError("Cada item em importacoes deve ser um dicionário")
+        
+        # Verificar chaves obrigatórias
+        if 'biblioteca' not in imp or 'nid' not in imp or 'chamadas' not in imp:
+            raise TypeError("Cada item em importacoes deve conter as chaves 'biblioteca', 'nid' e 'chamadas'")
+        
+        # Validação de tipo para biblioteca
+        if not isinstance(imp['biblioteca'], str):
+            raise TypeError("biblioteca deve ser uma string")
+        
+        # Validação de tipo para nid
+        if not isinstance(imp['nid'], int):
+            raise TypeError("nid deve ser um inteiro")
+        
+        # Validação de domínio para nid
+        if imp['nid'] < 0 or imp['nid'] > (2**32 - 1):
+            raise ValueError("nid deve estar no intervalo [0, 2^32-1]")
+        
+        # Validação de tipo para chamadas
+        if not isinstance(imp['chamadas'], int):
+            raise TypeError("chamadas deve ser um inteiro")
+        
+        # Validação de domínio para chamadas
+        if imp['chamadas'] < 0:
+            raise ValueError("chamadas deve ser não negativo")
+
     # Agrupar chamadas por (biblioteca, nid) e somar as chamadas
     chamadas_agrupadas = {}
     for imp in importacoes:
