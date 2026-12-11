@@ -263,6 +263,13 @@ def loop(cfg: Config, *, parar: threading.Event | None = None, chamar: callable,
         threads = {slot: iniciar(slot) for slot in cfg.slots}
         # vigia: um slot cuja thread morreu é relançado (o processo vivo escondia slots parados)
         while not parar.is_set():
+            try:
+                from dc.native import planejador_local
+                criadas = planejador_local.ciclo(cfg.base, cfg.slots)
+                if criadas:
+                    print(f"[planejador] criadas: {criadas}", flush=True)
+            except Exception as e:
+                print(f"[planejador] erro: {e!r}", file=sys.stderr, flush=True)
             for slot, t in list(threads.items()):
                 if not t.is_alive() and not parar.is_set():
                     print(f"[worker] slot {slot} parado; relançando", file=sys.stderr, flush=True)

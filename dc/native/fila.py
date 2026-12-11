@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import functools
+import os
 import threading
 import time
 import uuid
@@ -18,13 +19,31 @@ FALHOU = "FALHOU"
 
 # leitura-modificação-gravação da fila é serializada entre threads do mesmo processo (worker com slots)
 _TRAVA = threading.RLock()
+_LOCAL = threading.local()
 
 
 def _serializado(fn):
     @functools.wraps(fn)
     def envolto(*a, **k):
         with _TRAVA:
-            return fn(*a, **k)
+            if getattr(_LOCAL, 'dentro', False) or os.name != 'nt':
+                return fn(*a, **k)
+            import msvcrt
+            paths = a[0] if a else k['paths']
+            lock = paths.state / 'native' / 'fila.lock'
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            with lock.open('a+b') as f:
+                f.seek(0, 2)
+                if f.tell() == 0:
+                    f.write(b'0'); f.flush()
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                _LOCAL.dentro = True
+                try:
+                    return fn(*a, **k)
+                finally:
+                    _LOCAL.dentro = False
+                    f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
     return envolto
 
 
@@ -93,6 +112,7 @@ def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, 
     return tarefa
 
 
+@_serializado
 def listar(paths) -> list[dict]:
     return _ler(paths)
 
