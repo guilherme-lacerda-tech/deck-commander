@@ -66,7 +66,7 @@ def estado_port(formato: str | None, integro: bool) -> str:
     if formato == 'ps3_iso':
         return 'aguardando_extracao'
 
-    if formato in ('ps4_pkg', 'ps3_pkg'):
+    if isinstance(formato, str) and formato.endswith('_pkg'):
         return 'aguardando_componentes'
 
     raise ValueError(f"Formato inválido: {formato}")
