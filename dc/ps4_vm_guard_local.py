@@ -2,6 +2,9 @@ def validar_segmentos(segmentos):
     if not isinstance(segmentos, list):
         raise ValueError("segmentos deve ser uma lista")
     
+    if len(segmentos) > 4096:
+        raise ValueError("Limite de 4096 segmentos excedido")
+    
     valid_perms = {'r', 'w', 'x'}
     seen = set()
     intervals = []
@@ -45,14 +48,15 @@ def validar_segmentos(segmentos):
         seen.add((addr, size, perms))
         intervals.append((addr, addr + size, perms))
     
-    # Verificar sobreposição entre segmentos
-    for i in range(len(intervals)):
-        addr1, end1, perms1 = intervals[i]
-        for j in range(i + 1, len(intervals)):
-            addr2, end2, perms2 = intervals[j]
+    # Verificar sobreposição entre segmentos usando ordenação O(n log n)
+    if intervals:
+        sorted_intervals = sorted(intervals, key=lambda x: x[0])
+        for i in range(1, len(sorted_intervals)):
+            prev_addr, prev_end, _ = sorted_intervals[i - 1]
+            curr_addr, curr_end, _ = sorted_intervals[i]
             
             # Verificar se há sobreposição (intervalos abertos)
-            if addr1 < end2 and addr2 < end1:
+            if curr_addr < prev_end:
                 raise ValueError("Segmentos sobrepostos não permitidos")
     
     return True
