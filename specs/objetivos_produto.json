@@ -174,6 +174,27 @@
         "assert recomendar('', 'medio', 20.0)['nivel'] == 'baixo' and 'fps' in recomendar('', 'medio', 20.0)['motivo']\nassert recomendar('', 'baixo', 30.0) == {'nivel': 'baixo', 'motivo': 'ok'}\nassert recomendar('', 'baixo')['nivel'] == 'baixo'",
         "r = recomendar('', 'minimo', 10.0)\nassert r['nivel'] is None and 'sem nivel' in r['motivo']\nwith pytest.raises(ValueError):\n    recomendar('', 'alto')"
       ]
+    },
+    {
+      "id": "BOT-CONSOLES",
+      "plataforma": "ps4",
+      "marco": 12,
+      "modulo": "dc/bot_consoles.py",
+      "contexto": [],
+      "funcao": "responder",
+      "descricao": "Comandos /ps4 e /ps3 do bot do Telegram (sem rede, sem arquivos: só formata texto e devolve a ação pedida). responder(console: str, args: list[str], estado: dict) -> dict {'texto': str, 'acao': dict | None}. console diferente de 'ps4'/'ps3' => ValueError. Subcomando = args[0].lower() se houver. PS4: sem args ou 'status' => texto contém 'PS4' e uma linha conforme estado.get('ps4_build'): 'pronto' => 'port compilado', 'compilando' => 'compilando', 'falhou' => 'falhou' (e, se houver, estado['ps4_erro'] na mesma resposta), ausente/None => 'não iniciado'; e se estado.get('ps4_nivel') existir o texto contém esse nível; acao None. 'qualidade <nivel>' com nivel em ('medio','baixo','minimo') => acao {'tipo': 'qualidade', 'console': 'ps4', 'nivel': nivel} e texto contém o nível; nível inválido ou ausente => acao None e texto contém 'Uso'. 'jogos' => uma linha por item de estado.get('jogos_ps4', []) (dicts com 'titulo' e 'id') no formato '<titulo> (<id>)'; lista vazia => texto contém 'nenhum'. PS3: sem args ou 'status' => texto contém 'PS3' e, se estado.get('ps3_cobertura') for número (fração 0..1), a porcentagem inteira arredondada seguida de '%' (0.425 => '42%' ou '43%' são aceitos pelo round do Python: use round(x*100)); senão 'sem medição'; acao None. Qualquer outro subcomando (nos dois consoles) => texto contém 'Uso' e acao None.",
+      "criterios": [
+        "/ps4 status mostra o estado do build, o erro e o nível atual",
+        "/ps4 qualidade devolve a ação só para nível válido",
+        "/ps4 jogos lista os jogos ou avisa que não há nenhum",
+        "/ps3 status mostra a cobertura em porcentagem; subcomando ou console inválido tratado"
+      ],
+      "ancoras": [
+        "from dc.bot_consoles import responder\nr = responder('ps4', [], {'ps4_build': 'compilando'})\nassert 'PS4' in r['texto'] and 'compilando' in r['texto'] and r['acao'] is None\nr = responder('ps4', ['status'], {'ps4_build': 'falhou', 'ps4_erro': 'xbyak.h ausente', 'ps4_nivel': 'baixo'})\nassert 'falhou' in r['texto'] and 'xbyak.h ausente' in r['texto'] and 'baixo' in r['texto']\nassert 'não iniciado' in responder('ps4', [], {})['texto'] and 'port compilado' in responder('ps4', [], {'ps4_build': 'pronto'})['texto']",
+        "r = responder('ps4', ['qualidade', 'minimo'], {})\nassert r['acao'] == {'tipo': 'qualidade', 'console': 'ps4', 'nivel': 'minimo'} and 'minimo' in r['texto']\nfor a in (['qualidade'], ['qualidade', 'ultra']):\n    r = responder('ps4', a, {})\n    assert r['acao'] is None and 'Uso' in r['texto']",
+        "r = responder('ps4', ['jogos'], {'jogos_ps4': [{'titulo': 'Bloodborne', 'id': 'CUSA03173'}, {'titulo': 'X', 'id': 'CUSA1'}]})\nassert 'Bloodborne (CUSA03173)' in r['texto'] and 'X (CUSA1)' in r['texto'] and r['acao'] is None\nassert 'nenhum' in responder('ps4', ['JOGOS'], {})['texto'].lower()",
+        "r = responder('ps3', [], {'ps3_cobertura': 0.25})\nassert 'PS3' in r['texto'] and '25%' in r['texto'] and r['acao'] is None\nassert 'sem medição' in responder('ps3', ['status'], {})['texto']\nassert 'Uso' in responder('ps3', ['voar'], {})['texto'] and 'Uso' in responder('ps4', ['voar'], {})['texto']\nwith pytest.raises(ValueError):\n    responder('xbox', [], {})"
+      ]
     }
   ]
 }
