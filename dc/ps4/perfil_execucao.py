@@ -1,4 +1,4 @@
-def plano(jogo, runtime, raiz_perfil):
+def plano(jogo: dict, runtime: dict, raiz_perfil: str) -> dict:
     if jogo['versao'] not in runtime['versoes_aceitas']:
         raise ValueError(f"Versão {jogo['versao']} não é aceita. Versões aceitas: {runtime['versoes_aceitas']}")
     
