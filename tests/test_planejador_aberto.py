@@ -154,3 +154,27 @@ def test_cancelada_nao_prende_criterio_e_nova_versao_e_criada(amb):
     ev = pa.planejar_um(amb.base, amb.slots, chamar=resposta(TESTE_BOM.replace("0, 0) == 0", "1, 1) == 2")),
                         oraculo=vermelho())
     assert ev["versao"] == "PLAN-PS4-X-C1-v2"
+
+
+def _com_ancoras(amb):
+    obj = json.loads(pa.OBJETIVOS.read_text(encoding="utf-8"))
+    obj["objetivos"][0].update(funcao="soma", ancoras=["assert soma(2, 3) == 5", "with pytest.raises(TypeError):\n    soma('a', 1)"])
+    pa.OBJETIVOS.write_text(json.dumps(obj), encoding="utf-8")
+
+
+def test_com_ancoras_oraculo_e_so_ancoras_e_teste_do_modelo_vira_proposta(amb):
+    _com_ancoras(amb)
+    ev = pa.planejar_um(amb.base, amb.slots, chamar=resposta(TESTE_BOM.replace("== 3", "== 999")), oraculo=vermelho())
+    t = fila.listar(amb.paths)[0]
+    congelado = (amb.repo / t["orcamento"]["oraculo"]).read_text(encoding="utf-8")
+    assert "999" not in congelado and "def test_ancora_c1" in congelado
+    assert (amb.base / "planejamento" / "propostas").is_dir() and ev["tipo"] == "plano_enfileirado"
+
+
+def test_criterio_ja_atendido_nao_gasta_inferencia(amb):
+    _com_ancoras(amb)
+    chamadas = []
+    ev = pa.planejar_um(amb.base, amb.slots, chamar=lambda *a, **k: chamadas.append(1), oraculo=vermelho(0))
+    assert ev["tipo"] == "criterio_ja_atendido" and chamadas == []
+    assert pa.situacao(amb.base)["PLAN-PS4-X-C1"]["estado"] == "concluido"
+    assert pa.escolher(amb.base, [])[2] != "PLAN-PS4-X-C1"  # não repete critério concluído

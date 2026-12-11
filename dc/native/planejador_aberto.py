@@ -92,7 +92,8 @@ def situacao(base: Path, rows: list[dict] | None = None) -> dict:
             mine = [t for t in todas if t["estado"] != fila.CANCELADA]  # cancelada não prende o critério
             planos = sum(1 for e in ev if e.get("etapa") == et and e.get("tipo") == "plano_enfileirado")
             recusas = sum(1 for e in ev if e.get("etapa") == et and e.get("tipo") == "plano_recusado")
-            if any(t["estado"] == fila.CONCLUIDA for t in mine):
+            ja = any(e.get("etapa") == et and e.get("tipo") == "criterio_ja_atendido" for e in ev)
+            if ja or any(t["estado"] == fila.CONCLUIDA for t in mine):
                 st = "concluido"
             elif any(t["estado"] in (fila.PENDENTE, fila.EM_EXECUCAO) for t in mine):
                 st = "em_andamento"
@@ -187,6 +188,17 @@ def extrair(texto: str) -> tuple[str, str]:
     return spec.strip() + "\n", teste.strip() + "\n"
 
 
+def extrair_spec(texto: str) -> tuple[str, str | None]:
+    """Spec obrigatória; teste do modelo opcional (só proposta)."""
+    try:
+        return extrair(texto)
+    except ValueError:
+        corpo = re.sub(r"```[A-Za-z0-9_+-]*", "", texto).strip()
+        if len(corpo) < 60:
+            raise ValueError("especificação ausente ou curta demais (< 60 caracteres)") from None
+        return corpo[:6000] + "\n", None
+
+
 def validar_teste(teste: str, o: dict) -> None:
     """Validação determinística; levanta ValueError com motivo legível pelo modelo."""
     if not 120 <= len(teste) <= 12000:
@@ -276,27 +288,46 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
         erro_ant = "O teste anterior não foi satisfeito após 4 refações; pode estar errado ou ambíguo. Erro final:\n" + \
                    (ult[-1].get("erro", "") if ult else "")
         _registro(base, {"tipo": "plano_inviavel", "etapa": et, "motivo": erro_ant[:3000]})
+    v = sit["versoes"] + 1
+    etapa_v = f"{et}-v{v}"
+    nome = re.sub(r"[^a-z0-9]+", "_", etapa_v.lower()).strip("_")
+    teste_rel, spec_rel = f"tests/test_{nome}.py", f"specs/dinamico/{nome}.md"
+    oraculo_ancoras = ("import pytest  # noqa: F401\n" + ancoras(o, k)) if o.get("ancoras") else None
+    if oraculo_ancoras:
+        _put(repo_impl / teste_rel, oraculo_ancoras)
+        try:
+            red = oraculo(repo_impl, teste_rel, 300)
+        finally:
+            (repo_impl / teste_rel).unlink(missing_ok=True)
+        if red.returncode == 0:  # implementação anterior já cobre o critério: nenhuma inferência gasta
+            ev = {"tipo": "criterio_ja_atendido", "etapa": et, "motivo": "âncoras 1..k já passam no sandbox"}
+            _registro(base, ev)
+            return ev
     prompt = montar_prompt(o, k, codigo_atual, erro_ant)
     t0 = time.time()
     try:
         r = chamar(MODELOS[planejador], prompt, papel="raciocinio", timeout=2400)
-        spec, teste = extrair(r["texto"])
-        validar_teste(teste, o)
-        if "test_ancora_" in teste:
-            raise ValueError("o modelo não pode declarar funções test_ancora_*")
-        teste = teste + ancoras(o, k)
+        if oraculo_ancoras:
+            # Oráculo = só âncoras revisadas (o 30B escreveu testes contraditórios/quebrados em 2 de 2 planos).
+            # O teste do modelo vira proposta para revisão, sem bloquear a tarefa.
+            spec, proposta = extrair_spec(r["texto"])
+            if proposta:
+                prop = _estado_dir(base) / "propostas" / f"{nome}.py"
+                _put(prop, proposta)
+            teste = oraculo_ancoras
+        else:
+            spec, teste = extrair(r["texto"])
+            validar_teste(teste, o)
+            if "test_ancora_" in teste:
+                raise ValueError("o modelo não pode declarar funções test_ancora_*")
     except Exception as e:  # noqa: BLE001 - qualquer falha vira contexto para o próximo plano
         ev = {"tipo": "plano_recusado", "etapa": et, "planejador": MODELOS[planejador],
               "motivo": f"{type(e).__name__}: {e}"[:3000], "segundos": round(time.time() - t0, 1),
               "resposta_inicio": (locals().get("r") or {}).get("texto", "")[:1500]}
         _registro(base, ev)
         return ev
-    v = sit["versoes"] + 1
-    etapa_v = f"{et}-v{v}"
-    nome = re.sub(r"[^a-z0-9]+", "_", etapa_v.lower()).strip("_")
-    teste_rel, spec_rel = f"tests/test_{nome}.py", f"specs/dinamico/{nome}.md"
     hash_teste = hashlib.sha256(teste.encode()).hexdigest()
-    if any(e.get("hash_teste") == hash_teste for e in _eventos(base)):
+    if not oraculo_ancoras and any(e.get("hash_teste") == hash_teste for e in _eventos(base)):
         ev = {"tipo": "plano_recusado", "etapa": et, "motivo": "teste duplicado de plano anterior"}
         _registro(base, ev)
         return ev
@@ -321,7 +352,7 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
     contexto = [c for c in o.get("contexto", [])] + ([o["modulo"]] if codigo_atual else [])
     row = fila.pedir(paths, PROJETO, o["plataforma"], etapa_v, prioridade=50 + o.get("marco", 0),
                      max_tentativas=3, recurso_preferido=implementador,
-                     criterios_aceite=[o["criterios"][k - 1], "oráculo congelado no planejamento",
+                     criterios_aceite=[o["criterios"][k - 1], "oráculo congelado no planejamento (âncoras revisadas quando existem)",
                                        "não declarar execução de jogo"],
                      orcamento={"tipo": "ia_codigo", "spec": spec_rel, "oraculo": teste_rel, "saida": o["modulo"],
                                 "modelo": MODELOS[implementador], "contexto": contexto, "timeout_s": 2400,
