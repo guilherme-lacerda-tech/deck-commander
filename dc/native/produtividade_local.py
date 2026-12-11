@@ -29,10 +29,12 @@ def atualizar(base: Path, slots: dict[str, Path]):
           'nota':'tempo desde resultado não mede ociosidade real' if last and not running else None})
     backlog=Path(__file__).resolve().parents[2]/'specs'/'backlog_operacao_local.json'
     plan=json.loads(backlog.read_text(encoding='utf8'))
+    dynamic=[{'etapa':t['etapa'],'estado':t['estado'],'tentativas':t['tentativas']} for t in rows if t.get('projeto')=='operacao-autonoma' and t.get('etapa','').startswith('DYN-')]
     status={'schema':'dc.produtividade-local.v1','at':now,'workers':lanes,'fila_executando':active,
       'fila_pendente':pending,'backlog_cadastrado':len(plan.get('tasks',[])),
+      'tarefas_dinamicas':dynamic,
       'geracao_aberta_de_tarefas_comprovada':False,'teste_60_minutos_aprovado':False,
-      'aviso':'backlog finito; heartbeat não demonstra desenvolvimento contínuo'}
+      'aviso':'expansão PPC limitada a três instruções; heartbeat não demonstra desenvolvimento contínuo'}
     gravar(base/'autonomia-produtividade.json',status)
     with (base/'autonomia-produtividade.jsonl').open('a',encoding='utf8') as f:
         f.write(json.dumps(status,ensure_ascii=False,separators=(',',':'))+'\n')

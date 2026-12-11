@@ -19,6 +19,11 @@ def ciclo(base: Path, slots: dict[str, Path], now=None):
         return []
     paths = SimpleNamespace(state=base / 'estado')
     rows = fila.listar(paths)
+    # Só expande quando a correção base já passou: evita fila artificial e
+    # cria oráculos determinísticos independentes para lacunas PPC concretas.
+    if any(t.get('projeto') == 'operacao-autonoma' and t.get('etapa','').split('-r')[0] == 'AUTO-PS3-PPU-ORI-FIX' and t.get('estado') == fila.CONCLUIDA for t in rows):
+        from dc.native import backlog_ppu_local
+        plan['tasks'] += backlog_ppu_local.expandir(REPO,slots)
     created = []
     for task in plan['tasks']:
         ident = task['id']; slot = task['slot']
