@@ -111,8 +111,12 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
         saida_final.write_text(codigo, encoding="utf-8", newline="\n")
 
         try:
-            resultado = rodar([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", orc["oraculo"]],
-                              cwd=str(repo), capture_output=True, text=True, timeout=orc.get("timeout_s", timeout_s))
+            if os.name == "nt" and rodar is subprocess.run:
+                from dc.native.oraculo_isolado import executar
+                resultado = executar(repo, orc["oraculo"], orc.get("timeout_s", timeout_s))
+            else:
+                resultado = rodar([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", orc["oraculo"]],
+                                  cwd=str(repo), capture_output=True, text=True, timeout=orc.get("timeout_s", timeout_s))
             if resultado.returncode != 0:
                 raise RuntimeError(f"Oráculo falhou: {resultado.stderr or resultado.stdout}")
         except Exception as e:

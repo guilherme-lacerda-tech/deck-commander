@@ -81,9 +81,9 @@ def _dep_publicada(etapa: str, concluidas: dict, repo: Path, consumidor: Path | 
 
 def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo=None) -> dict:
     paths = SimpleNamespace(state=base / "estado")
-    rodar_oraculo = rodar_oraculo or (lambda rp, oraculo: subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", oraculo],
-        cwd=rp, capture_output=True, text=True, timeout=900).returncode == 0)
+    if rodar_oraculo is None:
+        from dc.native.oraculo_isolado import executar
+        rodar_oraculo = lambda rp, oraculo: executar(rp, oraculo, 900).returncode == 0
     rel = {"publicadas": [], "publicadas_saidas": [], "recusadas": [], "retomadas": [], "slots": {}}
     tarefas = _tarefas(fila, paths)
     for t in tarefas:
