@@ -178,3 +178,12 @@ def test_criterio_ja_atendido_nao_gasta_inferencia(amb):
     assert ev["tipo"] == "criterio_ja_atendido" and chamadas == []
     assert pa.situacao(amb.base)["PLAN-PS4-X-C1"]["estado"] == "concluido"
     assert pa.escolher(amb.base, [])[2] != "PLAN-PS4-X-C1"  # não repete critério concluído
+
+
+def test_sobras_no_slot_nao_contam_como_criterio_atendido(amb):
+    _com_ancoras(amb)
+    vistos = []
+    def oraculo(repo, teste, timeout):
+        vistos.append(Path(repo)); return subprocess.CompletedProcess([], 1, "1 failed", "")
+    pa.planejar_um(amb.base, amb.slots, chamar=resposta(), oraculo=oraculo)
+    assert vistos and vistos[0] == amb.repo  # checagem vermelha contra o código publicado

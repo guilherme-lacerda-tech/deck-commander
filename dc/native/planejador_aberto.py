@@ -277,7 +277,7 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
     implementador = "ps4" if (o["plataforma"] == "ps4" and "ps4" in livres) else livres[0]
     planejador = next((s for s in MODELOS if s != implementador and s in slots), implementador)
     repo_impl = Path(slots[implementador])
-    atual = repo_impl / o["modulo"]
+    atual = REPO / o["modulo"]  # só código PUBLICADO; o slot pode ter sobras de tentativas reprovadas/canceladas
     codigo_atual = atual.read_text(encoding="utf-8") if atual.is_file() else None
     erro_ant = next((e.get("motivo") for e in reversed(_eventos(base))
                      if e.get("etapa") == et and e.get("tipo") in ("plano_recusado", "plano_inviavel")), None)
@@ -294,11 +294,11 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
     teste_rel, spec_rel = f"tests/test_{nome}.py", f"specs/dinamico/{nome}.md"
     oraculo_ancoras = ("import pytest  # noqa: F401\n" + ancoras(o, k)) if o.get("ancoras") else None
     if oraculo_ancoras:
-        _put(repo_impl / teste_rel, oraculo_ancoras)
+        _put(REPO / teste_rel, oraculo_ancoras)
         try:
-            red = oraculo(repo_impl, teste_rel, 300)
+            red = oraculo(REPO, teste_rel, 300)
         finally:
-            (repo_impl / teste_rel).unlink(missing_ok=True)
+            (REPO / teste_rel).unlink(missing_ok=True)
         if red.returncode == 0:  # implementação anterior já cobre o critério: nenhuma inferência gasta
             ev = {"tipo": "criterio_ja_atendido", "etapa": et, "motivo": "âncoras 1..k já passam no sandbox"}
             _registro(base, ev)
@@ -332,15 +332,15 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
         _registro(base, ev)
         return ev
     # teste vermelho: deve falhar contra o código atual no sandbox isolado
-    _put(repo_impl / teste_rel, teste)
+    _put(REPO / teste_rel, teste)
     try:
-        red = oraculo(repo_impl, teste_rel, 300)
+        red = oraculo(REPO, teste_rel, 300)
         if red.returncode == 0:
             raise ValueError("o teste já passa com o código atual (não exige trabalho novo)")
         if "SyntaxError" in (red.stdout or "") and teste_rel in (red.stdout or ""):
             raise ValueError("teste com erro de sintaxe no sandbox")
     except Exception as e:  # noqa: BLE001
-        (repo_impl / teste_rel).unlink(missing_ok=True)
+        (REPO / teste_rel).unlink(missing_ok=True)
         ev = {"tipo": "plano_recusado", "etapa": et, "planejador": MODELOS[planejador],
               "motivo": f"{type(e).__name__}: {e}"[:3000]}
         _registro(base, ev)
