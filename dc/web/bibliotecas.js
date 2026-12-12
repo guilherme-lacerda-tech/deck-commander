@@ -1,6 +1,6 @@
 // COMMANDER — BIBLIOTECAS E FONTES (12/12). Cadastro pelo dono, sem lista fixa: /v1/web/bibliotecas|plataformas|telegram|pesquisa|rankings.
 // Carregado antes de app.js; usa api, esc, toast, render, table, state. A mesma tela vale para Web, app Android (WebView) e Deck.
-const bib={editando:null,prev:null,teste:null,tg:null,pesq:null,rank:null,plat:false,hist:null};
+const bib={rascunho:null,conversas:null,filtro:'',amostra:'',editando:null,prev:null,teste:null,tg:null,pesq:null,rank:null,plat:false,hist:null};
 const CAPS=['pesquisa','metadados','capas','rankings','disponibilidade','idiomas','transferencia','instalacao'];
 const v=id=>document.getElementById(id)?.value??'';
 const opt=(l,sel)=>l.map(([k,t])=>`<option value="${esc(k)}"${k===sel?' selected':''}>${esc(t)}</option>`).join('');
@@ -9,7 +9,7 @@ async function bibliotecasTela(){
   let [d,p,tg]=await Promise.all([api('/bibliotecas'),api('/plataformas'),api('/telegram/estado').catch(e=>({ok:false,erro:e.message}))]);
   bib.dados=d;bib.plats=p.plataformas;bib.tg=tg;
   let platOpt=[['','(várias / definida pela fonte)'],...p.plataformas.map(x=>[x.id,`${x.nome}${x.execucao==='catalogo'?' · só catálogo':''}`])];
-  let e=bib.editando?d.bibliotecas.find(b=>b.id===bib.editando)||{}:null;
+  let e=bib.rascunho||(bib.editando!==null?d.bibliotecas.find(b=>b.id===bib.editando)||{}:null);
   let tipo=e?.tipo||v('b-tipo')||'telegram';
   let form=e?`<section class="block"><h2>${e.id?'Editar':'Adicionar'} biblioteca</h2><div class="grid2">
     <label>Nome<input id="b-nome" value="${esc(e.nome||'')}" placeholder="Ex.: PS2 Brasil"></label>
@@ -31,10 +31,15 @@ async function bibliotecasTela(){
     ${tipo==='telegram'?`<details${bib.prev?' open':''}><summary>Formato das respostas (interpretação)</summary>
       <textarea id="b-formato" rows="12" style="width:100%;font-family:monospace">${esc(JSON.stringify(e.formato||d.formato_padrao,null,1))}</textarea>
       <p>Cole respostas reais da conversa (separe mensagens com uma linha <code>---</code>) e veja a prévia antes de salvar:</p>
-      <textarea id="b-amostra" rows="6" style="width:100%" placeholder="🎮 God of War&#10;Tamanho: 4 GB&#10;---&#10;🎮 God of War II"></textarea>
+      <textarea id="b-amostra" rows="6" style="width:100%" placeholder="🎮 God of War&#10;Tamanho: 4 GB&#10;---&#10;🎮 God of War II">${esc(bib.amostra||'')}</textarea>
       <div class="row-actions"><button data-b="previa">Ver prévia</button></div>
       ${bib.prev?`<pre class="prev">${esc(JSON.stringify(bib.prev,null,1))}</pre>`:''}</details>`:''}
-    <div class="row-actions"><button data-b="salvar">Salvar</button><button class="ghost" data-b="cancelar">Cancelar</button></div></section>`:'';
+    ${bib.obs?.length?`<ul>${bib.obs.map(o=>`<li><small>${esc(o)}</small></li>`).join('')}</ul>`:''}
+    <div class="row-actions"><button data-b="salvar">${bib.rascunho?'Aprovar e salvar':'Salvar'}</button><button class="ghost" data-b="cancelar">Cancelar</button></div></section>`:'';
+  let escolha=bib.conversas?`<section class="block"><h2>Escolha a conversa</h2><p class="sub">Só bots e canais aparecem (pessoas e grupos não). Nenhuma mensagem é lida até você escolher.</p>
+    <input id="c-filtro" placeholder="Filtrar pelo nome" value="${esc(bib.filtro)}" style="width:100%">
+    <div class="lista-conv">${bib.conversas.filter(c=>!bib.filtro||(c.titulo+' '+c.username).toLowerCase().includes(bib.filtro.toLowerCase())).slice(0,80).map(c=>`<button class="item" data-b="escolher" data-id="${esc(c.username||c.id)}"><b>${esc(c.titulo)}</b><small> ${c.username?'@'+esc(c.username):''} · ${c.tipo}${d.bibliotecas.some(b=>b.conversa&&(b.conversa===c.username||b.conversa===c.id))?' · já cadastrada':''}</small></button>`).join('')||'<p class="empty">Nenhum bot ou canal.</p>'}</div>
+    <div class="row-actions"><button class="ghost" data-b="fechar_lista">Fechar</button></div></section>`:'';
   let linhas=d.bibliotecas.map(b=>`<tr><td>${esc(b.icone||'')} <b>${esc(b.nome)}</b><br><small>${esc(d.tipos[b.tipo]?.nome||b.tipo)}${b.conversa?' · @'+esc(b.conversa):''}</small></td>
     <td>${esc(b.plataforma||'várias')}</td><td>${b.ativa===false?'<span class="tag">desativada</span>':`<span class="tag ${String(b.estado).startsWith('erro')?'bad':'ok'}">${esc(b.estado||'não testada')}</span>`}</td><td>${esc(b.prioridade||0)}</td>
     <td class="row-actions"><button class="ghost" data-b="editar" data-id="${b.id}">Editar</button><button class="ghost" data-b="testar_conexao" data-id="${b.id}">Testar conexão</button>
@@ -43,6 +48,7 @@ async function bibliotecasTela(){
     <button class="ghost" data-b="hist" data-id="${b.id}">Histórico</button><button class="ghost" data-b="remover" data-id="${b.id}">Remover</button></td></tr>`).join('');
   let tgBox=`<section class="block"><h2>Conta do Telegram (API oficial MTProto)</h2>
     ${!tg.ok?`<p class="notice bad">${esc(tg.erro||'indisponível')}</p>`:tg.autenticada?`<p><span class="tag ok">autenticada</span> Só as conversas cadastradas acima são usadas. Nada é listado, lido ou enviado fora delas.</p><div class="row-actions"><button class="ghost" data-tg="revogar">Revogar sessão</button></div>`
+     .replace('<div class="row-actions"><button class="ghost" data-tg="revogar">','<div class="row-actions"><button data-b="listar_conversas">Escolher conversa e cadastrar</button><button class="ghost" data-tg="revogar">')
      :`<p>Você faz a autenticação aqui, no seu aparelho. Os dados ficam no Deck (pasta secrets, 0600) e nunca passam pelo Claude.</p>
       ${!tg.configurada?`<div class="grid2"><label>API ID<input id="tg-id" inputmode="numeric"></label><label>API Hash<input id="tg-hash" autocomplete="off"></label></div><p><small>Crie em my.telegram.org → API development tools.</small></p><div class="row-actions"><button data-tg="configurar">Salvar API</button></div>`
       :tg.aguardando_codigo||bib.tgPasso==='codigo'?`<label>Código recebido no Telegram<input id="tg-codigo" inputmode="numeric" autocomplete="one-time-code"></label><div class="row-actions"><button data-tg="confirmar">Confirmar</button><button class="ghost" data-tg="reenviar">Pedir outro código</button></div>`
@@ -63,22 +69,26 @@ async function bibliotecasTela(){
     ${bib.plat?table(p.plataformas,[['Plataforma',x=>`${esc(x.icone||'')} ${esc(x.nome)}${x.personalizada?' <span class="tag">sua</span>':''}`],['Fabricante','fabricante'],['Execução','execucao'],['Aparelhos',x=>esc((x.dispositivos||[]).join(', '))],['',x=>`<button class="ghost" data-p="editar" data-id="${esc(x.id)}">Editar</button><button class="ghost" data-p="remover" data-id="${esc(x.id)}">Remover</button>`]]):''}</section>`;
   return `<h1>COMMANDER — BIBLIOTECAS E FONTES</h1><p class="sub">Cadastre quantas fontes quiser. Pesquisa, metadados e rankings usam só as ativas, cada uma na sua fila.</p>
    <div class="row-actions"><button data-b="nova">Adicionar biblioteca</button><button class="ghost" data-b="exportar">Exportar configuração</button><label class="btn ghost">Importar<input type="file" id="b-importar" accept=".json" hidden></label><button class="ghost" data-b="coletar_rankings">Coletar rankings agora</button></div>
-   ${form}${teste}${hist}<section class="block">${d.bibliotecas.length?`<table><thead><tr><th>Biblioteca</th><th>Plataforma</th><th>Estado</th><th>Prioridade</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`:'<p class="empty">Nenhuma biblioteca cadastrada. Use Adicionar biblioteca.</p>'}</section>
-   ${pesq}${tgBox}${plat}`;
+   ${tg.autenticada?'':tgBox}${escolha}${form}${tg.autenticada?tgBox:''}${teste}${hist}<section class="block">${d.bibliotecas.length?`<table><thead><tr><th>Biblioteca</th><th>Plataforma</th><th>Estado</th><th>Prioridade</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`:'<p class="empty">Nenhuma biblioteca cadastrada. Use Adicionar biblioteca.</p>'}</section>
+   ${pesq}${plat}`;
 }
 
 async function bibAcao(a,id,el){
   const post=(body)=>api('/bibliotecas',{method:'POST',body});
-  if(a==='nova'){bib.editando='';bib.prev=null;bib.dados.bibliotecas.push({id:'',tipo:'telegram'});return render()}
+  if(a==='listar_conversas'){toast('Buscando bots e canais…');let r=await api('/telegram/conversas',{method:'POST',body:{}});if(!r.ok)return toast(r.erro);bib.conversas=r.conversas;bib.filtro='';return render()}
+  if(a==='fechar_lista'){bib.conversas=null;return render()}
+  if(a==='escolher'){toast('Lendo as últimas mensagens dessa conversa e preenchendo…');let r=await api('/telegram/sugerir',{method:'POST',body:{conversa:id}});if(!r.ok)return toast(r.erro);
+    bib.rascunho=r.dados;bib.editando='';bib.prev=r.previa;bib.amostra=r.amostra;bib.obs=r.observacoes;bib.conversas=null;render();setTimeout(()=>document.getElementById('b-nome')?.scrollIntoView({block:'center'}),50);return}
+  if(a==='nova'){bib.rascunho=null;bib.obs=null;bib.amostra='';bib.editando='';bib.prev=null;bib.dados.bibliotecas.push({id:'',tipo:'telegram'});return render()}
   if(a==='editar'){bib.editando=id;bib.prev=null;return render()}
-  if(a==='cancelar'){bib.editando=null;bib.dados.bibliotecas=bib.dados.bibliotecas.filter(b=>b.id);return render()}
+  if(a==='cancelar'){bib.rascunho=null;bib.obs=null;bib.amostra='';bib.editando=null;bib.dados.bibliotecas=bib.dados.bibliotecas.filter(b=>b.id);return render()}
   if(a==='previa'){let f;try{f=JSON.parse(v('b-formato')||'{}')}catch(e){return toast('Formato não é JSON válido')}
     let r=await post({acao:'previa',formato:f,texto:v('b-amostra'),plataforma:v('b-plataforma'),cover:true});bib.prev={jogos:r.jogos,cover:r.cover,ranking:r.ranking};return render()}
   if(a==='salvar'){let dados={nome:v('b-nome'),icone:v('b-icone'),tipo:v('b-tipo'),plataforma:v('b-plataforma'),idiomas:v('b-idiomas'),prioridade:+v('b-prio')||0};
     for(let [k,i] of [['conversa','b-conversa'],['link','b-link'],['comando_pesquisa','b-cmd'],['comando_cover','b-cover'],['caminho','b-caminho'],['dispositivo','b-disp'],['url','b-url'],['loja','b-loja']])if(document.getElementById(i))dados[k]=v(i);
     if(document.getElementById('b-rank'))dados.rankings=document.getElementById('b-rank').checked;
     if(document.getElementById('b-formato')){try{dados.formato=JSON.parse(v('b-formato'))}catch(e){return toast('Formato não é JSON válido')}}
-    await post({acao:'salvar',id:bib.editando||null,dados});bib.editando=null;toast('Biblioteca salva');return render()}
+    await post({acao:'salvar',id:bib.editando||null,dados});bib.editando=null;bib.rascunho=null;bib.obs=null;bib.amostra='';toast('Biblioteca salva. Agora toque em Testar pesquisa.');return render()}
   if(a==='exportar'){let r=await post({acao:'exportar'});let u=URL.createObjectURL(new Blob([JSON.stringify(r.config,null,1)],{type:'application/json'}));let l=document.createElement('a');l.href=u;l.download='commander-bibliotecas.json';l.click();return}
   if(a==='hist'){bib.hist=(await api('/bibliotecas?id='+encodeURIComponent(id))).historico;return render()}
   if(a==='pesquisar'){bib.pq=v('pq');bib.pqPlat=v('pq-plat');toast('Pesquisando em todas as bibliotecas…');bib.pesq=await api('/pesquisa?q='+encodeURIComponent(bib.pq)+(bib.pqPlat?'&plataformas='+bib.pqPlat:''));return render()}
@@ -109,6 +119,7 @@ async function platAcao(a,id){
 }
 document.addEventListener('click',async e=>{let b=e.target.closest('[data-b],[data-tg],[data-p]');if(!b||state.tab!=='bibliotecas')return;
   try{if(b.dataset.b)await bibAcao(b.dataset.b,b.dataset.id,b);else if(b.dataset.tg)await tgAcao(b.dataset.tg);else await platAcao(b.dataset.p,b.dataset.id)}catch(x){toast(x.message)}});
+document.addEventListener('input',e=>{if(state.tab==='bibliotecas'&&e.target.id==='c-filtro'){bib.filtro=e.target.value;let q=bib.filtro.toLowerCase();document.querySelectorAll('.lista-conv .item').forEach(b=>b.hidden=q&&!b.textContent.toLowerCase().includes(q))}});
 document.addEventListener('change',async e=>{if(state.tab!=='bibliotecas')return;
   if(e.target.id==='b-tipo'&&bib.editando!==null){let b=bib.dados.bibliotecas.find(x=>x.id===bib.editando);if(b)b.tipo=e.target.value;render()}
   if(e.target.id==='b-importar'&&e.target.files[0]){try{let cfg=JSON.parse(await e.target.files[0].text());let r=await api('/bibliotecas',{method:'POST',body:{acao:'importar',config:cfg}});toast(`Importadas: ${r.bibliotecas} biblioteca(s), ${r.plataformas} plataforma(s)`);render()}catch(x){toast(x.message)}}});

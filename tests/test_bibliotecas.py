@@ -124,3 +124,20 @@ def test_pesquisa_do_play_inclui_bibliotecas_e_aquisicao_vai_para_pasta_do_conso
     assert "Copiando" in txt and (roms / "ps2" / "Okami (USA)" / "Okami (USA).iso").read_bytes() == b"jogo"
     assert (pasta / "Okami (USA).iso").exists() and feito  # original preservado; biblioteca sincronizada
     assert "copiado" in (paths.data / "procedencia-bibliotecas.jsonl").read_text("utf-8")
+
+
+def test_escolher_conversa_preenche_tudo(paths, monkeypatch):
+    assert B.adivinhar_plataforma(paths, "Jogos PS2 Brasil") == "ps2"
+    assert B.adivinhar_plataforma(paths, "PlayStation 2 ISOs") == "ps2"
+    assert B.adivinhar_plataforma(paths, "Game Boy Advance ROMs") == "gba"
+    assert B.adivinhar_plataforma(paths, "Receitas da vovó") is None
+    def tg(p, op, d=None, timeout=90):
+        assert op == "sugerir" and d["conversa"] == "PS2BrasilBot"
+        return {"ok": True, "titulo": "PS2 Brasil", "username": "PS2BrasilBot", "bot": True, "mensagens": GOD + [
+            {"id": 30, "texto": RANK}]}
+    monkeypatch.setattr(B, "telegram", tg)
+    r = W.bibliotecas_web(paths, "POST", "/v1/web/telegram/sugerir", {}, {"conversa": "PS2BrasilBot"})[1]
+    assert r["dados"]["plataforma"] == "ps2" and r["dados"]["conversa"] == "PS2BrasilBot" and r["dados"]["rankings"]
+    assert "God of War" in [j["titulo"] for j in r["previa"]["jogos"]] and r["previa"]["ranking"]
+    salvo = B.salvar(paths, r["dados"])  # aprovar = salvar o rascunho revisado
+    assert salvo["plataforma"] == "ps2" and salvo["estado"] == "não testada"

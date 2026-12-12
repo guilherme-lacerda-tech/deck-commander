@@ -1,0 +1,1 @@
+Função resumir_entradas deve agrupar entradas por categoria (texturas, áudio, vídeo, malhas, desconhecido, cifrado) somando entradas e bytes declarados. Deve incluir totais gerais de entradas e bytes. Critérios: regressão mantida, novo resumo funcional, grupos corretos, contagens e bytes precisos.

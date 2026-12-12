@@ -10,3 +10,5 @@ a.btn{display:inline-block;background:var(--blue);color:#06121c;border-radius:10
 .grid2 input,.grid2 select,textarea{background:#0A0D12;color:inherit;border:1px solid #2a3442;border-radius:8px;padding:.5em}
 pre.prev{background:#0A0D12;border:1px solid #2a3442;border-radius:8px;padding:.6em;max-height:320px;overflow:auto;font-size:.8em}
 details summary{cursor:pointer;color:#4CC2FF;margin:.4em 0}
+.lista-conv{display:flex;flex-direction:column;gap:.35em;max-height:60vh;overflow:auto;margin:.6em 0}
+.lista-conv .item{text-align:left;padding:.7em .8em;min-height:48px}

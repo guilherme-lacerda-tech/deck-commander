@@ -651,3 +651,46 @@ def adquirir(paths, oferta: dict, aviso=None) -> str:
         proc("transferencia", id=r.get("id"))
         return f"Transferência criada ({b.get('nome')} → Deck). Acompanhe em Transferir; ao chegar, a biblioteca atualiza."
     return "Essa biblioteca não oferece download."
+
+
+# ------------------------------------------------------------------------------- cadastro por seleção (12/12)
+def adivinhar_plataforma(paths, texto: str) -> str | None:
+    """Nome da conversa -> plataforma ("PS2 Brasil Bot" -> ps2). O mais longo que casar vence; nada casou = None."""
+    from . import plataformas as P
+    alvo = " " + re.sub(r"[^a-z0-9]+", " ", _norm(texto)) + " "
+    melhor, tam = None, 0
+    for p in P.todas(paths):
+        for nome in {p["id"], p.get("nome") or "", p.get("curto") or "", *(p.get("apelidos") or [])}:
+            n = re.sub(r"[^a-z0-9]+", " ", _norm(nome)).strip()
+            if len(n) >= 2 and (" " + n + " ") in alvo and len(n) > tam:
+                melhor, tam = p["id"], len(n)
+            n2 = n.replace(" ", "")  # "ps 2" / "ps2"
+            if len(n2) >= 3 and (" " + n2 + " ") in alvo.replace(" ", "  ") and len(n2) > tam:
+                melhor, tam = p["id"], len(n2)
+    return melhor
+
+
+def sugerir(paths, conversa: str) -> dict:
+    """Preenche o cadastro pela conversa escolhida: nome, plataforma, comando, rankings e prévia do formato com as
+    últimas mensagens (lidas só desta conversa, só no Deck, nada vai para IA externa). O dono revisa e aprova."""
+    r = telegram(paths, "sugerir", {"conversa": conversa})
+    if not r.get("ok"):
+        return r
+    msgs = r.get("mensagens", [])
+    tem_rank = any(interpretar_ranking(m.get("texto") or "", {}) for m in msgs)
+    cmds = [m.get("texto", "").split()[0] for m in msgs if (m.get("texto") or "").startswith("/")]
+    jogos = interpretar(msgs, FORMATO_PADRAO, None)
+    plat = adivinhar_plataforma(paths, r.get("titulo") or "") or adivinhar_plataforma(paths, r.get("username") or "")
+    dados = {"nome": r.get("titulo") or conversa, "tipo": "telegram", "conversa": r.get("username") or conversa,
+             "link": f"https://t.me/{r['username']}" if r.get("username") else "", "plataforma": plat or "",
+             "comando_pesquisa": "{q}", "rankings": tem_rank, "formato": dict(FORMATO_PADRAO),
+             "icone": "🎮"}
+    return {"ok": True, "dados": dados, "bot": r.get("bot"),
+            "previa": {"jogos": jogos[:10], "ranking": next((interpretar_ranking(m.get("texto") or "", {})
+                                                            for m in msgs if interpretar_ranking(m.get("texto") or "", {})), [])},
+            "amostra": "\n---\n".join((m.get("texto") or "") for m in msgs[:8] if m.get("texto"))[:6000],
+            "observacoes": [x for x in (
+                None if plat else "Não reconheci a plataforma pelo nome da conversa: escolha na lista.",
+                None if jogos else "Não achei jogos nas últimas mensagens: faça uma pesquisa de teste depois de salvar.",
+                "Ranking (top 15) encontrado nas mensagens." if tem_rank else None,
+                f"Comandos vistos: {', '.join(sorted(set(cmds))[:6])}" if cmds else None) if x]}

@@ -474,7 +474,7 @@ def transferencias_celular(paths) -> list[dict]:
 
 # ---------------- COMMANDER — BIBLIOTECAS E FONTES (dc/bibliotecas.py, dc/plataformas.py, dc/telegram_fontes.py) ----------------
 
-TELEGRAM_OPS = {"estado", "configurar", "enviar_codigo", "confirmar", "senha", "revogar"}
+TELEGRAM_OPS = {"estado", "configurar", "enviar_codigo", "confirmar", "senha", "revogar", "conversas"}
 
 
 def bibliotecas_web(paths, metodo: str, rota: str, q: dict, corpo: dict) -> tuple[int, dict]:
@@ -502,6 +502,8 @@ def bibliotecas_web(paths, metodo: str, rota: str, q: dict, corpo: dict) -> tupl
             return 200, B.pesquisar(paths, termo, plats, libs)
         if rota.startswith("/v1/web/telegram/"):
             op = rota.rsplit("/", 1)[-1]
+            if op == "sugerir" and metodo == "POST":
+                return 200, B.sugerir(paths, str(corpo.get("conversa") or ""))
             if op not in TELEGRAM_OPS or (op != "estado" and metodo != "POST"):
                 return 404, {"erro": "operação desconhecida"}
             return 200, B.telegram(paths, op, corpo)

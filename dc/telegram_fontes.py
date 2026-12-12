@@ -149,7 +149,28 @@ async def _executar(paths, op: str, d: dict) -> dict:
             return {"ok": True, "texto": "Sessão revogada no Telegram e apagada daqui."}
         if not await cli.is_user_authorized():
             return {"ok": False, "erro": "Telegram não autenticado: faça a autenticação no painel"}
+        if op == "conversas":
+            # pedido do dono (12/12): escolher da lista em vez de digitar. Só bots e canais: pessoas e grupos nunca
+            # aparecem, e nenhuma mensagem é lida aqui (só nome e @ de cada diálogo).
+            out = []
+            async for dg in cli.iter_dialogs(limit=400):
+                e = dg.entity
+                bot = bool(getattr(e, "bot", False))
+                canal = bool(getattr(e, "broadcast", False))
+                if not (bot or canal):
+                    continue
+                out.append({"id": str(dg.id), "username": getattr(e, "username", None) or "",
+                            "titulo": dg.name or "", "tipo": "bot" if bot else "canal"})
+            return {"ok": True, "conversas": out}
         conversa = str(d.get("conversa") or "").lstrip("@")
+        if op == "sugerir":
+            e = await cli.get_entity(_peer(conversa))
+            if not (getattr(e, "bot", False) or getattr(e, "broadcast", False)):
+                return {"ok": False, "erro": "só bots e canais podem virar biblioteca"}
+            ms = await cli.get_messages(e, limit=40)
+            return {"ok": True, "titulo": getattr(e, "title", None) or getattr(e, "first_name", "") or conversa,
+                    "username": getattr(e, "username", None) or "", "bot": bool(getattr(e, "bot", False)),
+                    "mensagens": [_msg(m) for m in ms if not m.out]}
         if conversa.lower() not in _cadastradas(paths):
             return {"ok": False, "erro": "conversa não cadastrada: só falo com as que você cadastrou"}
         peer = _peer(conversa)
