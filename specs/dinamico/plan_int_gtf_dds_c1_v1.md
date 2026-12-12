@@ -1,0 +1,1 @@
+converter_gtf_para_dds(origem, destino) converte GTF PS3 DXT1 4x4 com payload fixo para DDS válido. O arquivo de saída tem magic DDS, dimensões 4x4, fourcc DXT1 e payload idêntico ao bloco original. Deve ignorar campos não utilizados do cabeçalho GTF. Não deve modificar o arquivo de origem.

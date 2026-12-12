@@ -1,0 +1,1 @@
+Teste de classificação de consoles por nome. Função classify recebe string e retorna console ou None. Casos: "Halo 3 (GOD)" → "x360", "Mario Kart 8 (Wii U).wua" → "wiiu", "Wipeout PlayStation Portable.iso" → "psp". Limite: nomes ambíguos retornam None.

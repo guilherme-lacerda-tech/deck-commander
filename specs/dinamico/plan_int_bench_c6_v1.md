@@ -1,0 +1,1 @@
+calibrar_jogo(paths, game_id, console) deve retornar None se o Deck estiver ocupado ou se outro jogo estiver em execução. Deve chamar dc.bench.calibrate() e retornar seu resultado quando livre. Mantém critérios de regressão já atendidos.

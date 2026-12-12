@@ -145,6 +145,31 @@ def comparar(ref: dict, var: dict, tipo: str, foco: str | None = None) -> tuple[
     return "rejeitada", f"sem ganho comprovado: FPS {ganho:+.1%}, 1% low {low:+.1%}"
 
 
+def validar(ref_runs: list[dict], var_runs: list[dict]) -> dict:
+    """Imagem, áudio e controles da variante contra o original medido nas mesmas condições.
+    falhas = regressão comprovada (o original tinha e a variante perdeu); revisao = sem dado automático."""
+    def junta(runs):
+        v = [r.get("validacao") or {} for r in runs]
+        caps = [c for x in v for c in (x.get("capturas") or []) if c.get("arquivo")]
+        return {"audio": any(x.get("audio_ativo") for x in v) if any(x.get("audio_ativo") is not None for x in v) else None,
+                "controle": any(x.get("controle_aberto") for x in v) if v else None,
+                "capturas": [c["arquivo"] for c in caps], "preta": bool(caps) and all(c.get("tela_preta_provavel") for c in caps),
+                "tem_captura": bool(caps)}
+    r, x = junta(ref_runs), junta(var_runs)
+    falhas, revisao = [], []
+    if r["audio"] and x["audio"] is False:
+        falhas.append("áudio: o original tinha som e a variante não abriu stream de áudio")
+    if r["controle"] and x["controle"] is False:
+        falhas.append("controles: o original abriu o controle e a variante não")
+    if r["tem_captura"] and x["tem_captura"] and x["preta"] and not r["preta"]:
+        falhas.append("imagem: capturas da variante parecem tela preta/vazia")
+    if not x["tem_captura"]:
+        revisao.append("imagem: sem captura do gamescope (bench fora do Gaming Mode) — conferir na revisão")
+    if r["audio"] is None:
+        revisao.append("áudio: não deu para consultar o PipeWire")
+    return {"ok": not falhas, "falhas": falhas, "revisao": revisao, "referencia": r, "variante": x}
+
+
 def proximo_passo(port: dict) -> tuple[str, dict] | None:
     """('bench', variante) enquanto faltar medição; None quando não há o que medir."""
     if port["estado"] in ("concluido", "bloqueado"):
@@ -201,6 +226,9 @@ def avancar(base: Path, port: dict, medir) -> dict:
                 continue
             x["status"], x["motivo"] = comparar(ref, rb, x["tipo"], x.get("foco"))
             x["resumo"] = rb
+            x["validacao"] = validar(port["variantes"][0]["bench"], x["bench"])
+            if x["status"] == "aprovada" and not x["validacao"]["ok"]:
+                x["status"], x["motivo"] = "rejeitada", "desempenho ok, mas " + "; ".join(x["validacao"]["falhas"])
             if x["status"] == "aprovada":
                 melhores.append((rb["fps"], x["id"]))
         port["aprovada"] = max(melhores)[1] if melhores else None
@@ -266,12 +294,55 @@ def instalar(base: Path, port: dict, ssh=None) -> bool:
     return True
 
 
+def atalho_experimental(base: Path, port: dict, variante: str = "original", ssh=None) -> bool:
+    """Atalho na coleção COMMANDER — TESTES EXPERIMENTAIS (dc.experimental no Deck). Original intocado."""
+    from dc.native import ci
+    h = ci.host()
+    if not h:
+        return False
+    v = next((x for x in port["variantes"] if x["id"] == variante), None)
+    if v is None:
+        return False
+    pedido = {"port": port["id"], "jogo": port["handoff"].get("jogo"), "variante": variante, "build": port["handoff"]["build"],
+              "env": v.get("env") or {}, "medicao": v.get("resumo")}
+    r = (ssh or ci._ssh)(h, "cd ~/deck-commander && python3 -m dc.experimental instalar",
+                         entrada=json.dumps(pedido, ensure_ascii=False).encode(), timeout=60)
+    ok = r.returncode == 0
+    port.setdefault("atalhos", {})[variante] = "instalado" if ok else "falhou"
+    port["historico"].append({"ts": time.time(), "evento": f"atalho experimental {variante}: {'ok' if ok else 'falhou'}"})
+    salvar(base, port)
+    return ok
+
+
+def rollback(base: Path, port_id: str, ssh=None) -> bool:
+    """Desfaz a otimização instalada: tira o atalho da variante e o perfil; o build original continua como estava."""
+    from dc.native import ci
+    port = next((p for p in carregar(base) if p["id"] == port_id), None)
+    if port is None or not port.get("instalada"):
+        return False
+    h = ci.host()
+    if not h:
+        return False
+    v = port["instalada"]
+    gid = f"dcexp-{_slug(port['id'])}-{_slug(v)}"
+    cmd = (f"cd ~/deck-commander && python3 -m dc.experimental remover {_sh(gid)}; "
+           f"rm -f ~/Games/Commander-Remaster/{_sh(port['id'])}/perfil.json")
+    r = (ssh or ci._ssh)(h, cmd, timeout=60)
+    if r.returncode != 0:
+        return False
+    port["historico"].append({"ts": time.time(), "evento": f"rollback de {v}: atalho e perfil removidos (original intacto)"})
+    port["instalada"], port.setdefault("atalhos", {})[v] = None, "removido"
+    salvar(base, port)
+    return True
+
+
 def ciclo_sincrono(base: Path, medir=None) -> list[str]:
     from dc.native import coordenacao
     feitos = []
     for h in coordenacao.receber_handoffs(base):
         p = registrar_handoff(base, h)
-        coordenacao.avisar(base, "claude-remaster", f"build {p['id']} recebido; benchmark de referência na fila")
+        atalho_experimental(base, p, "original")
+        coordenacao.avisar(base, "claude-remaster", f"build {p['id']} recebido; atalho experimental + benchmark de referência na fila")
         feitos.append(f"recebido {p['id']}")
     medir = medir or _medir_no_deck(base)
     for port in carregar(base):
@@ -279,8 +350,8 @@ def ciclo_sincrono(base: Path, medir=None) -> list[str]:
         port = avancar(base, port, medir)
         if (port["estado"], len(port["historico"])) != antes:
             feitos.append(f"{port['id']}: {port['historico'][-1]['evento']}")
-            if port["estado"] == "concluido":
-                instalar(base, port)
+            if port["estado"] == "concluido" and instalar(base, port):
+                atalho_experimental(base, port, port["aprovada"])
             break  # um passo de Deck por ciclo: não monopoliza o aparelho
     return feitos
 

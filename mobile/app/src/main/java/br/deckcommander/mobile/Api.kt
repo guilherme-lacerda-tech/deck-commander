@@ -102,6 +102,8 @@ class Api(private val ctx: Context) {
     fun marcar(chave: String, estado: String): String =
         chamar("POST", "/v1/marcar", JSONObject().put("chave", chave).put("estado", estado)).optString("mensagem")
 
+    fun avisos(desde: Double): JSONObject = chamar("GET", "/v1/web/avisos?desde=$desde")
+
     /** Estado deste celular para o /dispositivos do bot (só o que o Android mostra sem permissão especial). */
     fun publicarBatimento(info: JSONObject) {
         val id = nomeAparelho ?: return

@@ -27,9 +27,9 @@ def _ler(cfg: dict) -> dict:
         d = json.loads(_arquivo(cfg).read_text("utf-8"))
         if d.get("schema") == SCHEMA and isinstance(d.get("itens"), list):
             return d
-    except (OSError, ValueError):
-        pass
-    return {"schema": SCHEMA, "itens": []}
+        raise ValueError("Vault com esquema inválido; registro preservado")
+    except FileNotFoundError:
+        return {"schema": SCHEMA, "itens": []}
 
 
 def _salvar(cfg: dict, vault: dict) -> None:
@@ -126,6 +126,13 @@ def revalidar(cfg: dict, prefixo: str) -> dict:
     arquivos = pp.listar(origem)
     identidade, hashes = _hash_arquivos(origem, arquivos)
     agora = time.time()
+    anterior = item.get("identidade")
+    if anterior != identidade:
+        adm = item.setdefault("administrativo", {"confirmado": False, "historico": []})
+        if adm.get("confirmado"):
+            adm["confirmado"] = False
+            item.setdefault("eventos", []).append({"em": agora, "tipo": "confirmacao_invalida_identidade_alterada",
+                                                   "identidade_anterior": anterior, "identidade": identidade})
     item.update(identidade=identidade, hashes=hashes, arquivos=len(hashes), bytes=sum(x["bytes"] for x in hashes),
                 tecnico=_tecnico(origem, arquivos, cfg), atualizado_em=agora)
     item.setdefault("eventos", []).append({"em": agora, "tipo": "revalidado", "identidade": identidade})
@@ -138,6 +145,8 @@ def confirmar(cfg: dict, prefixo: str, procedencia: str) -> dict:
     procedencia = procedencia.strip()
     if not procedencia:
         raise ValueError("Informe a procedência individual do dump")
+    # Vincule a confirmação aos bytes atuais, não a um hash antigo do cadastro.
+    revalidar(cfg, prefixo)
     vault, item = _item(cfg, prefixo)
     agora = time.time()
     adm = item.setdefault("administrativo", {"confirmado": False, "historico": []})
@@ -158,6 +167,10 @@ def encaminhar(cfg: dict, prefixo: str) -> dict:
         raise ValueError("A confirmação administrativa individual é obrigatória")
     item = revalidar(cfg, item["id"])
     vault, item = _item(cfg, item["id"])
+    if not item.get("administrativo", {}).get("confirmado"):
+        item["encaminhamento"] = {"estado": "aguardando_confirmacao_administrativa", "em": time.time()}
+        _salvar(cfg, vault)
+        return item
     if not item.get("tecnico", {}).get("apto"):
         item["encaminhamento"] = {"estado": "bloqueado_tecnico", "motivo": item["tecnico"].get("motivo"), "em": time.time()}
         _salvar(cfg, vault)

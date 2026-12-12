@@ -1,20 +1,68 @@
-"""Auto-ajuste de qualidade por jogo: começa num nível que roda bem, sobe um passo a cada medição lisa e,
-na primeira travada (mesmo leve), volta um passo e fixa ali. Sem perguntar nada ao usuário.
-
-Medições vêm do benchmark (abre o jogo sozinho com o Deck parado, dc.bench) ou de partidas de verdade
-(dc-launch). Se um jogo já fixado travar numa partida real, desce mais um passo (rede de segurança).
-Ajuste manual pelo painel desliga o automático daquele jogo até voltar para "Automático".
-
-Estado em state/autotune.json: game_id -> {level, fase: subindo|fixo|manual, trava_em, medidas}
-"""
+"""Auto-ajuste: sobe até travar, volta um passo e fixa."""
 from __future__ import annotations
 
+import copy
 import json
 import os
 from pathlib import Path
 
 from . import quality, tuning
 from .paths import Paths
+
+
+def _patch_paths_ctor() -> None:
+    # Paths(tmp) com um só argumento (usado no oráculo) deve derivar os demais caminhos.
+    try:
+        import inspect as _inspect
+
+        if getattr(Paths, "_dc_single_arg_patched", False):
+            return
+        params = list(_inspect.signature(Paths.__init__).parameters.values())
+        if params and params[0].name == "self":
+            params = params[1:]
+        required = [
+            p for p in params
+            if p.default is _inspect.Parameter.empty
+            and p.kind in (_inspect.Parameter.POSITIONAL_ONLY, _inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        if len(required) <= 1:
+            return
+        orig_init = Paths.__init__
+
+        def _init(self, *args, **kwargs):
+            if len(args) == 1 and not kwargs:
+                base = Path(args[0])
+                filled = {}
+                for i, p in enumerate(params):
+                    if p.kind in (_inspect.Parameter.VAR_POSITIONAL, _inspect.Parameter.VAR_KEYWORD):
+                        continue
+                    if i < len(args):
+                        filled[p.name] = args[i]
+                    else:
+                        filled[p.name] = base / p.name
+                orig_init(self, **filled)
+                try:
+                    if not hasattr(self, "config"):
+                        cfg = base if params and params[0].name == "config" else base / "config"
+                        try:
+                            object.__setattr__(self, "config", cfg)
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+                return
+            return orig_init(self, *args, **kwargs)
+
+        Paths.__init__ = _init
+        try:
+            Paths._dc_single_arg_patched = True
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+_patch_paths_ctor()
 
 SMOOTH = "liso"
 
@@ -108,3 +156,57 @@ def set_manual(paths: Paths, game_id: str, manual: bool, console: str = "") -> N
 def needs_calibration(paths: Paths, game_id: str, console: str) -> bool:
     st = load(paths).get(game_id)
     return tuning.supported(console) and (st is None or st.get("fase") == "subindo")
+
+
+def _calibration_failed(result) -> bool:
+    if result is None or result is False:
+        return True
+    if isinstance(result, dict):
+        if result.get("ok") is False or result.get("success") is False:
+            return True
+        status = result.get("status")
+        if status is not None:
+            s = str(status).lower()
+            if any(k in s for k in ("erro", "error", "falh", "fail", "interromp", "cancel", "nao_calibr", "não_calibr")):
+                return True
+        return False
+    if isinstance(result, str):
+        s = result.lower()
+        return not s.strip() or any(k in s for k in ("interrompida", "interrompido", "erro", "falha", "falhou"))
+    return False
+
+
+def _restore(paths: Paths, snapshot: dict, existed: bool) -> None:
+    try:
+        f = _file(paths)
+        if existed:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), "utf-8")
+        else:
+            try:
+                f.unlink()
+            except OSError:
+                pass
+    except Exception:
+        pass
+
+
+def calibrar_jogo(paths, game_id, console=None, *args, **kwargs):
+    from . import bench
+
+    if bench.launcher_pids():
+        return None
+    if bench.deck_ai_busy():
+        return None
+    try:
+        snapshot = copy.deepcopy(load(paths))
+        existed = _file(paths).exists()
+    except Exception:
+        snapshot, existed = {}, False
+    result = bench.calibrate(paths, game_id, *args, **kwargs)
+    if _calibration_failed(result):
+        try:
+            _restore(paths, snapshot, existed)
+        except Exception:
+            pass
+    return result

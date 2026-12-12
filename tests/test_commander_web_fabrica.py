@@ -112,3 +112,70 @@ def test_agente_arquivos_valida_fontes_e_destino(tmp_path, monkeypatch):
     t = ag.criar(c, {"itens": [{"fonte": "s", "caminho": "d"}], "destino": "/home/deck/x"})
     assert t["arquivos"][0]["rel"] == "d/a.bin" and t["bytes"] == 10 and t["estado"] == "fila"
     assert ag.acao(t["id"], "pausar")["estado"] == "pausada" and ag.acao(t["id"], "retomar")["estado"] == "fila"
+
+
+def _cfg_pkg(P, monkeypatch, tmp_path):
+    acervo = tmp_path / "acervo"; acervo.mkdir()
+    monkeypatch.setattr(cw, "_pkg", lambda paths: (None, {"acervo": str(acervo), "biblioteca": {"ps4": str(tmp_path / "ps4"), "ps3": str(tmp_path / "ps3")}}))
+    return acervo
+
+
+def test_app_android_publica_e_recusa_versao_menor(tmp_path):
+    from dc import app_android
+    P = _paths(tmp_path)
+    apk = tmp_path / "a.apk"; apk.write_bytes(b"PK" + b"x" * 100)
+    i = app_android.publicar(P, apk, 8, "0.5.0", "teste")
+    assert i["versionCode"] == 8 and i["url"] == "/app/commander.apk" and len(i["sha256"]) == 64
+    with pytest.raises(ValueError):
+        app_android.publicar(P, apk, 8, "0.5.0")
+    assert "App Android 0.5.0" in (P.state / "fabrica_avisos.jsonl").read_text("utf-8")
+    assert cw.rotear(P, "GET", "/v1/web/app", {}, {})[1]["android"]["versionName"] == "0.5.0"
+
+
+def test_celular_envia_em_blocos_retoma_e_confere_hash(tmp_path, monkeypatch):
+    import hashlib, io
+    P = _paths(tmp_path)
+    acervo = _cfg_pkg(P, monkeypatch, tmp_path)
+    dados = b"abc" * 1000
+    sha = hashlib.sha256(dados).hexdigest()
+    q = {"fonte": "acervo", "caminho": "", "nome": "foto.bin", "total": str(len(dados)), "sha256": sha, "id": "t1"}
+    r = cw.receber_bloco(P, q | {"offset": "0"}, io.BytesIO(dados[:1000]).read, 1000, "celular")
+    assert r == {"ok": True, "feito": 1000}
+    r = cw.receber_bloco(P, q | {"offset": "0"}, io.BytesIO(dados[:1000]).read, 1000, "celular")  # reenvio: recusa e diz onde parou
+    assert r["ok"] is False and r["feito"] == 1000
+    r = cw.receber_bloco(P, q | {"offset": "1000"}, io.BytesIO(dados[1000:]).read, 2000, "celular")
+    assert r["concluido"] and (acervo / "foto.bin").read_bytes() == dados
+    assert cw.transferencias_celular(P)[0]["estado"] == "concluida"
+    ruim = q | {"nome": "x.bin", "sha256": "0" * 64, "offset": "0"}
+    assert cw.receber_bloco(P, ruim, io.BytesIO(dados).read, len(dados), "celular")["ok"] is False
+    assert not (acervo / "x.bin").exists() and not (acervo / "x.bin.dc-parcial").exists()
+    for nome in ("../fora", "a/b", ""):
+        with pytest.raises(ValueError):
+            cw.destino_upload(P, q | {"nome": nome})
+    with pytest.raises(ValueError):
+        cw.destino_upload(P, q | {"caminho": "../../"})
+
+
+def test_transferencias_aparecem_mesmo_com_pc_desligado(tmp_path, monkeypatch):
+    P = _paths(tmp_path)
+    cw._reg_celular(P, "c1", estado="concluida", direcao="celular->deck", destino="/x", bytes=1, feito=1)
+    cod, d = cw.transferencias(P, "GET", "/v1/web/transferencias", {})
+    assert cod == 200 and d["transferencias"][0]["id"] == "c1" and "PC indisponível" in d["pc_erro"]
+
+
+def test_avisos_historico_unico(tmp_path):
+    P = _paths(tmp_path)
+    (P.state / "avisos_historico.jsonl").write_text(json.dumps({"ts": 10, "texto": "a"}) + "\n" + json.dumps({"ts": 20, "texto": "b"}) + "\n")
+    (P.state / "fabrica_avisos.jsonl").write_text(json.dumps({"ts": 20, "texto": "b"}) + "\n" + json.dumps({"ts": 30, "texto": "c", "urgente": True}) + "\n")
+    d = cw.avisos(P, desde=15)
+    assert [a["texto"] for a in d["avisos"]] == ["b", "c"]
+
+
+def test_equipamentos_posix_bloqueia_travessia():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("eq", Path(__file__).resolve().parents[1] / "tools" / "pc" / "equipamentos.py")
+    eq = importlib.util.module_from_spec(spec); spec.loader.exec_module(eq)
+    assert eq.dentro_posix("/sdcard", "Download/a") == "/sdcard/Download/a"
+    for rel in ("../etc", "Download/../../etc"):
+        with pytest.raises(ValueError):
+            eq.dentro_posix("/sdcard", rel)

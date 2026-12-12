@@ -86,7 +86,10 @@ def montar(base: Path, agora: float | None = None) -> dict:
                       "estado": p["estado"], "fps": ref.get("fps"), "low1": ref.get("low1"), "p99_ms": ref.get("p99_ms"),
                       "aprovada": p.get("aprovada"), "instalada": p.get("instalada"),
                       "diagnostico": (p.get("diagnostico") or {}).get("hipoteses"),
-                      "variantes": [{"id": v["id"], "status": v["status"], "motivo": v.get("motivo")} for v in p["variantes"]],
+                      "variantes": [{"id": v["id"], "status": v["status"], "motivo": v.get("motivo"),
+                                     "validacao": {k: (v.get("validacao") or {}).get(k) for k in ("ok", "falhas", "revisao")}
+                                     if v.get("validacao") else None} for v in p["variantes"]],
+                      "atalhos": p.get("atalhos") or {},
                       "historico": p["historico"][-6:]})
     try:
         from dc.native import coordenacao
@@ -122,6 +125,11 @@ def _enviar_avisos(base: Path, h: str, ssh) -> None:
         p.write_bytes(b"")
 
 
+def remaster_fabrica_rollback(base: Path, port_id: str) -> bool:
+    from dc.native import remaster_fabrica
+    return remaster_fabrica.rollback(base, port_id)
+
+
 def aplicar_pedidos(base: Path, pedidos: list[dict]) -> list[str]:
     from dc.native import fila, worker_ia
     feitos = []
@@ -138,6 +146,9 @@ def aplicar_pedidos(base: Path, pedidos: list[dict]) -> list[str]:
             elif a == "prioridade" and p.get("tarefa"):
                 fila.priorizar(paths, str(p["tarefa"]), int(p.get("valor") or 0))
                 feitos.append(f"prioridade {p['tarefa']}={p.get('valor')}")
+            elif a == "remaster_rollback" and p.get("tarefa"):
+                ok = remaster_fabrica_rollback(base, str(p["tarefa"]))
+                feitos.append(f"rollback {p['tarefa']}: {'feito' if ok else 'nada instalado ou Deck indisponível'}")
             elif a == "reiniciar_seguro":
                 # drenagem segura (espera as tarefas em andamento) num processo separado do worker
                 subprocess.Popen([sys.executable, "-m", "tools.drenar_e_reiniciar_worker"], cwd=REPO,

@@ -64,6 +64,55 @@ def _temps():
     return t
 
 
+def _pids_do_grupo(pgid: int) -> set[int]:
+    out = set()
+    for d in Path("/proc").iterdir():
+        if d.name.isdigit():
+            try:
+                if os.getpgid(int(d.name)) == pgid:
+                    out.add(int(d.name))
+            except OSError:
+                pass
+    return out
+
+
+def _audio_ativo(pids: set[int]) -> bool | None:
+    """O jogo tem stream de saída de áudio no PipeWire (validação de áudio: o som chegou ao mixer)."""
+    try:
+        r = subprocess.run(["pactl", "-f", "json", "list", "sink-inputs"], capture_output=True, timeout=10)
+        d = json.loads(r.stdout or b"[]")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return any(str(x.get("properties", {}).get("application.process.id")) in {str(p) for p in pids} for x in d)
+
+
+def _controle_aberto(pids: set[int]) -> bool:
+    """Algum processo do jogo abriu um dispositivo de controle (/dev/input/event*, hidraw, uinput)."""
+    for p in pids:
+        try:
+            for fd in Path(f"/proc/{p}/fd").iterdir():
+                alvo = os.readlink(fd)
+                if alvo.startswith(("/dev/input/event", "/dev/input/js", "/dev/hidraw", "/dev/uinput")):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def _captura(destino: Path) -> dict:
+    """Tela pelo gamescope (Gaming Mode). PNG quase todo de uma cor só comprime para poucos KB: tela preta/travada."""
+    try:
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["gamescopectl", "screenshot", str(destino)], capture_output=True, timeout=15)
+        time.sleep(1.5)
+        if destino.is_file():
+            n = destino.stat().st_size
+            return {"arquivo": str(destino), "bytes": n, "tela_preta_provavel": n < 30_000}
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return {"arquivo": None, "motivo": "sem gamescope (fora do Gaming Mode) — validação visual fica para revisão"}
+
+
 def medir(cfg: dict) -> dict:
     from dc import perf
     from dc.medicao import mangohud_csv
@@ -80,6 +129,8 @@ def medir(cfg: dict) -> dict:
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     amostras, travou = [], None
     ant = _cpu()
+    validacao = {"audio_ativo": None, "controle_aberto": None, "capturas": []}
+    pastas_cap = Path.home() / ".local/share/deck-commander/remaster/capturas" / str(cfg.get("rotulo", "x")).replace(":", "_").replace("/", "_")
     while time.time() - inicio < seg:
         time.sleep(1)
         if proc.poll() is not None:
@@ -88,6 +139,14 @@ def medir(cfg: dict) -> dict:
         cur = _cpu()
         u = _uso(ant, cur)
         ant = cur
+        decorrido = time.time() - inicio
+        n_cap = len(validacao["capturas"])
+        if (n_cap == 0 and decorrido >= seg * 0.4) or (n_cap == 1 and decorrido >= seg * 0.8):
+            pids = _pids_do_grupo(proc.pid)
+            a = _audio_ativo(pids)
+            validacao["audio_ativo"] = bool(validacao["audio_ativo"]) or a if a is not None else validacao["audio_ativo"]
+            validacao["controle_aberto"] = bool(validacao["controle_aberto"]) or _controle_aberto(pids)
+            validacao["capturas"].append(_captura(pastas_cap / f"{int(time.time())}.png"))
         nucleos = [v for k, v in u.items() if k != "cpu"]
         amostras.append({"cpu": u.get("cpu"), "nucleo_max": max(nucleos) if nucleos else None, "gpu": _gpu(),
                          "ram_mb": _ram_mb(), "temps": _temps(), "watts": perf.apu_watts()})
@@ -120,7 +179,7 @@ def medir(cfg: dict) -> dict:
     return {"rotulo": cfg.get("rotulo"), "segundos": seg, "env": cfg.get("env") or {}, "mangohud": mh,
             "cpu_medio": media("cpu"), "nucleo_max_medio": media("nucleo_max"), "gpu_medio": media("gpu"),
             "ram_mb_max": maximo("ram_mb"), "watts_medio": media("watts"), "temps_max": temps,
-            "xruns_audio": xr, "travou": travou, "stderr_fim": erro[-1500:], "amostras_sistema": len(amostras)}
+            "xruns_audio": xr, "travou": travou, "validacao": validacao, "stderr_fim": erro[-1500:], "amostras_sistema": len(amostras)}
 
 
 if __name__ == "__main__":

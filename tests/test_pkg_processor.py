@@ -109,6 +109,11 @@ def test_bloodborne_usa_runtime_existente_e_pede_versao(tmp_path, cfg):
     d = ps4_dump(tmp_path / "bb", tid="CUSA00900", titulo="Bloodborne", ver="01.00")
     [j] = pp.processar(d, cfg)
     assert j["port"]["runtime"] == "bbport" and j["port"]["estado"] == "aguardando_atualizacao_01.09"
+    assert j["port"]["desenvolvimento"]["estado"] == "em_preparacao"
+    assert j["port"]["execucao"] == {"apto": False, "motivo": "runtime_incompativel"}
+    pedidos = [json.loads(linha) for linha in (Path(cfg["acervo"]) / "port_tarefas.jsonl").read_text("utf-8").splitlines()]
+    assert pedidos[0]["pedido"] == "analisar_port" and pedidos[0]["runtime"] == "bbport"
+    assert pedidos[0]["bloqueio_execucao"] == "runtime_incompativel"
 
 
 def test_atualizacao_sem_base_espera_e_volta_sozinha(tmp_path, cfg):

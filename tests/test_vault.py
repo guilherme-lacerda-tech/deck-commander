@@ -63,3 +63,28 @@ def test_confirmacao_nao_ultrapassa_bloqueio_tecnico(tmp_path):
     assert bloqueado["administrativo"]["confirmado"]
     assert bloqueado["encaminhamento"]["estado"] == "bloqueado_tecnico"
     assert not (Path(cfg["acervo"]) / "port_fila.json").exists()
+
+
+def test_confirmacao_dos_bytes_antigos_nao_autoriza_outros(tmp_path):
+    cfg = pp.config(None, tmp_path / "roms")
+    original = _dump(tmp_path / "dump")
+    item = vault.registrar(original, cfg)
+    item = vault.confirmar(cfg, item["id"], "dump próprio")
+    identidade_antiga = item["identidade"]
+    (original / "novo.dat").write_bytes(b"conteudo substituido")
+    item = vault.encaminhar(cfg, item["id"])
+    assert not item["administrativo"]["confirmado"]
+    assert item["administrativo"]["historico"][0]["identidade"] == identidade_antiga
+    assert item["identidade"] != identidade_antiga
+    assert item["encaminhamento"]["estado"] == "aguardando_confirmacao_administrativa"
+    assert vault.listar(cfg)[0]["eventos"][-1]["tipo"] == "revalidado"
+
+
+def test_arquivo_vault_corrompido_nao_e_silenciosamente_sobrescrito(tmp_path):
+    cfg = pp.config(None, tmp_path / "roms")
+    arquivo = Path(cfg["acervo"]) / "commander-vault.json"
+    arquivo.parent.mkdir(parents=True)
+    arquivo.write_text("{incompleto", encoding="utf-8")
+    with pytest.raises(ValueError):
+        vault.registrar(_dump(tmp_path / "dump"), cfg)
+    assert arquivo.read_text(encoding="utf-8") == "{incompleto"

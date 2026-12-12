@@ -645,15 +645,22 @@ def registrar_port(cfg, det: Deteccao, destino: Path, val: dict) -> dict:
             "title_id": det.title_id, "titulo": det.titulo, "versao": det.versao, "tipo": det.tipo,
             "destino": str(destino), "formato": det.formato, "runtime": (perfil or {}).get("runtime"),
             "estado": estado, "registrado": time.time()}
+    # O estado legado descreve a situação do runtime, não a autorização para
+    # realizar engenharia. Uma importação não comprova execução nem gameplay.
+    item["desenvolvimento"] = {"estado": "em_preparacao" if det.tipo == "base" else "aguardando_dependencia"}
+    item["execucao"] = {"apto": False,
+                        "motivo": "runtime_incompativel" if estado.startswith("aguardando_atualizacao_")
+                        else "nao_validada"}
     fila_p = Path(cfg["acervo"]) / "port_fila.json"
     fila = _ler_json(fila_p, {"schema": "dc.acervo-port.v1", "itens": []})
     fila["itens"] = [i for i in fila.get("itens", []) if i.get("id") != item["id"]] + [item]
     gravar(fila_p, fila)
-    if det.tipo == "base" and not perfil:  # pedido de análise para as IAs (o PC lê e vira objetivo com oráculos)
+    if det.tipo == "base" and (not perfil or estado.startswith("aguardando_atualizacao_")):
         with open(Path(cfg["acervo"]) / "port_tarefas.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"ts": time.time(), "pedido": "analisar_port", "console": det.plataforma,
                                 "title_id": det.title_id, "titulo": det.titulo, "versao": det.versao,
-                                "executavel": val.get("executavel")}, ensure_ascii=False) + "\n")
+                                "executavel": val.get("executavel"), "runtime": (perfil or {}).get("runtime"),
+                                "bloqueio_execucao": item["execucao"]["motivo"]}, ensure_ascii=False) + "\n")
     return item
 
 

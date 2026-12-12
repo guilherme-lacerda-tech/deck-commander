@@ -156,31 +156,119 @@ def _sha_local(p: Path) -> str:
     return h.hexdigest()
 
 
-def criar(c: dict, corpo: dict) -> dict:
-    """{"itens": [{"fonte", "caminho"}], "destino": "/home/deck/...", "apos": null|"importar", "prioridade": 0}"""
-    dest = str(corpo.get("destino", ""))
-    if not _destino_ok(dest):
-        raise ValueError("destino no Deck precisa ser uma pasta autorizada (resolvida pelo Commander)")
-    itens = corpo.get("itens")
-    if not isinstance(itens, list) or not 1 <= len(itens) <= 200:
-        raise ValueError("selecione de 1 a 200 itens")
-    arquivos = []
-    for it in itens:
+def _equip():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import equipamentos
+    return equipamentos
+
+
+def dispositivos(c: dict) -> dict:
+    """id -> adaptador; inclui o Deck (absoluto em /home/deck) e os configurados com endereço."""
+    E = _equip()
+    out = {}
+    if _host():
+        out["deck"] = E.SSH("Steam Deck", _host(), {}, str(CHAVE))
+    for k, d in ({**E.PADRAO_DISPOSITIVOS, **(c.get("dispositivos") or {})}).items():
+        if d.get("alvo"):
+            try:
+                out[k] = E.construir(k, d)
+            except (ValueError, KeyError):
+                pass
+    return out
+
+
+def estado_dispositivos(c: dict) -> list[dict]:
+    E = _equip()
+    todos = {**E.PADRAO_DISPOSITIVOS, **(c.get("dispositivos") or {})}
+    vivos = dispositivos(c)
+    out = []
+    for k, d in todos.items():
+        ad = vivos.get(k)
+        on = bool(ad and ad.online())
+        out.append({"id": k, "nome": d.get("nome", k), "tipo": d.get("tipo"), "configurado": bool(d.get("alvo")),
+                    "online": on, "raizes": list((d.get("raizes") or {}).keys()) if on else [],
+                    "situacao": "pronto" if on else ("offline: transferências esperam ele voltar" if d.get("alvo")
+                                                     else "aguardando endereço (Tailscale/SSH ou adb sem fio)")})
+    return out
+
+
+def _ponto(c: dict, dev: str):
+    if dev == "pc":
+        return _equip().Local()
+    ad = dispositivos(c).get(dev)
+    if ad is None:
+        raise ValueError(f"equipamento '{dev}' não configurado")
+    return ad
+
+
+def _resolver_item(c: dict, it: dict) -> list[dict]:
+    dev = str(it.get("dispositivo") or "pc")
+    if dev == "pc":
         raiz = fontes(c).get(str(it.get("fonte")))
         if raiz is None:
             raise ValueError("fonte não autorizada")
         p = dentro(raiz, str(it.get("caminho", "")))
         base = p.parent
         alvos = [p] if p.is_file() else [x for x in p.rglob("*") if x.is_file() and not x.is_symlink()]
-        for a in alvos:
-            arquivos.append({"origem": str(a), "rel": a.relative_to(base).as_posix(), "bytes": a.stat().st_size,
-                             "feito": 0, "estado": "pendente"})
+        return [{"de": "pc", "origem": str(a), "rel": a.relative_to(base).as_posix(), "bytes": a.stat().st_size} for a in alvos]
+    ad = _ponto(c, dev)
+    if dev == "deck":
+        p = str(it.get("absoluto", ""))
+        if not _destino_ok(p):
+            raise ValueError("no Deck só pastas autorizadas pelo Commander")
+    else:
+        base = ad.raizes.get(str(it.get("fonte")))
+        if base is None:
+            raise ValueError("pasta não autorizada neste equipamento")
+        p = _equip().dentro_posix(base, str(it.get("caminho", "")))
+    return [{"de": dev, "origem": o, "rel": r, "bytes": n} for o, r, n in ad.expandir(p)]
+
+
+def _resolver_destino(c: dict, d) -> tuple[str, str]:
+    if isinstance(d, str):  # formato antigo: pasta do Deck resolvida pelo Commander
+        if not _destino_ok(d):
+            raise ValueError("destino no Deck precisa ser uma pasta autorizada (resolvida pelo Commander)")
+        return "deck", d.rstrip("/")
+    dev = str(d.get("dispositivo") or "")
+    if dev == "deck":
+        return _resolver_destino(c, str(d.get("absoluto", "")))
+    if dev == "pc":
+        raiz = fontes(c).get(str(d.get("fonte")))
+        if raiz is None:
+            raise ValueError("destino não autorizado no PC")
+        p = dentro(raiz, str(d.get("caminho", "")))
+        if not p.is_dir():
+            raise ValueError("pasta de destino não existe")
+        return "pc", str(p)
+    ad = _ponto(c, dev)
+    base = ad.raizes.get(str(d.get("fonte")))
+    if base is None:
+        raise ValueError("destino não autorizado neste equipamento")
+    return dev, _equip().dentro_posix(base, str(d.get("caminho", "")))
+
+
+def criar(c: dict, corpo: dict) -> dict:
+    """{"itens": [item], "destino": "/home/deck/..." | {"dispositivo", "fonte", "caminho"} | {"dispositivo":"deck","absoluto"},
+    "apos": null|"importar", "prioridade": 0}. item = {"fonte","caminho"} (PC) | {"dispositivo","fonte","caminho"} |
+    {"dispositivo":"deck","absoluto"}."""
+    para, dest = _resolver_destino(c, corpo.get("destino", ""))
+    itens = corpo.get("itens")
+    if not isinstance(itens, list) or not 1 <= len(itens) <= 200:
+        raise ValueError("selecione de 1 a 200 itens")
+    arquivos = []
+    for it in itens:
+        for a in _resolver_item(c, it):
+            if a["de"] == para:
+                raise ValueError("origem e destino no mesmo equipamento: use mover/copiar do próprio sistema")
+            arquivos.append(a | {"feito": 0, "estado": "pendente"})
     if not arquivos:
         raise ValueError("nada para transferir (pastas vazias)")
-    t = {"id": uuid.uuid4().hex[:12], "direcao": "pc->deck", "destino": dest.rstrip("/"), "arquivos": arquivos,
-         "bytes": sum(a["bytes"] for a in arquivos), "feito": 0, "estado": "fila", "prioridade": int(corpo.get("prioridade") or 0),
-         "apos": corpo.get("apos") if corpo.get("apos") in ("importar",) else None, "criado": time.time(),
-         "atualizado": time.time(), "velocidade_bps": 0, "erro": None, "historico": []}
+    apos = corpo.get("apos") if corpo.get("apos") in ("importar",) and para == "deck" else None
+    t = {"id": uuid.uuid4().hex[:12], "direcao": f"{arquivos[0]['de']}->{para}", "para": para, "destino": dest.rstrip("/"),
+         "arquivos": arquivos, "bytes": sum(a["bytes"] for a in arquivos), "feito": 0, "estado": "fila",
+         "prioridade": int(corpo.get("prioridade") or 0), "apos": apos, "criado": time.time(),
+         "atualizado": time.time(), "velocidade_bps": 0, "erro": None, "historico": [],
+         "pedido_por": str(corpo.get("pedido_por") or "")[:40]}
     with _trava:
         lista = _ler()
         lista.append(t)
@@ -206,51 +294,61 @@ def _parar(tid: str) -> bool:
     return t is None or t["estado"] in ("pausada", "cancelada")
 
 
-def _enviar_arquivo(t: dict, i: int) -> None:
+def _join(ponto, d: str, rel: str) -> str:
+    return str(Path(d) / rel) if ponto.tipo == "local" else d.rstrip("/") + "/" + rel
+
+
+def _copiar_arquivo(c: dict, t: dict, i: int) -> None:
     a = t["arquivos"][i]
-    final = f"{t['destino']}/{a['rel']}"
+    de, para = _ponto(c, a.get("de", "pc")), _ponto(c, t.get("para", "deck"))
+    final = _join(para, t["destino"], a["rel"])
     parcial = final + ".dc-parcial"
-    r = ssh(f"mkdir -p {_sh(os.path.dirname(final))} && (stat -c %s {_sh(parcial)} 2>/dev/null || echo 0)", timeout=60)
-    if r.returncode != 0:
-        raise OSError("Deck inacessível: " + r.stderr.decode("utf-8", "replace")[-300:])
-    feito = int((r.stdout.decode().strip().splitlines() or ["0"])[-1])
+    para.preparar_pasta(os.path.dirname(final) if para.tipo == "local" else final.rsplit("/", 1)[0])
+    feito = para.tam(parcial)
     if feito > a["bytes"]:
-        ssh(f"rm -f {_sh(parcial)}")
+        para.remover(parcial)
         feito = 0
-    with open(a["origem"], "rb") as f:
-        f.seek(feito)
-        while feito < a["bytes"]:
-            if _parar(t["id"]):
-                return
-            bloco = f.read(BLOCO)
-            t0 = time.time()
-            r = ssh(f"cat >> {_sh(parcial)}", entrada=bloco, timeout=600)
-            if r.returncode != 0:
-                raise OSError("conexão caiu no meio do bloco; retoma do que já foi gravado")
-            feito += len(bloco)
-            a["feito"] = feito
-            vel = len(bloco) / max(time.time() - t0, 0.001)
-            _atualizar(t["id"], arquivos=t["arquivos"], feito=sum(x["feito"] for x in t["arquivos"]), velocidade_bps=vel)
-    local = _sha_local(Path(a["origem"]))
-    r = ssh(f"sha256sum {_sh(parcial)}", timeout=3600)
-    remoto = r.stdout.decode().split()[0] if r.returncode == 0 and r.stdout else ""
-    if remoto != local:
-        ssh(f"rm -f {_sh(parcial)}")
+    while feito < a["bytes"]:
+        if _parar(t["id"]):
+            return
+        t0 = time.time()
+        bloco = de.ler(a["origem"], feito, BLOCO)
+        if not bloco:
+            raise OSError(f"origem encolheu ou sumiu: {a['rel']}")
+        para.anexar(parcial, bloco)
+        feito += len(bloco)
+        a["feito"] = feito
+        vel = len(bloco) / max(time.time() - t0, 0.001)
+        _atualizar(t["id"], arquivos=t["arquivos"], feito=sum(x["feito"] for x in t["arquivos"]), velocidade_bps=vel)
+    if not para.existe_arquivo(parcial) and a["bytes"] == 0:
+        para.anexar(parcial, b"")
+    h_origem, h_destino = de.sha(a["origem"]), para.sha(parcial)
+    if not h_origem or h_origem != h_destino:
+        para.remover(parcial)
         a["feito"] = 0
         raise OSError(f"hash diferente em {a['rel']}: parcial descartado, será enviado de novo")
-    r = ssh(f"test ! -e {_sh(final)} || mv {_sh(final)} {_sh(final + '.dc-anterior')}; mv {_sh(parcial)} {_sh(final)}")
-    if r.returncode != 0:
-        raise OSError("não consegui finalizar o arquivo no Deck")
-    a["estado"], a["sha256"] = "ok", local
+    para.trocar(parcial, final)
+    a["estado"], a["sha256"] = "ok", h_origem
 
 
-def executar(t: dict) -> None:
+def executar(t: dict, c: dict | None = None) -> None:
+    c = c or config()
+    pontos = {t.get("para", "deck")} | {a.get("de", "pc") for a in t["arquivos"] if a["estado"] != "ok"}
+    try:
+        fora = [p for p in pontos if not _ponto(c, p).online()]
+    except ValueError as e:
+        _atualizar(t["id"], estado="erro", erro=str(e))
+        return
+    if fora:  # equipamento desligado: espera voltar sem gastar tentativas (pedido 12/12: instalação quando voltar)
+        _atualizar(t["id"], estado="aguardando_equipamento", erro="aguardando " + ", ".join(sorted(fora)) + " ficar online",
+                   velocidade_bps=0)
+        return
     _atualizar(t["id"], estado="transferindo", erro=None)
     try:
         for i, a in enumerate(t["arquivos"]):
             if a["estado"] == "ok":
                 continue
-            _enviar_arquivo(t, i)
+            _copiar_arquivo(c, t, i)
             if _parar(t["id"]):
                 return
             _atualizar(t["id"], arquivos=t["arquivos"])
@@ -259,18 +357,20 @@ def executar(t: dict) -> None:
             r = ssh(f"cd ~/deck-commander && python3 -m dc.pkg_processor processar {_sh(t['destino'])}", timeout=3600)
             estado = "concluida_importada" if r.returncode == 0 else "concluida_importacao_falhou"
         _atualizar(t["id"], estado=estado, velocidade_bps=0, concluida=time.time())
-        _aviso(f"✅ Transferência concluída: {len(t['arquivos'])} arquivo(s), {t['bytes'] / 1e9:.2f} GB, hash conferido → {t['destino']}")
+        _aviso(f"✅ Transferência concluída ({t.get('direcao', '')}): {len(t['arquivos'])} arquivo(s), {t['bytes'] / 1e9:.2f} GB, "
+               f"hash conferido → {t['destino']}")
     except Exception as e:  # noqa: BLE001 - erro fica visível e a transferência volta para a fila depois
         n = int(t.get("tentativas") or 0) + 1
         _atualizar(t["id"], estado="erro" if n >= 20 else "fila", erro=str(e)[:400], tentativas=n, velocidade_bps=0)
         if n in (1, 20):
-            _aviso(f"⚠️ Transferência {'interrompida' if n == 1 else 'parada após 20 tentativas'}: {e}"[:300])
+            _aviso(f"⚠️ Transferência {'interrompida' if n == 1 else 'parada após 20 tentativas'}: {e}"[:300], urgente=n == 20)
 
 
-def _aviso(texto: str) -> None:
+def _aviso(texto: str, urgente: bool = False) -> None:
     try:
         ssh("mkdir -p ~/.local/state/deck-commander && cat >> ~/.local/state/deck-commander/fabrica_avisos.jsonl",
-            entrada=(json.dumps({"ts": time.time(), "tipo": "transferencia", "texto": texto}, ensure_ascii=False) + "\n").encode(),
+            entrada=(json.dumps({"ts": time.time(), "tipo": "transferencia", "texto": texto, "urgente": urgente},
+                                ensure_ascii=False) + "\n").encode(),
             timeout=30)
     except Exception:  # noqa: BLE001
         pass
@@ -281,7 +381,8 @@ def laco_transferencias(parar: threading.Event) -> None:
         if t["estado"] == "transferindo":
             _atualizar(t["id"], estado="fila")
     while not parar.is_set():
-        fila = sorted((t for t in _ler() if t["estado"] == "fila" and time.time() - t.get("atualizado", 0) > 5),
+        fila = sorted((t for t in _ler() if (t["estado"] == "fila" and time.time() - t.get("atualizado", 0) > 5) or
+                       (t["estado"] == "aguardando_equipamento" and time.time() - t.get("atualizado", 0) > 120)),
                       key=lambda t: (-t.get("prioridade", 0), t["criado"]))
         if fila:
             executar(fila[0])
@@ -317,7 +418,14 @@ def app(c: dict):
                     return self._resp(200, {"fontes": [{"id": k, "caminho": str(v), "livre_bytes": shutil.disk_usage(v).free}
                                                        for k, v in fontes(c).items()]})
                 if u.path == "/arquivos":
-                    return self._resp(200, listar(c, q.get("fonte", ""), q.get("caminho", "")))
+                    dev = q.get("dispositivo") or "pc"
+                    if dev == "pc":
+                        return self._resp(200, listar(c, q.get("fonte", ""), q.get("caminho", "")))
+                    if dev == "deck":
+                        raise ValueError("o Deck é listado pelo próprio Commander")
+                    return self._resp(200, _ponto(c, dev).listar(q.get("fonte", ""), q.get("caminho", "")) | {"fonte": q.get("fonte")})
+                if u.path == "/dispositivos":
+                    return self._resp(200, {"dispositivos": estado_dispositivos(c)})
                 if u.path == "/transferencias":
                     return self._resp(200, {"transferencias": sorted(_ler(), key=lambda t: -t["criado"])[:100]})
             except (ValueError, OSError) as e:

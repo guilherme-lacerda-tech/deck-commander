@@ -52,6 +52,15 @@ class MainActivity : ComponentActivity() {
         // app aberto = tela acesa (pedido 29/11: esperando download, vendo cutscene). Saiu do app: o Android libera.
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val api = Api(applicationContext)
+        Seletor.lancador = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            val (f, c) = Seletor.destino ?: return@registerForActivityResult
+            if (uris.isNotEmpty()) {
+                Envio.enfileirar(applicationContext, uris, f, c)
+                android.widget.Toast.makeText(this, "${uris.size} arquivo(s) na fila de envio ao Deck", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        AvisosWorker.agendar(applicationContext)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Azul, background = Fundo, surface = Cartao,
                 onBackground = Texto, onSurface = Texto)) {
@@ -65,7 +74,7 @@ private fun batimento(ctx: Context): JSONObject {
     val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
     val st = StatFs(Environment.getDataDirectory().path)
     return JSONObject().put("nome", "${Build.MANUFACTURER} ${Build.MODEL}").put("so", "Android ${Build.VERSION.RELEASE}")
-        .put("tipo", "celular").put("versao_agente", "mobile-0.3.0")
+        .put("tipo", "celular").put("versao_agente", "mobile-" + Atualizador.nomeInstalado(ctx))
         .put("bateria", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
         .put("armazenamento", JSONArray().put(JSONObject().put("onde", "Interno")
             .put("livre_gb", st.availableBytes / 1_000_000_000).put("total_gb", st.totalBytes / 1_000_000_000)))
@@ -115,12 +124,13 @@ fun Principal(api: Api, sair: () -> Unit) {
     aberto?.let { j -> BackHandler { aberto = null }; PaginaJogo(api, j) { aberto = null }; return }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {  // sem isso as abas ficavam sob a barra de status (Android 16)
         TabRow(selectedTabIndex = aba, containerColor = Fundo, contentColor = Texto) {
-            listOf("Play", "Aparelhos").forEachIndexed { i, t ->  // uma experiência só (pedido 29/11)
+            listOf("Play", "Commander", "Aparelhos").forEachIndexed { i, t ->  // Commander = mesmas telas do Commander Web (paridade)
                 Tab(selected = aba == i, onClick = { aba = i }, text = { Text(t) })
             }
         }
         when (aba) {
             0 -> PlayWeb(api) { (ctx as? android.app.Activity)?.moveTaskToBack(true) }
+            1 -> PlayWeb(api, "/web/") { aba = 0 }
             else -> Aparelhos(api, sair)
         }
     }
@@ -305,6 +315,26 @@ fun Aparelhos(api: Api, sair: () -> Unit) {
             Button(onClick = recarregar) { Text("Atualizar") }
             OutlinedButton(onClick = sair) { Text("Desparear este celular") }
         } }
+        item { AtualizarApp(api) }
         item { Text("Este celular: ${api.nomeAparelho} · servidor ${api.servidor}", color = Apoio, fontSize = 12.sp) }
+    }
+}
+
+object Seletor {
+    var lancador: androidx.activity.result.ActivityResultLauncher<Array<String>>? = null
+    var destino: Pair<String, String>? = null
+    fun abrir(fonte: String, caminho: String) { destino = fonte to caminho; lancador?.launch(arrayOf("*/*")) }
+}
+
+@Composable
+fun AtualizarApp(api: Api) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var msg by remember { mutableStateOf("Versão ${Atualizador.nomeInstalado(ctx)}") }
+    val escopo = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth().background(Cartao, RoundedCornerShape(8.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("App", color = Texto, fontWeight = FontWeight.Bold)
+        Text(msg, color = Apoio, fontSize = 12.sp)
+        Button(onClick = { escopo.launch { msg = "Procurando…"; msg = withContext(Dispatchers.IO) {
+            runCatching { Atualizador.baixarEInstalar(ctx, api) }.getOrElse { "Não deu: ${it.message}" } } } }) { Text("Atualizar app") }
     }
 }

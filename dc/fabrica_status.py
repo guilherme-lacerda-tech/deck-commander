@@ -58,6 +58,9 @@ def notificar(bot, agora: float | None = None) -> None:
             avisos.append(json.loads(linha))
         except ValueError:
             pass
+    with (st / "avisos_historico.jsonl").open("a", encoding="utf-8") as h:  # app/web leem daqui (/v1/web/avisos)
+        for a in avisos:
+            h.write(json.dumps({"ts": a.get("ts") or agora} | a, ensure_ascii=False) + "\n")
     urgentes = [a for a in avisos if a.get("urgente")]
     resto = [a for a in avisos if not a.get("urgente")]
     try:

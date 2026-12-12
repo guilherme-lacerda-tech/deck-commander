@@ -2548,6 +2548,11 @@ class Bot:
             except Exception as e:  # noqa: BLE001
                 self.log(f"aviso da fábrica: {e}")
             try:
+                from . import app_android
+                app_android.notificar(self)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"app Android: {e}")
+            try:
                 self.notify_removidos()
             except Exception as e:  # noqa: BLE001
                 self.log(f"aviso de jogo tirado do Steam: {e}")

@@ -3,6 +3,14 @@ import importlib
 import json
 from dc.inspecao_rota_v2 import rota
 
+def inspecionar_cpk(arquivo):
+    from dc.cpk_toc import listar
+    arquivos = listar(arquivo)
+    if arquivos is None:
+        return None
+    arquivos = [dict(a) if isinstance(a, dict) else a for a in arquivos]
+    return {'total_arquivos': len(arquivos), 'arquivos': arquivos}
+
 def _rota(formatos):
     # A versão publicada da tabela não prioriza PS3/PS2 de modo consistente
     # e encaminha ISO genérica para SYSTEM.CNF. Normalizar aqui, sem editá-la.

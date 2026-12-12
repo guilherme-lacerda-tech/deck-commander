@@ -1,0 +1,1 @@
+Função `inspecionar_cpk(arquivo)` deve importar `dc.cpk_toc.listar`, chamar com o arquivo e retornar dict com 'total_arquivos' (int) e 'arquivos' (lista de dicts com 'nome', 'offset', 'tamanho', 'tamanho_extraido'). Deve funcionar com arquivos CPK válidos, ignorando dados inválidos. Caso não encontre CPK, deve retornar None ou levantar exceção.

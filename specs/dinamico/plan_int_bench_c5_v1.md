@@ -1,0 +1,1 @@
+calibrar_jogo(paths, game_id) deve chamar dc.bench.calibrate, retornar o resultado e atualizar o estado automático. Deve manter os critérios de regressão. O benchmark é acionado apenas quando fase=="subindo". Se calibração falhar, não deve alterar o estado.

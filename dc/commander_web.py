@@ -8,6 +8,7 @@ explicitamente permitidas em ``commander-web.json``.
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 from pathlib import Path
 
@@ -173,7 +174,55 @@ def painel(paths, acao: str, corpo: dict) -> tuple[int, dict]:
     return (200 if r.get("ok") else 409), r
 
 
+def avisos(paths, desde: float = 0.0, limite: int = 100) -> dict:
+    """Histórico único de avisos (o mesmo que o bot manda ao Telegram): app, Deck e web leem daqui."""
+    itens = []
+    for f in (Path(paths.state) / "avisos_historico.jsonl", Path(paths.state) / "fabrica_avisos.jsonl"):
+        try:
+            linhas = f.read_text("utf-8").splitlines()[-2000:]
+        except OSError:
+            continue
+        for ln in linhas:
+            try:
+                a = json.loads(ln)
+            except ValueError:
+                continue
+            if float(a.get("ts") or 0) > desde:
+                itens.append({k: a.get(k) for k in ("ts", "tipo", "texto", "urgente")})
+    vistos, unicos = set(), []
+    for a in sorted(itens, key=lambda x: x["ts"] or 0):
+        k = (a["ts"], a["texto"])
+        if k not in vistos:
+            vistos.add(k); unicos.append(a)
+    return {"avisos": unicos[-limite:], "agora": time.time()}
+
+
+def backups(paths) -> dict:
+    from . import backup
+    out = []
+    try:
+        for s in backup.list_snapshots(Path(paths.backups)):
+            m = s / "manifest.json"
+            meta = ler(m, {}) if m.is_file() else {}
+            out.append({"nome": s.name, "tipo": meta.get("kind") or (s.name.split("-")[1] if s.name.count("-") >= 2 else ""), "ts": s.stat().st_mtime,
+                        "arquivos": len(meta.get("files") or {}) or None})
+    except OSError as e:
+        return {"snapshots": [], "erro": str(e), "pasta": str(paths.backups)}
+    return {"snapshots": sorted(out, key=lambda x: -x["ts"])[:60], "pasta": str(paths.backups)}
+
+
 def rotear(paths, metodo: str, rota: str, q: dict, corpo: dict) -> tuple[int, dict]:
+    if metodo == "GET" and rota == "/v1/web/avisos":
+        try:
+            desde = float(q.get("desde") or 0)
+        except ValueError:
+            desde = 0.0
+        return 200, avisos(paths, desde)
+    if metodo == "GET" and rota == "/v1/web/app":
+        from . import app_android
+        return 200, {"android": app_android.info(paths)}
+    if metodo == "GET" and rota == "/v1/web/backups":
+        return 200, backups(paths)
     if metodo == "GET" and rota == "/v1/web/resumo":
         return 200, resumo(paths)
     if metodo == "GET" and rota == "/v1/web/fontes":
@@ -230,6 +279,11 @@ def fontes_todas(paths) -> dict:
         for f in _pc(paths, "GET", "/fontes", timeout=5)["fontes"]:
             out["fontes"].append({"id": "pc:" + f["id"], "nome": f["id"].replace("_", " ").title(), "caminho": f["caminho"],
                                   "disponivel": True, "dispositivo": "PC", "livre_bytes": f.get("livre_bytes")})
+        out["equipamentos"] = _pc(paths, "GET", "/dispositivos", timeout=40)["dispositivos"]
+        for e in out["equipamentos"]:
+            for raiz in e["raizes"]:
+                out["fontes"].append({"id": f"eq:{e['id']}:{raiz}", "nome": raiz.replace("_", " ").title(), "caminho": raiz,
+                                      "disponivel": True, "dispositivo": e["nome"]})
     except (OSError, ValueError) as e:
         out["pc_erro"] = str(e)
     return out
@@ -237,6 +291,13 @@ def fontes_todas(paths) -> dict:
 
 def arquivos_todos(paths, q: dict) -> dict:
     fonte = q.get("fonte", "")
+    if fonte.startswith("eq:"):
+        import urllib.parse
+        _, dev, raiz = (fonte.split(":", 2) + ["", ""])[:3]
+        r = _pc(paths, "GET", "/arquivos?" + urllib.parse.urlencode({"dispositivo": dev, "fonte": raiz,
+                                                                     "caminho": q.get("caminho", "")}), timeout=60)
+        r["fonte"] = fonte
+        return r
     if fonte.startswith("pc:"):
         import urllib.parse
         r = _pc(paths, "GET", "/arquivos?" + urllib.parse.urlencode({"fonte": fonte[3:], "caminho": q.get("caminho", "")}))
@@ -255,30 +316,47 @@ def arquivos_todos(paths, q: dict) -> dict:
 def transferencias(paths, metodo: str, rota: str, corpo: dict) -> tuple[int, dict]:
     try:
         if metodo == "GET":
-            return 200, _pc(paths, "GET", "/transferencias")
+            cel = transferencias_celular(paths)
+            try:
+                d = _pc(paths, "GET", "/transferencias")
+            except (ValueError, OSError) as exc:
+                d = {"transferencias": [], "pc_erro": f"PC indisponível ({exc}); as do PC aparecem quando ele voltar"}
+            d["transferencias"] = sorted(d["transferencias"] + cel, key=lambda t: -float(t.get("criado") or 0))
+            return 200, d
         partes = rota.strip("/").split("/")  # v1 web transferencias [id acao]
         if len(partes) == 5:
             return 200, _pc(paths, "POST", f"/transferencias/{partes[3]}/{partes[4]}", {"valor": corpo.get("valor")})
         itens = corpo.get("itens") or []
-        if not itens or any(not str(i.get("fonte", "")).startswith("pc:") for i in itens):
-            raise ValueError("por enquanto a origem precisa ser uma fonte do PC (Deck → PC usa Transferir jogo)")
-        d = corpo.get("destino") or {}
+        if not itens:
+            raise ValueError("selecione arquivos ou pastas")
         _, cfg = _pkg(paths)
-        raiz = _roots(paths, cfg).get(str(d.get("fonte", "")))
-        if raiz is None:
-            raise ValueError("destino não autorizado")
-        destino = _within(raiz, str(d.get("caminho", "")))
-        if not destino.is_dir():
-            raise ValueError("pasta de destino não existe")
-        apos = corpo.get("apos") if corpo.get("apos") in ("importar",) else None
-        return 200, _pc(paths, "POST", "/transferencias", {"itens": [{"fonte": i["fonte"][3:], "caminho": i.get("caminho", "")}
-                                                                     for i in itens], "destino": str(destino), "apos": apos,
-                                                           "prioridade": int(corpo.get("prioridade") or 0)})
+        roots = _roots(paths, cfg)
+
+        def ponto(f: str, caminho: str, destino: bool = False) -> dict:
+            """Deck: caminho absoluto validado aqui; pc:<id> e eq:<equip>:<raiz>: o agente do PC valida de novo."""
+            if f.startswith("pc:"):
+                return {"dispositivo": "pc", "fonte": f[3:], "caminho": caminho}
+            if f.startswith("eq:"):
+                _, dev, raiz = (f.split(":", 2) + ["", ""])[:3]
+                return {"dispositivo": dev, "fonte": raiz, "caminho": caminho}
+            raiz = roots.get(f)
+            if raiz is None:
+                raise ValueError("fonte não autorizada")
+            p = _within(raiz, caminho)
+            if destino and not p.is_dir():
+                raise ValueError("pasta de destino não existe")
+            return {"dispositivo": "deck", "absoluto": str(p)}
+        d = corpo.get("destino") or {}
+        dest = ponto(str(d.get("fonte", "")), str(d.get("caminho", "")), destino=True)
+        apos = corpo.get("apos") if corpo.get("apos") in ("importar",) and dest["dispositivo"] == "deck" else None
+        return 200, _pc(paths, "POST", "/transferencias", {
+            "itens": [ponto(str(i.get("fonte", "")), str(i.get("caminho", ""))) for i in itens], "destino": dest, "apos": apos,
+            "prioridade": int(corpo.get("prioridade") or 0), "pedido_por": str(corpo.get("pedido_por") or "web")[:40]})
     except (ValueError, OSError) as exc:
         return 409, {"erro": str(exc)}
 
 
-ACOES_FABRICA = {"pausar", "retomar", "reiniciar_seguro", "prioridade"}
+ACOES_FABRICA = {"pausar", "retomar", "reiniciar_seguro", "prioridade", "remaster_rollback"}
 
 
 def fabrica(paths, metodo: str, corpo: dict) -> tuple[int, dict]:
@@ -298,3 +376,94 @@ def fabrica(paths, metodo: str, corpo: dict) -> tuple[int, dict]:
     with (paths.state / "fabrica_pedidos.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(pedido, ensure_ascii=False) + "\n")
     return 200, {"ok": True, "mensagem": "Pedido registrado; o PC aplica em até ~1 min (se estiver ligado)."}
+
+
+# ---------------- celular <-> Deck pelo app (o Android entrega só os arquivos que o dono escolheu no seletor) -------
+CELULAR = "transferencias_celular.json"
+
+
+def _reg_celular(paths, tid: str, **k) -> None:
+    f = Path(paths.state) / CELULAR
+    lista = ler(f, [])
+    t = next((x for x in lista if x.get("id") == tid), None)
+    if t is None:
+        t = {"id": tid, "criado": time.time()}
+        lista.append(t)
+    t.update(k, atualizado=time.time())
+    lista = sorted(lista, key=lambda x: -x.get("criado", 0))[:200]
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(lista, ensure_ascii=False), "utf-8")
+    tmp.replace(f)
+
+
+def destino_upload(paths, q: dict) -> tuple[Path, Path]:
+    """(parcial, final) dentro de uma raiz do Commander; nome sem barras."""
+    _, cfg = _pkg(paths)
+    raiz = _roots(paths, cfg).get(q.get("fonte", ""))
+    if raiz is None:
+        raise ValueError("destino não autorizado")
+    pasta = _within(raiz, q.get("caminho", ""))
+    nome = str(q.get("nome", ""))
+    if not nome or "/" in nome or "\\" in nome or nome in (".", "..") or len(nome) > 255 or "\x00" in nome:
+        raise ValueError("nome de arquivo inválido")
+    if not pasta.is_dir():
+        raise ValueError("pasta de destino não existe")
+    final = pasta / nome
+    return final.with_name(nome + ".dc-parcial"), final
+
+
+def receber_bloco(paths, q: dict, leitor, n: int, origem: str) -> dict:
+    """Anexa um bloco ao parcial. q: fonte, caminho, nome, total, sha256, offset, id. Retoma pelo tamanho do parcial."""
+    import hashlib
+    parcial, final = destino_upload(paths, q)
+    total, offset = int(q.get("total") or -1), int(q.get("offset") or 0)
+    atual = parcial.stat().st_size if parcial.is_file() else 0
+    if offset != atual:
+        return {"ok": False, "feito": atual, "erro": "offset diferente do já recebido; retome deste ponto"}
+    if total < 0 or atual + n > total or n > 64 * 1024**2:
+        raise ValueError("tamanho inválido")
+    with parcial.open("ab") as f:
+        falta = n
+        while falta:
+            b = leitor(min(falta, 1 << 20))
+            if not b:
+                raise OSError("conexão caiu no meio do bloco")
+            f.write(b)
+            falta -= len(b)
+    feito = atual + n
+    tid = str(q.get("id") or "")[:40] or final.name
+    _reg_celular(paths, tid, origem=origem, destino=str(final), bytes=total, feito=feito, estado="transferindo", direcao="celular->deck")
+    if feito < total:
+        return {"ok": True, "feito": feito}
+    h = hashlib.sha256()
+    with parcial.open("rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    if q.get("sha256") and h.hexdigest() != q["sha256"]:
+        parcial.unlink()
+        _reg_celular(paths, tid, estado="erro", erro="hash diferente; envie de novo", feito=0)
+        return {"ok": False, "feito": 0, "erro": "hash diferente; parcial descartado"}
+    if final.exists():
+        final.replace(final.with_name(final.name + ".dc-anterior"))
+    parcial.replace(final)
+    _reg_celular(paths, tid, estado="concluida", sha256=h.hexdigest(), concluida=time.time())
+    with (Path(paths.state) / "fabrica_avisos.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": time.time(), "tipo": "transferencia",
+                            "texto": f"✅ Do celular para o Deck: {final.name} ({total / 1e6:.1f} MB, hash conferido)"},
+                           ensure_ascii=False) + "\n")
+    return {"ok": True, "feito": feito, "concluido": True, "sha256": h.hexdigest()}
+
+
+def arquivo_para_baixar(paths, q: dict) -> Path:
+    _, cfg = _pkg(paths)
+    raiz = _roots(paths, cfg).get(q.get("fonte", ""))
+    if raiz is None:
+        raise ValueError("fonte não autorizada")
+    f = _within(raiz, q.get("caminho", ""))
+    if not f.is_file():
+        raise ValueError("arquivo não encontrado")
+    return f
+
+
+def transferencias_celular(paths) -> list[dict]:
+    return ler(Path(paths.state) / CELULAR, [])

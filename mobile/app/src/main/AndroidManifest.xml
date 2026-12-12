@@ -2,6 +2,9 @@
 <!-- Permissões mínimas (pedido Mobile §30): só internet. Nada de contatos, mensagens, fotos ou arquivos de outros apps. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 0.5.0: avisos da fábrica/transferências e atualização do próprio app (o dono confirma cada instalação). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <queries>
         <package android:name="com.limelight" />
         <!-- emuladores: sem isto o Android 11+ esconde os apps e o "Jogar" caía no "Abrir com" (29/11/2026) -->

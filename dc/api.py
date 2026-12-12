@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import re
 import secrets
 import subprocess
@@ -458,6 +459,47 @@ def servir(paths, porta: int = PORTA) -> None:
             self.wfile.write(dados)
 
         def do_GET(self):
+            if self.path.startswith("/v1/web/receber"):  # quanto já chegou (retomada do envio do celular)
+                from . import commander_web
+                if not self._autorizado_web():
+                    return self._responder(401, {"erro": "não autenticado"})
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()}
+                try:
+                    parcial, final = commander_web.destino_upload(paths, q)
+                except ValueError as e:
+                    return self._responder(409, {"erro": str(e)})
+                return self._responder(200, {"feito": parcial.stat().st_size if parcial.is_file() else 0,
+                                             "existe": final.is_file()})
+            if self.path.startswith("/v1/web/baixar"):  # Deck -> celular (DownloadManager do app; aceita Range)
+                from . import commander_web
+                if not self._autorizado_web():
+                    return self._responder(401, {"erro": "não autenticado"})
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()}
+                try:
+                    f = commander_web.arquivo_para_baixar(paths, q)
+                except ValueError as e:
+                    return self._responder(404, {"erro": str(e)})
+                tam = f.stat().st_size
+                r = intervalo(self.headers.get("Range"), tam)
+                ini, fim = r if r else (0, tam - 1)
+                self.send_response(206 if r else 200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(f.name))
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(max(fim - ini + 1, 0)))
+                if r:
+                    self.send_header("Content-Range", f"bytes {ini}-{fim}/{tam}")
+                self.end_headers()
+                with f.open("rb") as x:
+                    x.seek(ini)
+                    falta = fim - ini + 1
+                    while falta > 0:
+                        b = x.read(min(falta, 1 << 20))
+                        if not b:
+                            break
+                        self.wfile.write(b)
+                        falta -= len(b)
+                return None
             if self.path.startswith("/v1/arquivo"):
                 return self._arquivo()
             if self.path == "/web" or self.path.startswith("/web/"):
@@ -465,6 +507,22 @@ def servir(paths, porta: int = PORTA) -> None:
                 if not f:
                     return self._responder(404, {"erro": "não existe"})
                 return self._bytes(200, TIPOS[f.suffix], f.read_bytes())
+            if self.path.split("?")[0] in ("/app/android.json", "/app/commander.apk"):  # atualização do app (rede privada)
+                from . import app_android
+                if self.path.startswith("/app/android.json"):
+                    i = app_android.info(paths)
+                    return self._responder(200, i) if i else self._responder(404, {"erro": "nenhum APK publicado"})
+                f = app_android.apk(paths)
+                if not f:
+                    return self._responder(404, {"erro": "nenhum APK publicado"})
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.android.package-archive")
+                self.send_header("Content-Disposition", 'attachment; filename="deck-commander.apk"')
+                self.send_header("Content-Length", str(f.stat().st_size))
+                self.end_headers()
+                with f.open("rb") as x:
+                    shutil.copyfileobj(x, self.wfile, 1 << 20)
+                return None
             if self.path == "/play" or self.path.startswith("/play/"):
                 f = arquivo_play(self.path)
                 if not f:
@@ -516,6 +574,26 @@ def servir(paths, porta: int = PORTA) -> None:
 
         def do_POST(self):
             self._tratar("POST")
+
+        def _autorizado_web(self):
+            return (autenticar(paths, self.headers.get("Authorization")) or self._local()
+                    or dispositivo_web_privado(paths, self.path, self.client_address[0]))
+
+        def do_PUT(self):
+            """Celular -> Deck pelo app: PUT /v1/web/receber?fonte&caminho&nome&total&offset&sha256&id (corpo = bloco)."""
+            from . import commander_web
+            if not self.path.startswith("/v1/web/receber"):
+                return self._responder(404, {"erro": "não existe"})
+            disp = self._autorizado_web()
+            if not disp:
+                return self._responder(401, {"erro": "não autenticado"})
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()}
+            try:
+                n = tamanho_corpo(self.headers.get("Content-Length"))
+                r = commander_web.receber_bloco(paths, q, self.rfile.read, n, disp)
+                return self._responder(200 if r.get("ok") else 409, r)
+            except (ValueError, OSError) as e:
+                return self._responder(409, {"erro": str(e)})
 
     def batimento_do_deck():  # o próprio Deck: sem isto ele aparecia "desligado" no app (visto 28/11/2026)
         while True:

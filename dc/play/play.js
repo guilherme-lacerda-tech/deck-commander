@@ -550,11 +550,14 @@ function irAba(nome) {
   else if (nome === "buscar") $("#q").focus();
   else focarPrimeiro();
 }
-for (const b of document.querySelectorAll(".aba")) b.addEventListener("click", () => irAba(b.dataset.aba));
+for (const b of document.querySelectorAll(".aba[data-aba]")) b.addEventListener("click", () => irAba(b.dataset.aba));
+// Commander (mesmas telas do Commander Web, com controle e toque): no Deck em modo jogo e no app Android
+$("#ir-commander")?.addEventListener("click", () => { location.href = "/web/?deck=1"; });
 const ABAS = ["inicio", "descobrir", "agora", "lista", "native", "buscar", "perfil"];
 const abaAtual = () => ABAS.find((a) => !document.getElementById(a).hidden) || "inicio";
 function mudarAba(passo) {
   const i = ABAS.indexOf(abaAtual());
+  if (i + passo >= ABAS.length) { location.href = "/web/?deck=1"; return; }  // RB depois de Perfil: Commander
   irAba(ABAS[(i + passo + ABAS.length) % ABAS.length]);
 }
 

@@ -34,6 +34,26 @@ class PonteApp(private val ctx: Context, private val api: Api, private val telaA
     @JavascriptInterface
     fun token(): String = api.token ?: ""
 
+    @JavascriptInterface
+    fun versao(): String = Atualizador.nomeInstalado(ctx) + " (" + Atualizador.versaoInstalada(ctx) + ")"
+
+    @JavascriptInterface
+    fun atualizar() {
+        aviso("Procurando versão nova…")
+        thread { aviso(runCatching { Atualizador.baixarEInstalar(ctx, api) }.getOrElse { "Não deu: ${it.message}" }) }
+    }
+
+    /** Abre o seletor do Android (vários arquivos) e envia ao Deck, na pasta escolhida no Commander. */
+    @JavascriptInterface
+    fun enviarArquivos(fonte: String, caminho: String) {
+        ui.post { Seletor.abrir(fonte, caminho) }
+    }
+
+    @JavascriptInterface
+    fun baixarArquivo(fonte: String, caminho: String, nome: String) {
+        runCatching { Envio.baixar(ctx, api, fonte, caminho, nome) }.onFailure { aviso("Não deu: ${it.message}") }
+    }
+
     /** Vídeo tocando (trailer, cutscene): tela não apaga, como no YouTube. Parou/pausou: volta ao normal. */
     @JavascriptInterface
     fun telaLigada(ligada: Boolean) {
@@ -85,9 +105,9 @@ class PonteApp(private val ctx: Context, private val api: Api, private val telaA
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun PlayWeb(api: Api, sairDaAba: () -> Unit) {
+fun PlayWeb(api: Api, caminho: String = "/play/", sairDaAba: () -> Unit) {
     val ctx = LocalContext.current
-    val web = remember {
+    val web = remember(caminho) {
         WebView(ctx).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -101,7 +121,7 @@ fun PlayWeb(api: Api, sairDaAba: () -> Unit) {
                     return true
                 }
             }
-            if (Api.enderecoPermitido(api.servidor)) loadUrl(api.servidor + "/play/")
+            if (Api.enderecoPermitido(api.servidor)) loadUrl(api.servidor + caminho)
         }
     }
     BackHandler {

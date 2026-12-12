@@ -3,4 +3,5 @@
 <paths>
     <external-files-path name="jogos" path="jogos/" />
     <external-path name="deckcommander" path="Download/DeckCommander/" />
+    <cache-path name="atualizacao" path="atualizacao/" />
 </paths>

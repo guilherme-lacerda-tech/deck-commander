@@ -1,6 +1,7 @@
 import json
 import random
 import subprocess
+from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
@@ -143,3 +144,59 @@ def test_ci_extrai_falhas():
     from dc.native import ci
     s = "x\nFAILED tests/test_a.py::test_x - AssertionError\nERROR tests/test_b.py::test_y\n1 failed"
     assert ci.falhas(s) == ["tests/test_a.py::test_x", "tests/test_b.py::test_y"]
+
+
+def _rv(validacao, fps=60.0):
+    return {"validacao": validacao, "mangohud": {"valido": True, "fps_medio": fps}}
+
+
+def test_remaster_validacao_imagem_audio_controles():
+    from dc.native import remaster_fabrica as rf
+    bom = {"audio_ativo": True, "controle_aberto": True, "capturas": [{"arquivo": "a.png", "tela_preta_provavel": False}]}
+    v = rf.validar([_rv(bom)] * 2, [_rv(bom)] * 2)
+    assert v["ok"] and not v["falhas"] and not v["revisao"]
+    mudo = dict(bom, audio_ativo=False)
+    preta = dict(bom, capturas=[{"arquivo": "b.png", "tela_preta_provavel": True}])
+    sem_ctl = dict(bom, controle_aberto=False)
+    assert "áudio" in rf.validar([_rv(bom)], [_rv(mudo)])["falhas"][0]
+    assert "imagem" in rf.validar([_rv(bom)], [_rv(preta)])["falhas"][0]
+    assert "controles" in rf.validar([_rv(bom)], [_rv(sem_ctl)])["falhas"][0]
+    sem_cap = dict(bom, capturas=[{"arquivo": None}])
+    v = rf.validar([_rv(bom)], [_rv(sem_cap)])
+    assert v["ok"] and "revisão" in v["revisao"][0]
+
+
+def test_experimental_lancador_seguro_e_rollback(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from dc import experimental as ex
+    monkeypatch.setattr(ex, "RAIZ", tmp_path / "Games")
+    paths = SimpleNamespace(data=tmp_path / "data")
+    pedidos = []
+    b = {"caminho_deck": "/home/deck/native/gow", "comando": "./gow --scale 2"}
+    s = ex.lancador(b, {"DXVK_HUD": "fps", "X": "a b'c"})
+    assert "cd /home/deck/native/gow" in s and "export X='a b'\"'\"'c'" in s and "exec ./gow --scale 2" in s
+    with pytest.raises(ValueError):
+        ex.lancador(b, {"bad;rm": "1"})
+    with pytest.raises(ValueError):
+        ex.lancador({"caminho_deck": "/etc", "comando": "x"}, {})
+    e = ex.instalar(paths, {"port": "gow1", "jogo": "God of War", "variante": "cache_shader_4g", "build": b,
+                            "env": {"MESA_SHADER_CACHE_MAX_SIZE": "4G"}}, enqueue=lambda p, rows, with_art: pedidos.extend(rows))
+    assert pedidos[0]["LaunchOptions"] == "dcexp-gow1-cache-shader-4g" and "Remaster" in pedidos[0]["AppName"]
+    assert Path(e["script"]).is_file()
+    monkeypatch.setattr("dc.plugin_bridge.marcar_removido", lambda *a, **k: True)
+    assert ex.remover(paths, "dcexp-gow1-cache-shader-4g") and not Path(e["script"]).exists()
+    assert ex.lista(paths) == {}
+
+
+def test_remaster_rollback_pelo_deck(tmp_path, monkeypatch):
+    from dc.native import remaster_fabrica as rf, ci
+    h = {"jogo": "GoW", "plataforma": "ps2", "versao": "1", "commit": "c", "build": {"caminho_deck": "/home/deck/x", "comando": "./x"},
+         "dependencias": [], "logs": "", "testes": "", "fps": 60, "problemas": [], "proximas_melhorias": [], "executavel_confirmado": True}
+    p = rf.registrar_handoff(tmp_path, h)
+    p["instalada"] = "cache_shader_4g"
+    rf.salvar(tmp_path, p)
+    cmds = []
+    monkeypatch.setattr(ci, "host", lambda: "deck@x")
+    ok = rf.rollback(tmp_path, p["id"], ssh=lambda host, cmd, **k: (cmds.append(cmd), SimpleNamespace(returncode=0))[1])
+    assert ok and "dc.experimental remover" in cmds[0] and "perfil.json" in cmds[0]
+    assert rf.carregar(tmp_path)[0]["instalada"] is None

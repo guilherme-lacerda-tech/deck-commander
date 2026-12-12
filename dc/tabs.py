@@ -132,6 +132,14 @@ def write_collections(data_dir: Path, shortcuts: list[dict], launch_map: dict) -
         spec["__exato__"] += list(inteligentes)
     except Exception:  # noqa: BLE001 — conforto; nunca impede as abas de console
         pass
+    try:  # builds experimentais do Codex/Remaster (dc.experimental): coleção própria no Gaming Mode
+        from .deck_experimental import COLECAO
+        from .experimental import appids_colecao
+        exp = appids_colecao(data_dir)
+        if exp:
+            spec[COLECAO] = exp
+    except Exception:  # noqa: BLE001
+        pass
     tmp = data_dir / "collections.json.tmp"
     tmp.write_text(json.dumps(spec, ensure_ascii=False, indent=1), "utf-8")
     os.replace(tmp, data_dir / "collections.json")

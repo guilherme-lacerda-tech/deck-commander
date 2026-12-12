@@ -36,7 +36,7 @@ def responder(console: str, args: list[str], estado: dict) -> dict:
             if len(args) < 2:
                 return {"texto": "Uso: qualidade <nivel>", "acao": None}
             nivel = args[1].lower()
-            if nivel in ("medio", "baixo", "minimo"):
+            if nivel in ("alta", "medio", "baixo", "minimo"):
                 return {
                     "texto": f"PS4: qualidade {nivel}",
                     "acao": {"tipo": "qualidade", "console": "ps4", "nivel": nivel},
@@ -70,13 +70,16 @@ def responder_comando_console(
     roms_root: Path | str | None = None,
     exp: Path | str | None = None,
 ) -> dict:
-    if estado is None:
-        from dc import consoles_estado
+    from dc import consoles_estado
 
+    if estado is None:
         kw = {}
         if roms_root is not None:
             kw["roms_root"] = Path(roms_root)
         if exp is not None:
             kw["exp"] = Path(exp)
         estado = consoles_estado.estado(**kw)
-    return responder(console, args, estado)
+    resposta = responder(console, args, estado)
+    if exp is not None and resposta.get("acao") is not None:
+        consoles_estado.aplicar(resposta["acao"], Path(exp))
+    return resposta
