@@ -9,6 +9,20 @@ const fab={painel:{origem:{fonte:'',caminho:'',sel:new Set(),dados:null},destino
 async function fabricaDados(){return api('/fabrica')}
 async function pedir(acao,extra={}){let r=await api('/fabrica',{method:'POST',body:{acao,...extra}});toast(r.mensagem||'Pedido registrado')}
 
+// Multiprojeto (12/12): Deck Commander e GL Games na mesma Empresa Virtual, cotas dinâmicas e QA físico do Deck.
+function projetosHtml(p,qa){
+  if(!p)return '';
+  let emp=Object.entries(p.empresas).map(([id,e])=>`<section class="block"><h2>${esc(e.nome)} <small>cota ${Math.round(e.cota*100)}% · ${esc(e.situacao)} · ${p.uso_reservas[id]||0} reservas em 6 h</small></h2>
+    ${Object.values(e.frentes).map(f=>`<div class="cartao-b"><b>${esc(f.nome)}</b>
+      <small>fila ${f.fila} · aprovadas ${f.aprovadas_24h}/${f.aprovadas_24h+f.reprovadas_24h} em 24 h · integradas ${f.integradas_24h} · ${f.horas_ia_24h} h de IA</small>
+      ${f.executando.map(x=>`<small><span class="tag ok">trabalhando</span> ${esc(x.etapa)} · ${esc(x.ia||'')} · há ${x.desde_min} min</small>`).join('')}
+      ${f.falhas.length?`<small>⚠ ${f.falhas.map(x=>esc(x.etapa)).join(', ')}</small>`:''}</div>`).join('')}</section>`).join('');
+  let q=qa?`<section class="block"><h2>QA no Deck (jornadas reais)</h2><p>${qa.falhas?`<span class="tag bad">${qa.falhas} falha(s)</span> viram tarefa de correção automaticamente`:'<span class="tag ok">todas passaram</span>'} · ${quando(qa.em)}</p>
+    ${qa.jornadas.filter(j=>!j.ok).map(j=>`<p><small>[${esc(j.perfil)}] ${esc(j.jornada)} — ${esc(j.erro)}</small></p>`).join('')}</section>`:'';
+  return `<section class="block"><h2>Divisão dos recursos</h2><p class="sub">Indicativa e dinâmica: projeto sem tarefa pronta não segura recurso; nada em andamento é interrompido.</p>
+    <div class="row-actions">${[[60,40],[70,30],[50,50],[40,60]].map(([a,b])=>`<button class="ghost" data-cotas="${a}">Commander ${a}% · GL ${b}%</button>`).join('')}</div></section>${emp}${q}`;
+}
+
 async function ia(){
   let d=await fabricaDados();
   if(!d.disponivel)return `<h1>Commander AI</h1><p class="notice">${esc(d.motivo)}</p>`;
@@ -21,6 +35,7 @@ async function ia(){
   let val=(d.validacoes||[]).slice().reverse().map(v=>({...v,periodo:`${quando(v.inicio)} → ${quando(v.fim)}`}));
   let ev=Object.entries(d.planejador.eventos_24h||{}).map(([k,v])=>`${esc(k)}: ${v}`).join(' · ')||'—';
   return `<h1>Commander AI — Empresa Virtual</h1><p class="sub">Estado real enviado pelo worker do PC (${quando(d.ts)}). Heartbeat não conta como produtividade.</p>${velho}
+  ${projetosHtml(d.projetos,d.qa)}
   <div class="grid">${cards}</div>
   <div class="row-actions"><button class="ghost" data-f="pausar">Pausar tudo</button><button class="ghost" data-f="retomar">Retomar tudo</button><button class="ghost" data-f="reiniciar_seguro" data-confirma="Reiniciar o worker esperando as tarefas em andamento terminarem?">Reiniciar com segurança</button></div>
   <section class="block"><h2>Planejador</h2><p>${d.planejador.pendentes} tarefa(s) pendente(s) · último: ${esc(d.planejador.ultimo)}</p><p><small>24 h: ${ev}</small></p></section>
@@ -89,6 +104,7 @@ async function enviarSelecao(apos){
 }
 function wireFabrica(){
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=async()=>{if(b.dataset.confirma&&!confirm(b.dataset.confirma))return;try{await pedir(b.dataset.f,{slot:b.dataset.slot||null,tarefa:b.dataset.tarefa||null})}catch(e){toast(e.message)}});
+  document.querySelectorAll('[data-cotas]').forEach(b=>b.onclick=async()=>{let a=+b.dataset.cotas/100;try{await pedir('cotas',{valor:{'deck-commander':a,'gl-games':1-a}})}catch(e){toast(e.message)}});
   document.querySelectorAll('[data-prio]').forEach(b=>b.onclick=async()=>{try{await pedir('prioridade',{tarefa:b.dataset.prio,valor:+b.dataset.val})}catch(e){toast(e.message)}});
   document.querySelectorAll('[data-fonte]').forEach(s=>s.onchange=async()=>{let p=fab.painel[s.dataset.fonte];p.fonte=s.value;p.caminho='';p.dados=null;if(p.sel)p.sel.clear();await carregarPainel(s.dataset.fonte);render()});
   document.querySelectorAll('[data-sobe]').forEach(e=>e.onclick=async()=>{let p=fab.painel[e.dataset.sobe];p.caminho=p.caminho.split('/').slice(0,-1).join('/');p.dados=null;await carregarPainel(e.dataset.sobe);render()});

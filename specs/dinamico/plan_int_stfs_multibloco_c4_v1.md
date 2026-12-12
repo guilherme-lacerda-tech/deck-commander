@@ -1,0 +1,1 @@
+Testar integração STFS/LIVE multi-bloco em intake.py. Função `inventariar_stfs` deve reconhecer conteúdo interno, ignorar payloads, rejeitar ciclos ou truncados. Critérios: regressão mantida, entrada válida retorna formato stfs com entradas e totais corretos, ciclo ou truncado levanta ValueError.

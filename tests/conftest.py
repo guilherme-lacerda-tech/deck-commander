@@ -62,8 +62,8 @@ def _lista(nome: str) -> set[str]:
 def pytest_ignore_collect(collection_path, config):
     """No teste de atualização do Deck, oráculos de trabalho ainda não concluído pelas IAs não contam (ver a lista)."""
     if os.environ.get("DC_TEST_SANDBOX") == "1" and (collection_path.name in _oraculos_pendentes()
-                                                    or collection_path.name.startswith("test_plan_")):
-        return True  # test_plan_*: oráculos do executor das IAs (criados antes da implementação); rodam no PC
+                                                    or collection_path.name.startswith(("test_plan_", "test_deleg_"))):
+        return True  # test_plan_*/test_deleg_* (tools.empresa_tarefas): oráculos do executor das IAs (criados antes da implementação); rodam no PC
     if os.name != "nt" and collection_path.name in _lista("so_windows.txt"):
         return True
     return None

@@ -100,15 +100,25 @@ def _file_hash(item):
     return item.get("file_sha256", item["sha256"])
 
 
-def agendar(paths, store, item, chat=None):
+def agendar(paths, store, item, chat=None, *, telegram_id=None):
     if ops.in_safe_mode(paths):
         raise RuntimeError("Safe-mode ativo")
     item = _validate(item)
+    telegram_fingerprint = None
+    if telegram_id is not None:
+        from . import telegram_catalogo as TC
+        fonte, trusted = TC.resolver(paths, telegram_id)
+        telegram_fingerprint = TC.fingerprint(fonte)
+        if item != trusted:
+            raise ValueError("item Telegram diverge do catálogo distribuível")
     # Serializa a verificação e inclusão para pedidos simultâneos do mesmo jogo.
     with OperationLock(paths.state / "catalog-enqueue.lock", "enqueue", TYPE, timeout=10):
         rows = store.conn.execute("SELECT id, params, state, result FROM operations WHERE type=? ORDER BY seq DESC", (TYPE,))
         for row in rows:
-            previous = json.loads(row["params"])["item"]
+            params = json.loads(row["params"])
+            previous = params["item"]
+            if (params.get("telegram_id"), params.get("telegram_fingerprint")) != (telegram_id, telegram_fingerprint):
+                continue
             if (previous["console"], _file_hash(previous)) != (item["console"], _file_hash(item)):
                 continue
             if row["state"] in ("pending", "running"):
@@ -122,7 +132,11 @@ def agendar(paths, store, item, chat=None):
             files = result.get("files", [])
             if row["state"] == "done" and files and all(Path(f).is_file() and _digest(Path(f)) == _file_hash(item) for f in files):
                 return row["id"]
-        op_id = store.enqueue(TYPE, {"item": item, "chat": chat})
+        params = {"item": item, "chat": chat}
+        if telegram_id is not None:
+            params["telegram_id"] = telegram_id
+            params["telegram_fingerprint"] = telegram_fingerprint
+        op_id = store.enqueue(TYPE, params)
     iniciar(paths)
     return op_id
 
@@ -295,7 +309,15 @@ def _defer(store, op_id, result):
 def executar(paths, store, op):
     """Baixa e instala primeiro, publica no Steam quando o ambiente está pronto."""
     item = _validate(op.params["item"])
-    source = _payload(_download(paths, item), item)
+    if op.params.get("telegram_id") is not None:
+        from . import telegram_catalogo as TC
+        source = TC.baixar(paths, op.params["telegram_id"], item, op.params["telegram_fingerprint"])
+        if source is None:
+            result = {"phase": "waiting_torrent", "message": "Torrent verificado na fila do qBittorrent."}
+            _defer(store, op.id, result)
+            return result
+    else:
+        source = _payload(_download(paths, item), item)
     if item["console"] == "doom":
         from .setup import install_doom_data
         install_doom_data([])

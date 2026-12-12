@@ -1,0 +1,1 @@
+Função `inventario_psarc(caminho: str) -> list[dict[str, int]]`: lê PSARC LZMA, extrai nomes e tamanhos dos membros do índice, sem extrair payloads. Deve falhar com código atual. Casos limite: arquivo vazio, nome vazio, tamanho zero.

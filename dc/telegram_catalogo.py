@@ -1,0 +1,226 @@
+"""Transporte alternativo de títulos distribuíveis do catálogo incorporado.
+Somente documento previamente publicado numa conversa explicitamente cadastrada,
+identificado por ID e SHA-256 em configuração local. Não executa comandos de bots
+de descoberta. Não utiliza URLs, caminhos ou permissões enviados pelo cliente.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+from pathlib import Path
+
+from .lock import OperationLock
+
+TAG = "dc-telegram-verificado"
+MAX_TORRENT = 1024 * 1024
+
+
+def _config(paths):
+    f = paths.config / "telegram-catalog-transport.json"
+    if not f.exists():
+        return []
+    data = json.loads(f.read_text("utf-8"))
+    if data.get("version") != 1 or not isinstance(data.get("entregas"), list):
+        raise ValueError("configuração de transporte inválida")
+    return data["entregas"]
+
+
+def resolver(paths, ident):
+    from . import bibliotecas as B, catalogo_downloads as CD
+    if not isinstance(ident, str) or not re.fullmatch(r"[a-z0-9-]{1,80}", ident):
+        raise ValueError("identificador inválido")
+    entries = [x for x in _config(paths) if isinstance(x, dict) and x.get("id") == ident]
+    if len(entries) != 1:
+        raise ValueError("entrega inexistente ou duplicada")
+    x = dict(entries[0])
+    if not isinstance(x.get("conversa"), str) or not re.fullmatch(r"-?\d{5,20}", x["conversa"]):
+        raise ValueError("exige identificador numérico da conversa")
+    if type(x.get("mensagem")) is not int or x["mensagem"] <= 0:
+        raise ValueError("mensagem inválida")
+    if not isinstance(x.get("torrent_sha256"), str) or not re.fullmatch(r"[a-f0-9]{64}", x["torrent_sha256"]):
+        raise ValueError("SHA-256 do descritor inválido")
+    if not isinstance(x.get("info_sha1"), str) or not re.fullmatch(r"[a-f0-9]{40}", x["info_sha1"]):
+        raise ValueError("infohash inválido")
+    b = B.obter(paths, x.get("biblioteca", ""))
+    if not b or b.get("tipo") != "telegram" or not b.get("ativa", True) or b.get("conversa") != x["conversa"]:
+        raise ValueError("biblioteca não cadastrada ou alterada")
+    # Não aceita a sobreposição de catálogo feita pelo usuário nem o título da mensagem
+    # como prova: apenas entradas distribuíveis incorporadas e revisão explícita do descritor.
+    cat = json.loads(CD.DEFAULT_CATALOG.read_text("utf-8"))
+    matches = [i for i in cat["games"] if i["id"] == x.get("catalogo_id")]
+    if len(matches) != 1:
+        raise ValueError("título não consta do catálogo distribuível incorporado")
+    item = CD._validate(matches[0])
+    if item.get("archive_member") or b.get("plataforma") != item["console"]:
+        raise ValueError("formato ou plataforma não suportado pelo transporte")
+    x["biblioteca_nome"] = b["nome"]
+    return x, item
+
+
+def fingerprint(fonte):
+    keys = ("id", "biblioteca", "conversa", "mensagem", "torrent_sha256", "info_sha1", "catalogo_id")
+    return hashlib.sha256(json.dumps({k: fonte[k] for k in keys}, sort_keys=True).encode()).hexdigest()
+
+
+def ofertas(paths, biblioteca, oferta):
+    from . import catalogo_downloads as CD
+    out = []
+    try:
+        for x in _config(paths):
+            if not isinstance(x, dict) or x.get("biblioteca") != biblioteca["id"]:
+                continue
+            try:
+                fonte, item = resolver(paths, x["id"])
+                if oferta.get("plataforma") == item["console"] and CD._key(oferta.get("titulo") or "") in {
+                    CD._key(t) for t in [item["titulo"], *item.get("aliases", [])]
+                }:
+                    out.append({"id": fonte["id"], "titulo": item["titulo"], "plataforma": item["console"]})
+            except (ValueError, OSError, KeyError, TypeError):
+                continue
+    except (ValueError, OSError, KeyError, TypeError):
+        pass
+    return out
+
+
+def agendar(paths, ident, expected_fingerprint=None):
+    from . import catalogo_downloads as CD
+    from .store import Store
+    try:
+        fonte, item = resolver(paths, ident)
+        if expected_fingerprint is not None and fingerprint(fonte) != expected_fingerprint:
+            raise ValueError("entrega alterada após a confirmação")
+        store = Store(paths.db)
+        try:
+            op = CD.agendar(paths, store, item, telegram_id=fonte["id"])
+            state = store.get(op).state
+        finally:
+            store.close()
+        return {"ok": True, "operacao": op, "estado": state,
+                "texto": f"{item['titulo']}: operação {op} ({state}), origem Telegram verificada."}
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        return {"ok": False, "erro": "Não foi possível agendar a entrega Telegram verificada."}
+
+
+def descritor_path(paths, fonte):
+    return paths.data / "telegram-verificado" / (fonte["torrent_sha256"] + ".torrent")
+
+
+def validar_descritor(raw, fonte, item):
+    # Bencode estrito, v1, um único arquivo. Limites evitam consumo excessivo.
+    if not 0 < len(raw) <= MAX_TORRENT or hashlib.sha256(raw).hexdigest() != fonte["torrent_sha256"]:
+        raise ValueError("descritor não corresponde ao SHA-256 aprovado")
+    info_range = None
+    def parse(pos, depth=0):
+        nonlocal info_range
+        if depth > 20 or pos >= len(raw):
+            raise ValueError("bencode inválido")
+        token = raw[pos:pos+1]
+        if token == b"i":
+            end = raw.index(b"e", pos+1)
+            v = raw[pos+1:end]
+            if not re.fullmatch(rb"0|-?[1-9][0-9]{0,18}", v):
+                raise ValueError("inteiro inválido")
+            return int(v), end+1
+        if token.isdigit():
+            end = raw.index(b":", pos)
+            size = raw[pos:end]
+            if not re.fullmatch(rb"0|[1-9][0-9]{0,6}", size):
+                raise ValueError("comprimento inválido")
+            n = int(size)
+            finish = end+1+n
+            if finish > len(raw):
+                raise ValueError("string truncada")
+            return raw[end+1:finish], finish
+        if token not in (b"d", b"l"):
+            raise ValueError("bencode inválido")
+        out = {} if token == b"d" else []
+        pos += 1
+        previous = None
+        while pos < len(raw) and raw[pos:pos+1] != b"e":
+            if token == b"d":
+                key, pos = parse(pos, depth+1)
+                if not isinstance(key, bytes) or (previous is not None and key <= previous):
+                    raise ValueError("chave inválida/duplicada")
+                previous = key
+                start = pos
+                value, pos = parse(pos, depth+1)
+                out[key] = value
+                if depth == 0 and key == b"info":
+                    info_range = (start, pos)
+            else:
+                value, pos = parse(pos, depth+1)
+                out.append(value)
+        if pos >= len(raw):
+            raise ValueError("bencode truncado")
+        return out, pos+1
+    meta, end = parse(0)
+    if end != len(raw) or not isinstance(meta, dict) or info_range is None:
+        raise ValueError("descritor inválido")
+    info = meta.get(b"info")
+    if not isinstance(info, dict) or any(k in info for k in (b"files", b"file tree", b"meta version")):
+        raise ValueError("somente torrent v1 de arquivo único")
+    if info.get(b"name") != item["filename"].encode() or info.get(b"length") != item["size"]:
+        raise ValueError("nome ou tamanho não corresponde ao catálogo")
+    if b"name.utf-8" in info and info[b"name.utf-8"] != info[b"name"]:
+        raise ValueError("nome alternativo divergente")
+    plen, pieces = info.get(b"piece length"), info.get(b"pieces")
+    if type(plen) is not int or plen <= 0 or not isinstance(pieces, bytes) or len(pieces) != 20 * ((item["size"]+plen-1)//plen):
+        raise ValueError("peças inválidas")
+    start, finish = info_range
+    if hashlib.sha1(raw[start:finish]).hexdigest() != fonte["info_sha1"]:
+        raise ValueError("infohash divergente")
+
+
+def baixar(paths, ident, expected, expected_fingerprint):
+    from . import bibliotecas as B, catalogo_downloads as CD, syncer
+    from .qbt import Qbt
+    fonte, item = resolver(paths, ident)
+    if item != expected or fingerprint(fonte) != expected_fingerprint:
+        raise ValueError("catálogo mudou desde a aprovação")
+    descriptor = descritor_path(paths, fonte)
+    descriptor.parent.mkdir(parents=True, exist_ok=True)
+    if descriptor.is_symlink() or descriptor.parent.is_symlink():
+        raise ValueError("cache inseguro")
+    if not descriptor.exists():
+        with OperationLock(paths.state / "telegram-verified.lock", "tg-verified", "telegram", timeout=10):
+            if not descriptor.exists():
+                reply = B.telegram(paths, "documento_verificado", {"id": ident}, timeout=90)
+                if not reply.get("ok") or not descriptor.is_file():
+                    raise OSError("documento Telegram indisponível")
+    if descriptor.stat().st_size > MAX_TORRENT:
+        raise ValueError("descritor excede limite")
+    raw = descriptor.read_bytes()
+    validar_descritor(raw, fonte, item)
+    root = Path(syncer._cfg(paths)["downloads_root"]).expanduser().resolve()
+    stage = root / TAG / fonte["info_sha1"]
+    stage.mkdir(parents=True, exist_ok=True)
+    if stage.is_symlink() or stage.parent.is_symlink():
+        raise ValueError("diretório de quarentena inseguro")
+    target = stage / item["filename"]
+    if target.is_symlink():
+        raise ValueError("arquivo de quarentena inseguro")
+    q = Qbt.from_paths(paths)
+    matches = [t for t in q.torrents(tag=TAG) if t.get("hash") == fonte["info_sha1"]]
+    if not matches:
+        if any(t.get("hash") == fonte["info_sha1"] for t in q.torrents()):
+            raise ValueError("torrent já existe no fluxo normal; não será reutilizado")
+        if shutil.disk_usage(stage).free < item["size"]:
+            raise OSError("espaço insuficiente")
+        # Tag independente: o syncer normal NÃO importa antes de conferirmos o payload.
+        q.add_file(raw, "verificado.torrent", "", str(stage), extra_tags=TAG, managed=False)
+        return None
+    t = matches[0]
+    if "deck-commander" in {tag.strip() for tag in (t.get("tags") or "").split(",")}:
+        raise ValueError("torrent já pertence ao fluxo normal")
+    if t.get("state") in {"error", "missingFiles", "unknown"}:
+        raise OSError("qBittorrent não conseguiu baixar")
+    if float(t.get("progress", 0)) < 1:
+        return None
+    if not target.is_file() or Path(t.get("content_path") or "").resolve() != target.resolve():
+        raise ValueError("destino divergente")
+    if target.stat().st_size != item["size"] or CD._digest(target) != item["sha256"]:
+        q.pause([fonte["info_sha1"]])
+        raise ValueError("payload diverge do catálogo; não instalado")
+    return target

@@ -359,7 +359,7 @@ def transferencias(paths, metodo: str, rota: str, corpo: dict) -> tuple[int, dic
         return 409, {"erro": str(exc)}
 
 
-ACOES_FABRICA = {"pausar", "retomar", "reiniciar_seguro", "prioridade", "remaster_rollback"}
+ACOES_FABRICA = {"pausar", "retomar", "reiniciar_seguro", "prioridade", "remaster_rollback", "cotas"}
 
 
 def fabrica(paths, metodo: str, corpo: dict) -> tuple[int, dict]:

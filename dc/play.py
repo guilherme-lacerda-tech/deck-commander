@@ -624,6 +624,79 @@ def abrir_jogo(gid: str, popen=None) -> bool:
     return False
 
 
+DESTINOS_DOWNLOAD = {"deck": "Steam Deck"}  # bibliotecas e catálogo instalam no Deck (de lá: Enviar para RG505/celular)
+PENDENTE_S = 15 * 60
+
+
+def _pendentes(paths, novo: dict | None = None, tirar: str | None = None) -> dict | None:
+    import secrets
+    from .arquivo_json import gravar, ler
+    from .lock import OperationLock
+    arq = Path(paths.state) / "downloads-pendentes.json"
+    with OperationLock(arq.with_suffix(".lock"), "play-confirm", "play-confirm", timeout=10):
+        d = ler(arq, {})
+        if not isinstance(d, dict):
+            d = {}
+        agora = time.time()
+        d = {k: v for k, v in d.items() if isinstance(v, dict)
+             and isinstance(v.get("em"), (float, int)) and 0 <= agora - v["em"] < PENDENTE_S}
+        out = None
+        if novo is not None:
+            out = {**novo, "id": secrets.token_urlsafe(24), "em": agora}
+            d[out["id"]] = out
+        elif tirar:
+            out = d.pop(tirar, None)
+        gravar(arq, d)
+        return out
+
+
+def preparar_download(paths, corpo: dict, titulo: str, console: str | None) -> dict:
+    """Monta a confirmação (jogo, edição, tamanho, origem, destino, autorização) com as MESMAS verificações do
+    download; o pedido validado fica no servidor e o Aprovar só o executa (o cliente não troca a oferta depois)."""
+    from . import bibliotecas as B
+    destino = str(corpo.get("destino") or "deck")
+    if destino not in DESTINOS_DOWNLOAD:
+        return {"ok": False, "erro": "Por enquanto o download vai para o Steam Deck; de lá, use Enviar para o RG505 ou o celular."}
+    if corpo.get("telegram_verificado_id"):
+        from . import telegram_catalogo as TC
+        try:
+            fonte, item = TC.resolver(paths, corpo["telegram_verificado_id"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return {"ok": False, "erro": "Entrega Telegram verificada indisponível."}
+        conf = {"jogo": item["titulo"], "edicao": item["id"], "tamanho": item["size"],
+                "origem": "Telegram: " + fonte["biblioteca_nome"],
+                "autorizacao": "Catálogo distribuível — " + item["license"], "plataforma": item["console"]}
+        exec_corpo = {"acao": "baixar_telegram_verificado", "telegram_verificado_id": fonte["id"],
+                      "fingerprint": TC.fingerprint(fonte)}
+    elif corpo.get("catalogo_id"):
+        from . import catalogo_downloads as CD
+        item = next((c for c in CD.pesquisar(paths, titulo, console or "") if c["id"] == corpo["catalogo_id"]), None)
+        if not item:
+            return {"ok": False, "erro": "Edição não encontrada no catálogo verificado."}
+        conf = {"jogo": item["titulo"], "edicao": item.get("versao") or item["id"], "tamanho": item.get("size"),
+                "origem": "Catálogo verificado do Commander", "autorizacao": f"Autorizada — licença {item.get('license')}",
+                "plataforma": item.get("console")}
+        exec_corpo = {"acao": "baixar_catalogo_verificado", "catalogo_id": item["id"], "titulo": item["titulo"],
+                      "console": item.get("console")}
+    else:
+        o = corpo.get("oferta") or {}
+        b = B.obter(paths, str(o.get("biblioteca") or "")) if isinstance(o, dict) else None
+        if not b:
+            return {"ok": False, "erro": "Biblioteca não encontrada (foi removida?)."}
+        if not B.pode_adquirir(b):
+            return {"ok": False, "erro": "Biblioteca desativada." if not b.get("ativa", True) else B.MOTIVO_SEM_AQUISICAO}
+        origem = {"pasta": "Sua pasta", "pc": "Seu PC", "equipamento": "Seu equipamento", "homebrew": "Catálogo verificado"}
+        conf = {"jogo": o.get("titulo_base") or o.get("titulo") or titulo, "edicao": o.get("edicao") or o.get("versao") or o.get("regiao"),
+                "tamanho": o.get("tamanho") or o.get("bytes"), "origem": f"{origem.get(b['tipo'], b['tipo'])}: {b.get('nome')}",
+                "autorizacao": "Autorizada — fonte sua, registrada em Bibliotecas (sem nova comprovação)",
+                "plataforma": o.get("plataforma") or b.get("plataforma") or console}
+        exec_corpo = {"acao": "baixar_biblioteca", "oferta": o, "console": conf["plataforma"], "titulo": titulo}
+    conf["destino"] = DESTINOS_DOWNLOAD[destino]
+    conf["depois"] = "Baixa, instala, cria o atalho e procura a tradução PT-BR automaticamente."
+    p = _pendentes(paths, {"corpo": exec_corpo, "conf": conf})
+    return {"ok": True, "confirmacao": {**conf, "pedido": p["id"], "expira_min": PENDENTE_S // 60}}
+
+
 def acao(paths, corpo: dict) -> dict:
     a = str(corpo.get("acao", ""))
     ref, titulo, console = str(corpo.get("ref", "")), str(corpo.get("titulo", "")), corpo.get("console") or None
@@ -665,6 +738,16 @@ def acao(paths, corpo: dict) -> dict:
         return painel.buscar(SimpleNamespace(paths=paths), {"texto": termo})
     if a == "maratona":
         return maratona(paths, titulo)
+    if a == "preparar_download":  # 12/12: confirmação dentro do Commander (nada é baixado ainda)
+        return preparar_download(paths, corpo, titulo, console)
+    if a == "aprovar_download":  # executa EXATAMENTE o pedido mostrado na confirmação (guardado no servidor)
+        p = _pendentes(paths, tirar=str(corpo.get("pedido") or ""))
+        if not p:
+            return {"ok": False, "erro": "Confirmação expirada ou já usada: toque em Baixar de novo."}
+        if p["corpo"].get("acao") == "baixar_telegram_verificado":
+            from . import telegram_catalogo as TC
+            return TC.agendar(paths, p["corpo"].get("telegram_verificado_id"), p["corpo"].get("fingerprint"))
+        return acao(paths, p["corpo"])
     if a == "baixar_catalogo_verificado":
         from . import bibliotecas as B
         return B.agendar_catalogo_verificado(paths, corpo.get("catalogo_id"), titulo, console)

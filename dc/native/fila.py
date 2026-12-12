@@ -64,7 +64,7 @@ def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, 
           comando: list[str] | None = None, dependencias: list[str] | None = None,
           entradas: list[str] | None = None, saidas: list[str] | None = None,
           criterios_aceite: list[str] | None = None, orcamento: dict | None = None,
-          recurso_preferido: str | None = None) -> dict:
+          recurso_preferido: str | None = None, frente: str | None = None, extras: dict | None = None) -> dict:
     """Inclui uma unidade idempotente por jogo/edição/etapa, ou retorna a pendente existente."""
     if max_tentativas < 1:
         raise ValueError("max_tentativas deve ser ao menos 1")
@@ -107,6 +107,14 @@ def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, 
               "entradas": entradas, "saidas": saidas,
               "criterios_aceite": criterios_aceite, "orcamento": orcamento or {},
               "recurso_preferido": recurso_preferido}
+    if frente is not None:
+        from . import projetos
+        if frente not in projetos.FRENTES:
+            raise ValueError(f"frente desconhecida: {frente}")
+        tarefa["frente"] = frente
+    if extras:  # repositório, worktree, recursos, testes, origem (delegação do Codex etc.)
+        tarefa["extras"] = {k: v for k, v in extras.items() if k in ("repositorio", "worktree", "recursos", "testes",
+                                                                     "origem", "solicitante", "descricao")}
     tarefas.append(tarefa)
     _gravar(paths, tarefas)
     return tarefa
@@ -153,7 +161,9 @@ def reservar(paths, worker: str, *, lease_segundos: int = 300, agora: float | No
                   and (recursos is None or t.get("recurso_preferido") in recursos)]
     if not candidatas:
         return None
-    tarefa = min(candidatas, key=lambda t: (-t["prioridade"], t["criado_em"]))
+    from . import projetos  # multiprojeto: cota dinâmica por empresa (Deck Commander x GL Games)
+    tarefa = projetos.escolher(paths.state, candidatas, agora)
+    projetos.registrar_uso(paths.state, tarefa, worker, agora)
     tarefa.update(estado=EM_EXECUCAO, worker=worker, lease_ate=agora + lease_segundos, atualizado_em=agora, ultimo_progresso=agora)
     _gravar(paths, tarefas)
     return tarefa

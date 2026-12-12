@@ -70,6 +70,12 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
 
     repo = cfg.slots[slot]
     orc = tarefa["orcamento"]
+    if orc.get("repo"):  # tarefa de outro projeto (GL Games): só repositórios registrados em projetos.FRENTES
+        from dc.native import projetos
+        if Path(orc["repo"]).resolve() not in {Path(d["repo"]).resolve() for d in projetos.FRENTES.values()}:
+            fila.falhar(cfg.paths(), tarefa["id"], worker_id, f"repositório não registrado: {orc['repo']}")
+            return {"estado": "falhou", "tarefa": tarefa["id"], "slot": slot}
+        repo = Path(orc["repo"])
     tarefa_id = tarefa["id"]
 
     if orc["tipo"] == "ia_codigo":
@@ -130,7 +136,7 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
                 if os.name != "nt":
                     raise RuntimeError('executor isolado WSL indisponível; execução recusada')
                 from dc.native.oraculo_isolado import executar
-                resultado = executar(repo, orc["oraculo"], orc.get("timeout_s", timeout_s))
+                resultado = executar(repo, orc["oraculo"], orc.get("timeout_s", timeout_s), pacote=orc.get("pacote", "dc"))
             else:
                 resultado = rodar([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", orc["oraculo"]],
                                   cwd=str(repo), capture_output=True, text=True, timeout=orc.get("timeout_s", timeout_s))

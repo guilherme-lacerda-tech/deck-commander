@@ -105,10 +105,98 @@ def coletar(base: Path, repo: Path, objetivos: list[dict]) -> list[dict]:
             continue  # oráculo de plano em andamento, não regressão
         nec.append({"tipo": "regressao", "id": "REP-" + re.sub(r"[^A-Z0-9]+", "-", Path(arq).stem[5:].upper()),
                     "arquivo": arq, "testes": sorted(set(testes)), "commit": ci.get("commit")})
+    try:  # QA físico do Deck (jornadas reais) trazido pela ponte status_deck: falha vira necessidade de correção
+        qa = json.loads((base / "ci" / "qa_jornadas.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        qa = {}
+    for r in qa.get("jornadas", []):
+        if not r.get("ok") and r.get("modulos"):
+            nec.append({"tipo": "qa", "id": "QA-" + re.sub(r"[^A-Z0-9]+", "-", _sem_acento(r["jornada"]).upper()).strip("-")[:40],
+                        "jornada": r["jornada"], "perfil": r.get("perfil"), "erro": _sanear(r.get("erro") or ""),
+                        "modulos": [m for m in r["modulos"] if (repo / m).is_file()], "em": qa.get("em")})
     for m in orfaos(repo, objetivos):
         if not area_codex(base, m):
             nec.append({"tipo": "integracao", "id": "INT-" + re.sub(r"[^A-Z0-9]+", "-", _dotted(m)[3:].upper()), "modulo": m})
     return nec
+
+
+def _sem_acento(t: str) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode()
+
+
+def _sanear(t: str) -> str:
+    """Evidência do Deck que vai para IAs: sem IPs, caminhos de usuário, tokens ou e-mails."""
+    t = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "<ip>", t)
+    t = re.sub(r"(/home/|C:\\Users\\)[^\s'\"]+", "<caminho>", t)
+    t = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "<email>", t)
+    t = re.sub(r"\b[A-Za-z0-9_-]{32,}\b", "<token>", t)
+    return t[:600]
+
+
+def prompt_qa(repo: Path, n: dict) -> str:
+    mods = "\n\n".join(f"### {m}\nAPI pública:\n{_api((repo / m).read_text('utf-8', 'replace'))}" for m in n["modulos"])
+    return (
+        "Você é o ENGENHEIRO DE CORREÇÃO do Deck Commander (Python). O agente autorizado do Steam Deck executou uma jornada"
+        f" REAL de usuário e ela falhou.\nPerfil: {n.get('perfil')}\nJornada: {n['jornada']}\nEvidência (sanitizada): {n['erro']}\n\n"
+        f"Módulos que a jornada exercita:\n{mods}\n\n"
+        "Escolha o módulo e a função pública onde está o defeito e escreva testes OFFLINE que REPRODUZEM a falha"
+        " (devem falhar hoje e passar após a correção). Responda SOMENTE um JSON:\n"
+        '{"modulo": "dc/....py", "funcao": "função pública", "descricao": "defeito e correção esperada",'
+        ' "criterios": ["..."], "ancoras": ["corpo python de teste; a função já estará importada; sem rede;'
+        ' use tmp_path = __import__(\'pathlib\').Path(__import__(\'tempfile\').mkdtemp()) se precisar"]}\n'
+        "Regras: 1 a 3 critérios; nada de rede, subprocess ou caminhos pessoais. Se a falha for de infraestrutura"
+        ' (rede fora, Deck ocupado) e não de código, responda {"sem_defeito": "motivo"}.'
+    )
+
+
+def validar_qa(base: Path, repo: Path, n: dict, prop: dict, oraculo) -> dict:
+    if not isinstance(prop, dict) or prop.get("sem_defeito"):
+        raise ValueError(f"sem defeito de código: {prop.get('sem_defeito') if isinstance(prop, dict) else prop}")
+    mod = str(prop.get("modulo", ""))
+    if mod not in n["modulos"]:
+        raise ValueError(f"módulo fora da jornada: {mod}")
+    func = str(prop.get("funcao", ""))
+    if not re.fullmatch(r"[a-z_][a-z0-9_]*", func):
+        raise ValueError("função inválida")
+    crit, anc = list(prop.get("criterios") or []), list(prop.get("ancoras") or [])
+    if not (1 <= len(crit) <= 3) or len(anc) != len(crit):
+        raise ValueError("critérios e âncoras: 1 a 3, mesma quantidade")
+    for a in anc:
+        compile(a, "<ancora>", "exec")
+        if re.search(r"subprocess|socket|urllib|requests|C:\\\\|/home/", a):
+            raise ValueError("âncora usa rede/processo/caminho pessoal")
+    regress = []
+    for t in sorted((repo / "tests").glob("test_*.py")):
+        if t.name.startswith(("test_plan_", "test_necessidade_", "test_deleg_")):
+            continue
+        s = t.read_text("utf-8", "replace")
+        if _usa(s, mod):
+            regress += [(t, f) for f in _testes_simples(s)][:4]
+    obj = {"id": n["id"], "plataforma": "outros", "marco": 18, "modulo": mod, "funcao": func, "contexto": [],
+           "origem": {"tipo": "qa", "jornada": n["jornada"], "perfil": n.get("perfil")}, "consumidor": mod,
+           "frente": "dc-produto",
+           "descricao": f"Falha real de QA no Deck («{n['jornada']}»): {prop.get('descricao', '')}".strip(),
+           "criterios": [f"regressão: {t.name}::{f} continua passando" for t, f in regress[:6]] + crit,
+           "ancoras": [_ext_wrapper(t.read_text('utf-8'), f"tests/{t.name}", f) for t, f in regress[:6]] + anc,
+           "sem_import": list(range(1, len(regress[:6]) + 1))}
+    from dc.native.planejador_aberto import ancoras as gerar_ancoras
+    teste_rel = f"tests/test_necessidade_{re.sub(r'[^a-z0-9]+', '_', n['id'].lower())}.py"
+    destino = repo / teste_rel
+    destino.write_text("import pytest  # noqa: F401\n" + gerar_ancoras(obj, len(obj["ancoras"])), "utf-8")
+    try:
+        r = oraculo(repo, teste_rel, 300)
+    finally:
+        destino.unlink(missing_ok=True)
+    if r.returncode == 0:
+        raise ValueError("âncoras já passam: não reproduzem a falha do Deck")
+    saida = (r.stdout or "") + (r.stderr or "")
+    falhas = set(re.findall(r"test_ancora_c(\d+)", saida.split("short test summary")[-1]))
+    if any(int(j) <= len(regress[:6]) for j in falhas):
+        raise ValueError("regressão do módulo já falha hoje no sandbox")
+    if "SyntaxError" in saida:
+        raise ValueError("âncora com erro de sintaxe")
+    return obj
 
 
 def objetivo_regressao(repo: Path, n: dict) -> dict | None:
@@ -290,7 +378,8 @@ def ciclo(base: Path, slots: dict, *, chamar=None, oraculo=None, agora: float | 
                 if modelo.split(":")[0] not in slots and modelo != "ps4-27b":
                     continue
                 try:
-                    texto = chamar(modelo, prompt_integracao(base, _repo(), n), papel="raciocinio", timeout=1800)["texto"]
+                    pr = prompt_qa(_repo(), n) if n["tipo"] == "qa" else prompt_integracao(base, _repo(), n)
+                    texto = chamar(modelo, pr, papel="raciocinio", timeout=1800)["texto"]
                     break
                 except PermissionError:
                     continue
@@ -298,7 +387,7 @@ def ciclo(base: Path, slots: dict, *, chamar=None, oraculo=None, agora: float | 
                 raise ValueError("nenhum propositor disponível")
             m = re.search(r"\{.*\}", texto, re.S)
             prop = json.loads(m.group(0)) if m else {}
-            obj = validar_proposta(base, _repo(), n, prop, oraculo)
+            obj = (validar_qa if n["tipo"] == "qa" else validar_proposta)(base, _repo(), n, prop, oraculo)
     except Exception as e:  # noqa: BLE001
         bloq = tentativas.get(n["id"], 0) + 1 >= MAX_PROPOSTAS
         r = {"tipo": "necessidade_bloqueada" if bloq else "necessidade_recusada", "necessidade": n["id"],

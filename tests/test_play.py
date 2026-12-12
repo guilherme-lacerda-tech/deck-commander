@@ -143,7 +143,7 @@ def test_frontend_so_chama_rotas_que_existem():
     rotas = set(re.findall(r'"/v1/play/([a-z]+)', js))
     assert rotas <= {"home", "fileira", "jogo", "buscar", "acao", "imagem", "perfil", "agora", "descobrir", "relacionados", "trailer", "native", "bibliotecas"}
     acoes = set(re.findall(r'acao: "([a-z_]+)"', js))
-    assert acoes <= {"jogar", "marcar", "baixar_fonte", "baixar_em", "maratona", "instalar_native_experimental", "baixar_biblioteca", "cover_biblioteca", "baixar_catalogo_verificado"}
+    assert acoes <= {"jogar", "marcar", "baixar_fonte", "baixar_em", "maratona", "instalar_native_experimental", "baixar_biblioteca", "cover_biblioteca", "baixar_catalogo_verificado", "preparar_download", "aprovar_download"}
     assert "window.confirm" in js and "Instalar experimental no Deck" in js
 
 

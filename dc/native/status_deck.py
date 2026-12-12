@@ -18,7 +18,8 @@ from types import SimpleNamespace
 INTERVALO_S = 600
 PEDIDOS_S = 60
 REPO = Path(__file__).resolve().parents[2]
-_ultimo = {"ts": 0.0, "hash": None, "pedidos": 0.0}
+_ultimo = {"ts": 0.0, "hash": None, "pedidos": 0.0, "qa": 0.0}
+QA_S = 1800
 _trava = __import__("threading").Lock()
 ESTADO_DECK = "~/.local/state/deck-commander"
 
@@ -101,7 +102,23 @@ def montar(base: Path, agora: float | None = None) -> dict:
                           "ts": ci.get("ts")},
             "planejador": {"pendentes": sum(1 for t in rows if t["estado"] == fila.PENDENTE), "eventos_24h": cont,
                            "ultimo": f"{ult.get('tipo', '-')} {ult.get('etapa') or ult.get('necessidade') or ''}".strip()},
-            "roteador": roteador.resumo(base), "validacoes": validacoes, "ports": ports, "coordenacao": coord}
+            "roteador": roteador.resumo(base), "validacoes": validacoes, "ports": ports, "coordenacao": coord,
+            "projetos": _projetos(base, agora), "qa": _qa(base)}
+
+
+def _projetos(base: Path, agora: float) -> dict | None:
+    try:
+        from dc.native import projetos
+        return projetos.painel(base, agora)
+    except Exception:  # noqa: BLE001 — painel nunca derruba o resumo
+        return None
+
+
+def _qa(base: Path) -> dict | None:
+    try:
+        return json.loads((base / "ci" / "qa_jornadas.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def _ssh(h, cmd, entrada=None, timeout=30):
@@ -130,6 +147,24 @@ def remaster_fabrica_rollback(base: Path, port_id: str) -> bool:
     return remaster_fabrica.rollback(base, port_id)
 
 
+def puxar_qa(base: Path, bruto: bytes) -> dict | None:
+    """Intermediário controlado: nenhum modelo toca o Deck. O bot do Deck (agente autorizado) roda as jornadas;
+    aqui só se grava o resultado sanitizado em <base>/ci/qa_jornadas.json, que o planejador lê (necessidades)."""
+    from dc.native.necessidades import _sanear
+    try:
+        d = json.loads(bruto.decode("utf-8", "replace"))
+    except ValueError:
+        return None
+    limpo = {"em": d.get("em"), "ok": d.get("ok"), "falhas": d.get("falhas"),
+             "jornadas": [{"perfil": r.get("perfil"), "jornada": r.get("jornada"), "ok": bool(r.get("ok")),
+                           "erro": _sanear(r.get("erro") or ""), "modulos": r.get("modulos") or []}
+                          for r in d.get("jornadas", [])]}
+    p = base / "ci" / "qa_jornadas.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(limpo, ensure_ascii=False, indent=1), "utf-8")
+    return limpo
+
+
 def aplicar_pedidos(base: Path, pedidos: list[dict]) -> list[str]:
     from dc.native import fila, worker_ia
     feitos = []
@@ -143,6 +178,10 @@ def aplicar_pedidos(base: Path, pedidos: list[dict]) -> list[str]:
                 atual = (atual | alvo) if a == "pausar" else (atual - alvo)
                 (base / "pausados.json").write_text(json.dumps(sorted(atual)), "utf-8")
                 feitos.append(f"{a} {','.join(sorted(alvo))}")
+            elif a == "cotas" and isinstance(p.get("valor"), dict):
+                from dc.native import projetos
+                c = projetos.salvar_config(base / "estado", cotas=p["valor"])
+                feitos.append("cotas " + ", ".join(f"{k}={round(v * 100)}%" for k, v in c["cotas"].items()))
             elif a == "prioridade" and p.get("tarefa"):
                 fila.priorizar(paths, str(p["tarefa"]), int(p.get("valor") or 0))
                 feitos.append(f"prioridade {p['tarefa']}={p.get('valor')}")
@@ -190,6 +229,12 @@ def _ciclo(base: Path, ssh=None, agora: float | None = None) -> bool:
                 _ultimo["ts"] = 0  # mostra o efeito já no próximo envio
             _enviar_avisos(base, h, ssh)
         except Exception:  # noqa: BLE001 - Deck fora da rede: tenta no próximo ciclo
+            pass
+    if agora - _ultimo["qa"] >= QA_S:  # QA físico: o Deck roda as jornadas (bot); o PC só LÊ o resultado
+        _ultimo["qa"] = agora
+        try:
+            puxar_qa(base, ssh(h, f"cat {ESTADO_DECK}/qa-jornadas.json 2>/dev/null; true").stdout)
+        except Exception:  # noqa: BLE001
             pass
     if agora - _ultimo["ts"] < INTERVALO_S:
         return False

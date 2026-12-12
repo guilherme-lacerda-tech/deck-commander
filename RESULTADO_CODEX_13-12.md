@@ -66,3 +66,52 @@
 - É um teste de homebrew, não execução de jogo comercial; sem comprovação de
   vídeo, áudio, gameplay ou funcionamento no Deck. A causa exata do erro de
   shader ainda requer investigação.
+
+### Continuação PS4 — execução e delegação
+
+- `buffer_compute_roundtrip.elf`, fixture aberta construída localmente, foi
+  executada no shadPS4 0.21.0 do notebook. Com readback preciso ativado,
+  falhou em `pm4_cmds.h:510 SignalFence: Unreachable code!`; retorno Windows
+  0xC0000005. Não é gameplay nem teste físico no Deck.
+- Correção C++ para `sceGnmComputeWaitSemaphore` está no checkout isolado
+  `work/bbport-gnm`, commit `79f9321`; teste do escritor PM4 e parser passou,
+  mas runtime completo e integração em jogo ainda não foram comprovados.
+- Resident Evil 4 CUSA33388: transferência concluída; Vault central confirmou
+  identidade `7f605275032d5831544abf855aa231cc961933ae2ab0499469cb587f3df77782`
+  e autorização, e processador encaminhou para análise com execução não validada.
+- Empresa Virtual: tarefa `11ce822e83ed40209de0f4147fe70691` executada em
+  Qwen3.5-9B PS4 falhou no oráculo; correção delegada ao PS4-27B na tarefa
+  `0b345114e5e348e38a828a9978812a09`. Tarefa de cabeçalho
+  `bb961c68a01041d3b055ef17f2bdb3e2` passou no teste inicial com Ollama 7B,
+  mas revisão identificou defeitos; não integrar, refação na tarefa
+  `a08a0701bf3b4fdcb2e7083b9818325d` com oráculo ampliado.
+
+### Empresa Virtual — rodada de engenharia PS4
+
+- Ollama `qwen2.5-coder:7b`: correção de cabeçalho concluída na tarefa
+  `cd9ba430e8904a868367a4789ab3b393`, revista e integrada em `5757cdf`;
+  oito testes dirigidos passaram. Uma versão anterior voltou a aparecer como
+  alteração concorrente no worktree principal e não deve ser confundida com
+  o commit revisado; preservar até coordenação resolver.
+- PM4: Qwen3.5-9B e Bonsai 27B no PS4 falharam no oráculo; Ollama 7B
+  também falhou até receber diagnóstico específico de ordem das palavras.
+  A tarefa `9f4c4053bfa84365b6855fad453cf1ef` passou e foi integrada em
+  `eede461`. Suíte dirigida dos analisadores PS4: 28 testes passaram.
+- A revisão gratuita na nuvem não produziu resposta: Gemini e dois modelos
+  OpenRouter retornaram 429, e o roteador gratuito devolveu resposta vazia.
+  Nova revisão local PS4 expirou sem resposta; não são resultados aprovados.
+- Os workers de código existentes montam prompt Python e oráculo pytest;
+  o patch C++ GNM `79f9321` ainda requer compilação de runtime completo.
+  A integração automática entre pedidos de análise de port no Deck e a fila
+  de engenharia no PC continua pendente de transporte e contrato seguros.
+- Repetição em WSL: `g++ -std=c++23 -Igpu -Igpu/shim -fsyntax-only
+  gpu/platform/gnm/gnm_commands.cpp` passou; compilação e execução do teste
+  C++ real (`tests/gnm_semaphore_test.cpp` + `gnm_commands.cpp`, com
+  `-ffunction-sections -fdata-sections -Wl,--gc-sections`) retornaram 0.
+  Binário de teste SHA-256 `2b1e33f0205919347a0e005451622d38e1b22df2f94ca68fcaa5810c03211041`.
+  É teste de componente no notebook, não build completo nem gameplay.
+- Qwen3.5-9B na PS4 gerou triagem de log integrada em `c0e42a5`, testada
+  contra o log real do homebrew. A tarefa oficial Empresa Virtual
+  `4b085b32123b401883510e591404663d`, frente `dc-ports`, modelo Ollama 7B,
+  está em execução para analisar o pacote EOP que disparou SignalFence;
+  a primeira tentativa falhou no oráculo e ainda não foi aprovada.

@@ -439,6 +439,11 @@ MOTIVO_SEM_AQUISICAO = ("Esta biblioteca é de descoberta: o Commander mostra in
                         "mas não baixa arquivos dela, porque estar na conversa não comprova o direito ao jogo. "
                         "Para baixar, use uma fonte sua (pasta, PC, equipamento) ou o catálogo verificado.")
 
+def pode_adquirir(b: dict | None) -> bool:
+    """Mesma regra do download, usada pela confirmação do Play (fonte sua, PC, equipamento, catálogo verificado)."""
+    return bool(b) and b.get("ativa", True) and b["tipo"] in AQUISICAO_AUTORIZADA
+
+
 ADAPTADORES = {"telegram": _pesq_telegram, "pasta": _pesq_pasta, "catalogo_json": _pesq_catalogo,
                "homebrew": _pesq_homebrew, "loja": _pesq_loja, "pc": _pesq_pc, "equipamento": _pesq_equipamento}
 
@@ -468,8 +473,11 @@ def _atualizar_disponibilidade(paths, b: dict, itens: list[dict]) -> None:
         x["aquisicao"] = b["tipo"] in AQUISICAO_AUTORIZADA and b.get("ativa", True)
         if b["tipo"] == "telegram":
             x["catalogo_verificado"] = _ofertas_verificadas(paths, x)
+            from . import telegram_catalogo as TC
+            x["telegram_verificado"] = TC.ofertas(paths, b, x)
         else:
             x.pop("catalogo_verificado", None)
+            x.pop("telegram_verificado", None)
 
 
 def agendar_catalogo_verificado(paths, catalogo_id: str, titulo: str, plataforma: str) -> dict:

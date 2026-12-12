@@ -376,6 +376,32 @@ function renderPagina(j) {
     if (r.ok && depois) depois(r);
   };
   const recarregar = () => { HOME = null; FICHAS.delete(j.ref); abrirPaginaSemVolta(j); };
+  // Baixar -> confirmação no próprio Commander (jogo, edição, tamanho, origem, destino, autorização) -> Aprovar
+  const confirmarDownload = async (extra) => {
+    const r = await api("/v1/play/acao", Object.assign({ ref: j.ref, titulo: j.titulo, console: j.console, acao: "preparar_download", destino: "deck" }, extra));
+    if (!r.ok) return aviso(r.erro || "não deu", true);
+    const c = r.confirmacao;
+    const linha = (k, v) => v ? el("div", { class: "conf-linha" }, el("span", { class: "apoio" }, k), el("b", null, String(v))) : null;
+    const fundo = el("div", { class: "conf-fundo" });
+    const fechar = () => fundo.remove();
+    const aprovar = el("button", { class: "btn f principal", onclick: async () => {
+      aprovar.disabled = true; aprovar.textContent = "Iniciando…";
+      try {
+        const x = await api("/v1/play/acao", { acao: "aprovar_download", pedido: c.pedido });
+        fechar(); aviso(x.texto || x.erro || "Sem resposta da operação", x.ok !== true);
+      } catch (e) {
+        fechar(); aviso("Conexão interrompida. Confira a fila antes de solicitar novamente.", true);
+      }
+    } }, "Aprovar");
+    fundo.append(el("div", { class: "conf-caixa", role: "dialog", "aria-modal": "true" },
+      el("h3", null, "Confirmar download"),
+      linha("Jogo", c.jogo), linha("Edição", c.edicao), linha("Plataforma", (c.plataforma || "").toUpperCase()), linha("Tamanho", c.tamanho),
+      linha("Origem", c.origem), linha("Destino", c.destino), linha("Autorização", c.autorizacao),
+      el("p", { class: "apoio" }, c.depois),
+      el("div", { class: "botoes" }, aprovar, el("button", { class: "btn f", onclick: fechar }, "Cancelar"))));
+    document.body.append(fundo);
+    aprovar.focus();
+  };
   // "Baixar em…" (§10): um botão por aparelho; marcar vários; nada acontece até "Baixar nos marcados"
   const marcados = new Set();
   const comoTxt = el("p", { class: "apoio", style: "margin:.6em 0 0" }, "Marque onde quer o jogo.");
@@ -419,16 +445,19 @@ function renderPagina(j) {
     libRes.replaceChildren(...(ofertas.length ? ofertas.slice(0, 20).map((o) => el("div", { class: "item" },
       el("div", null, o.titulo), el("div", { class: "sub" }, [o.biblioteca_nome, (o.plataforma || "").toUpperCase(), o.tamanho, o.regiao, o.versao].filter(Boolean).join(" · ")),
       el("div", { class: "botoes" },
-        o.aquisicao ? el("button", { class: "btn f principal", onclick: () => fazer({ acao: "baixar_biblioteca", oferta: o }) }, "Baixar no Deck") : null,
+        o.aquisicao ? el("button", { class: "btn f principal", onclick: () => confirmarDownload({ oferta: o }) }, "Baixar") : null,
+        ...(o.telegram_verificado || []).map((c) => el("button", { class: "btn f principal",
+          onclick: () => confirmarDownload({ telegram_verificado_id: c.id }) },
+          "Baixar via Telegram: " + c.titulo)),
         ...(o.catalogo_verificado || []).map((c) => el("button", { class: "btn f principal",
-          onclick: () => fazer({ acao: "baixar_catalogo_verificado", catalogo_id: c.id, titulo: c.titulo, console: c.plataforma }) },
+          onclick: () => confirmarDownload({ catalogo_id: c.id, titulo: c.titulo, console: c.plataforma }) },
           "Baixar do catálogo verificado: " + c.titulo)),
         (o.botao_cover != null || o.cmd_cover) ? el("button", { class: "btn f", onclick: async (ev) => {
           ev.currentTarget.disabled = true;
           const c = await api("/v1/play/acao", { acao: "cover_biblioteca", oferta: o, ref: j.ref, titulo: j.titulo });
           aviso(c.ok === false ? (c.erro || "falhou") : [c.idiomas ? "Idiomas: " + c.idiomas : "", c.avaliacao ? "Avaliação: " + c.avaliacao : "", (c.sinopse || c.texto_bruto || "").slice(0, 300)].filter(Boolean).join("\n"), c.ok === false);
         } }, "Informações (Cover)") : null),
-      o.aquisicao ? null : el("p", { class: "apoio" }, "Só descoberta: esta fonte não comprova o direito ao arquivo, então o Commander não baixa dela.")))
+      (o.aquisicao || (o.telegram_verificado || []).length) ? null : el("p", { class: "apoio" }, "Só descoberta: esta fonte não comprova o direito ao arquivo, então o Commander não baixa dela.")))
       : [el("p", { class: "apoio" }, Object.keys(r.fontes || {}).length ? "Nenhuma biblioteca tem este jogo." : "Nenhuma biblioteca cadastrada.")]));
   }).catch((e) => libRes.replaceChildren(el("p", { class: "apoio" }, "Falhou: " + e.message)));
   const secDestinos = j.destinos ? el("div", { class: "secao" }, el("h3", null, "Baixar em…"), plats,

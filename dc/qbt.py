@@ -105,13 +105,13 @@ class Qbt:
         if "Fails" in out:
             raise QbtError("o qBittorrent recusou o magnet")
 
-    def add_file(self, data: bytes, filename: str, category: str, save_path: str, extra_tags: str = "") -> None:
+    def add_file(self, data: bytes, filename: str, category: str, save_path: str, extra_tags: str = "", *, managed: bool = True) -> None:
         """Envia um arquivo .torrent (multipart/form-data)."""
         if not data.startswith(b"d"):
             raise QbtError("isso não parece um arquivo .torrent")
         boundary = "----deckcommander" + str(abs(hash(data)) % 10**12)
         parts = []
-        for k, v in (("category", category), ("savepath", self._save_path(save_path)), ("tags", ",".join(filter(None, ["deck-commander", extra_tags])))):
+        for k, v in (("category", category), ("savepath", self._save_path(save_path)), ("tags", ",".join(filter(None, ["deck-commander" if managed else "", extra_tags])))):
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
         # O nome multipart é decorativo. O nome do conteúdo é lido da metainformação.
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="torrents"; filename="download.torrent"\r\n'

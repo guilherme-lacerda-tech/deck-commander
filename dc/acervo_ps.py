@@ -1,3 +1,7 @@
+import struct
+from pathlib import Path
+
+
 def formato(caminhos: list[str]) -> dict | None:
     # (a) ps4_pasta: 'eboot.bin' e 'sce_sys/param.sfo' compartilham prefixo X
     eboot_dict = {}
@@ -99,3 +103,79 @@ def conferir(esperado: dict[str, str], atual: dict[str, str]) -> dict:
         'divergentes': divergentes,
         'extras': extras,
     }
+
+
+def inventario_psarc(caminho) -> list[dict]:
+    if hasattr(caminho, 'read'):
+        try:
+            pos = caminho.tell()
+        except Exception:
+            pos = None
+        data = caminho.read()
+        if pos is not None:
+            try:
+                caminho.seek(pos)
+            except Exception:
+                pass
+        if isinstance(data, str):
+            data = data.encode()
+    else:
+        data = Path(caminho).read_bytes()
+
+    if len(data) < 32 or not data.startswith(b'PSAR'):
+        raise ValueError("Formato inválido: não é um PSAR")
+
+    magic, version, comp_type, offset_dados, tam_entrada, qtd, tam_descomp, flags = struct.unpack('>4sI4sIIIII', data[:32])
+    if magic != b'PSAR':
+        raise ValueError("Formato inválido: não é um PSAR")
+    if version != 0x10004:
+        raise ValueError("Versão não suportada")
+    if comp_type != b'lzma':
+        raise ValueError("Compressão não suportada")
+    if qtd == 0:
+        return []
+    if tam_entrada < 30:
+        raise ValueError("Formato inválido: tamanho de entrada inválido")
+    if offset_dados < 2 or offset_dados > len(data):
+        raise ValueError("Formato inválido: offset de dados inválido")
+    if 32 + qtd * tam_entrada > len(data):
+        raise ValueError("Formato inválido: índice truncado")
+
+    entries = []
+    for i in range(qtd):
+        off = 32 + i * tam_entrada
+        if off + 30 > len(data):
+            raise ValueError("Formato inválido: índice truncado")
+        name16, idx, tam_bytes, off_bytes = struct.unpack('>16sI5s5s', data[off:off + 30])
+        tam = int.from_bytes(tam_bytes, 'big')
+        offset = int.from_bytes(off_bytes, 'big')
+        entries.append({'idx': idx, 'tam': tam, 'offset': offset})
+
+    names_len = struct.unpack_from('<H', data, offset_dados - 2)[0]
+    names_start = offset_dados
+    names_end = names_start + names_len
+    if names_end > len(data):
+        raise ValueError("Formato inválido: nomes truncados")
+
+    if names_len == 0:
+        names = [''] * qtd
+    else:
+        section = data[names_start:names_end]
+        parts = section.split(b'\n')
+        names = [p.split(b'\x00')[0].decode('utf-8', errors='ignore') for p in parts]
+        if len(names) == qtd + 1 and names[-1] == '':
+            names = names[:-1]
+
+    if len(names) == qtd:
+        return [{'nome': n, 'tamanho': e['tam']} for n, e in zip(names, entries)]
+
+    if len(names) < qtd:
+        data_start = names_end
+        file_entries = [e for e in entries if e['offset'] >= data_start]
+        if len(file_entries) == len(names):
+            file_entries = sorted(file_entries, key=lambda e: e['offset'])
+            return [{'nome': n, 'tamanho': e['tam']} for n, e in zip(names, file_entries)]
+        padded = names + [''] * (qtd - len(names))
+        return [{'nome': n, 'tamanho': e['tam']} for n, e in zip(padded, entries)]
+
+    return [{'nome': n, 'tamanho': e['tam']} for n, e in zip(names[:qtd], entries)]

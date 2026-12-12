@@ -173,6 +173,30 @@ async def _executar(paths, op: str, d: dict) -> dict:
                 except (errors.RPCError, ValueError):
                     out[c] = []
             return {"ok": True, "amostras": out}
+        if op == "documento_verificado":
+            from . import telegram_catalogo as TC
+            import tempfile
+            fonte, item = TC.resolver(paths, d.get("id"))
+            if fonte["conversa"].lower() not in _cadastradas(paths):
+                return {"ok": False, "erro": "conversa não cadastrada"}
+            entity = await cli.get_entity(_peer(fonte["conversa"]))
+            if not (getattr(entity, "bot", False) or getattr(entity, "broadcast", False)):
+                return {"ok": False, "erro": "fonte não é bot ou canal"}
+            msg = await cli.get_messages(entity, ids=fonte["mensagem"])
+            if not msg or not msg.document or not 0 < (msg.file.size or 0) <= TC.MAX_TORRENT:
+                return {"ok": False, "erro": "documento não encontrado ou tamanho inválido"}
+            target = TC.descritor_path(paths, fonte)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.is_symlink() or target.parent.is_symlink():
+                raise ValueError("cache inseguro")
+            with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+                local = Path(tmp) / "descriptor.torrent"
+                await cli.download_media(msg, file=str(local))
+                if not local.is_file() or local.stat().st_size > TC.MAX_TORRENT:
+                    raise ValueError("descritor inválido")
+                TC.validar_descritor(local.read_bytes(), fonte, item)
+                local.replace(target)
+            return {"ok": True}
         conversa = str(d.get("conversa") or "").lstrip("@")
         if op == "sugerir":
             e = await cli.get_entity(_peer(conversa))
