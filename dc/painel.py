@@ -1193,6 +1193,7 @@ def buscar(p: Ponte, a: dict) -> dict:
         return {"ok": False, "erro": "Digite pelo menos 2 letras."}
     res = busca.pesquisar(p.paths, texto)
     rs = busca.ordenar(busca.deduplicar(res.get("resultados", [])))[:40]
+    rs.sort(key=lambda r: r["fonte"] != "bibliotecas")  # o dono baixa pelas bibliotecas que cadastrou: vêm primeiro
     from .traducao import comunidade
     pedida = comunidade.versao_pedida(p.paths, texto)
     if pedida:  # 29/11: a versão que a tradução de fã pede vem primeiro (depois das que já são PT-BR)

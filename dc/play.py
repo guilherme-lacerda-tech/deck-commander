@@ -394,6 +394,35 @@ def traducao(paths, gid: str | None, x: dict | None) -> dict:
     return {"estado": "automatica", "texto": "Ao instalar: PT-BR oficial → tradução da comunidade → tradução própria por IA (automático)"}
 
 
+def emulador_presente(console: str | None) -> bool | None:
+    """O emulador do Deck para esse console está instalado? None = não dá para saber (não é RetroArch/flatpak)."""
+    from .emulators import CONSOLES
+    spec = CONSOLES.get({"mastersystem": "sms", "3ds": "n3ds"}.get(console or "", console or ""))
+    if not spec:
+        return None
+    cmd = [str(x) for x in spec.get("cmd", [])]
+    if "-L" in cmd:
+        core = Path(cmd[cmd.index("-L") + 1])
+        return core.exists() if core.is_absolute() and str(core).startswith("/") else None
+    return None
+
+
+def _garantir_emulador(console: str | None) -> str:
+    """Emulador ausente com instalador conhecido (núcleos do RetroArch, dc/setup.install_cores): instala em segundo plano."""
+    if emulador_presente(console) is not False:
+        return ""
+    import threading
+
+    def inst():
+        from . import setup
+        try:
+            setup.install_cores([])
+        except Exception:  # noqa: BLE001 — sem rede: a próxima tentativa instala
+            pass
+    threading.Thread(target=inst, daemon=True, name="instala-emulador").start()
+    return f"Instalando o emulador de {_rotulo(console)} no Deck. "
+
+
 def _vai_pro_celular(x: dict | None) -> bool:
     """O app do celular baixa do Deck (dc/api.py /v1/arquivo): jogo no Deck, arquivo único, console de Android."""
     from . import api
@@ -453,6 +482,10 @@ def destinos(paths, x: dict | None, gid: str | None, ref: str, console: str | No
         out.append({"id": "pc", "nome": "PC", "estado": "pode", "como": "Transferência do Deck (jogo + dados do emulador)"})
     else:
         out.append({"id": "pc", "nome": "PC", "estado": "depois", "como": "Baixe no Deck primeiro; depois dá para transferir"})
+    if c_deck in DECK_CONSOLES and emulador_presente(c) is False:
+        for dest in out:
+            if dest["id"] == "deck" and dest["estado"] in ("pode", "tem"):
+                dest["como"] += " · emulador ausente: instalo automaticamente"
     niveis = onde_roda(c)["niveis"]
     for dest in out:  # aviso honesto quando roda mas depende do jogo
         if dest["estado"] in ("pode", "depois") and niveis.get(dest["id"]) == "varia":
@@ -509,6 +542,8 @@ def baixar_em(paths, corpo: dict) -> dict:
         elif d == "pc" and j["gid"]:
             from . import transferir as tr
             msgs.append(tr.comando_transferir(SimpleNamespace(paths=paths, next_buttons=None), [j["gid"], "enviar"]))
+    if "deck" in quer:
+        msgs.insert(0, _garantir_emulador(console or j.get("console")))
     out = {"ok": True, "texto": " ".join(m for m in msgs if m) or ("Escolha a fonte abaixo." if fontes else "Nada a fazer.")}
     if fontes and fontes.get("resultados") is not None:
         out.update(resultados=fontes["resultados"], fontes=fontes.get("fontes"))
