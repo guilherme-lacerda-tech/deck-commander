@@ -50,6 +50,10 @@ def atualizar(base: Path, slots: dict[str, Path]):
     gravar(base/'autonomia-produtividade.json',status)
     try: _status_md(base, status, metrics, rows, now)
     except Exception: pass  # painel é auxiliar; nunca derruba o worker
+    try:
+        from dc.native import relatorio_madrugada
+        relatorio_madrugada.gerar(base, Path(__file__).resolve().parents[2], agora=now)
+    except Exception: pass  # relatório é auxiliar; nunca derruba o worker
     with (base/'autonomia-produtividade.jsonl').open('a',encoding='utf8') as f:
         f.write(json.dumps(status,ensure_ascii=False,separators=(',',':'))+'\n')
     return status
