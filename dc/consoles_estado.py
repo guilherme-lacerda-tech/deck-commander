@@ -9,6 +9,11 @@ import json
 import re
 from pathlib import Path
 
+try:
+    from dc import bot_consoles
+except ImportError:  # pragma: no cover
+    bot_consoles = None  # type: ignore[assignment]
+
 EXP = Path.home() / "native" / "commander-exp"
 
 
@@ -23,7 +28,7 @@ def _roms_ps4(roms_root: Path) -> list[dict]:
     return jogos
 
 
-def estado(roms_root: Path, exp: Path = EXP) -> dict:
+def estado(roms_root: Path = Path.home() / "native" / "roms", exp: Path = EXP) -> dict:
     marcas = {p.name for p in (exp / "estado").glob("*")} if (exp / "estado").is_dir() else set()
     e: dict = {"jogos_ps4": _roms_ps4(roms_root)}
     log = exp / "preparar.log"
@@ -54,3 +59,16 @@ def aplicar(acao: dict | None, exp: Path = EXP) -> None:
     if acao and acao.get("tipo") == "qualidade":
         exp.mkdir(parents=True, exist_ok=True)
         (exp / "ps4_nivel").write_text(acao["nivel"], encoding="utf-8")
+
+
+def responder_comando_console(console: str, args: list[str], estado: dict | None = None) -> dict:
+    if estado is None:
+        func = globals()["estado"]
+        try:
+            estado = func()
+        except TypeError:
+            estado = func(Path.home() / "native" / "roms")
+    mod = globals().get("bot_consoles")
+    if mod is None:  # pragma: no cover
+        from dc import bot_consoles as mod  # type: ignore
+    return mod.responder(console, args, estado)

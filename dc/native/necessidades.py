@@ -18,8 +18,12 @@ import re
 import time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-DINAMICOS = REPO / "specs" / "objetivos_dinamicos.json"
+REPO = Path(__file__).resolve().parents[2]  # padrão; em uso vale planejador_aberto.REPO (testes trocam)
+
+
+def _repo() -> Path:
+    from dc.native import planejador_aberto
+    return planejador_aberto.REPO
 AREAS_PADRAO = {"codex": ["dc/ps4/", "dc/ps3/", "dc/ps3_", "dc/ps4_", "dc/native_engine", "native/", "tools/native/"]}
 MAX_PROPOSTAS = 3
 INTERVALO_S = 600
@@ -241,6 +245,7 @@ def _registro(base: Path, ev: dict) -> None:
 
 
 def _salvar(obj: dict) -> None:
+    DINAMICOS = _repo() / "specs" / "objetivos_dinamicos.json"
     try:
         d = json.loads(DINAMICOS.read_text("utf-8"))
     except (OSError, ValueError):
@@ -263,7 +268,7 @@ def ciclo(base: Path, slots: dict, *, chamar=None, oraculo=None, agora: float | 
     for e in ev:
         if e.get("tipo") in ("necessidade_recusada", "necessidade_bloqueada") and e.get("necessidade"):
             tentativas[e["necessidade"]] = tentativas.get(e["necessidade"], 0) + (99 if e["tipo"] == "necessidade_bloqueada" else 1)
-    fila = [n for n in coletar(base, REPO, objs) if n["id"] not in ids and tentativas.get(n["id"], 0) < MAX_PROPOSTAS]
+    fila = [n for n in coletar(base, _repo(), objs) if n["id"] not in ids and tentativas.get(n["id"], 0) < MAX_PROPOSTAS]
     if not fila:
         e = {"tipo": "necessidade_nenhuma", "motivo": "sem regressão na CI e sem módulo órfão integrável na área do Claude"}
         if not ev or ev[-1].get("tipo") != "necessidade_nenhuma":
@@ -274,7 +279,7 @@ def ciclo(base: Path, slots: dict, *, chamar=None, oraculo=None, agora: float | 
         from dc.native.oraculo_isolado import executar as oraculo
     try:
         if n["tipo"] == "regressao":
-            obj = objetivo_regressao(REPO, n)
+            obj = objetivo_regressao(_repo(), n)
             if obj is None:
                 raise ValueError("teste da regressão usa fixtures além de tmp_path; precisa de revisão humana/Codex")
         else:
@@ -285,7 +290,7 @@ def ciclo(base: Path, slots: dict, *, chamar=None, oraculo=None, agora: float | 
                 if modelo.split(":")[0] not in slots and modelo != "ps4-27b":
                     continue
                 try:
-                    texto = chamar(modelo, prompt_integracao(base, REPO, n), papel="raciocinio", timeout=1800)["texto"]
+                    texto = chamar(modelo, prompt_integracao(base, _repo(), n), papel="raciocinio", timeout=1800)["texto"]
                     break
                 except PermissionError:
                     continue
@@ -293,7 +298,7 @@ def ciclo(base: Path, slots: dict, *, chamar=None, oraculo=None, agora: float | 
                 raise ValueError("nenhum propositor disponível")
             m = re.search(r"\{.*\}", texto, re.S)
             prop = json.loads(m.group(0)) if m else {}
-            obj = validar_proposta(base, REPO, n, prop, oraculo)
+            obj = validar_proposta(base, _repo(), n, prop, oraculo)
     except Exception as e:  # noqa: BLE001
         bloq = tentativas.get(n["id"], 0) + 1 >= MAX_PROPOSTAS
         r = {"tipo": "necessidade_bloqueada" if bloq else "necessidade_recusada", "necessidade": n["id"],
@@ -301,7 +306,7 @@ def ciclo(base: Path, slots: dict, *, chamar=None, oraculo=None, agora: float | 
         _registro(base, r)
         return r
     _salvar(obj)
-    _commit(REPO, ["specs/objetivos_dinamicos.json"], f"Necessidade {n['tipo']} -> objetivo {obj['id']} (consumidor {obj['consumidor']})")
+    _commit(_repo(), ["specs/objetivos_dinamicos.json"], f"Necessidade {n['tipo']} -> objetivo {obj['id']} (consumidor {obj['consumidor']})")
     r = {"tipo": "necessidade_objetivo", "necessidade": n["id"], "fonte": n["tipo"], "consumidor": obj["consumidor"],
          "criterios": len(obj["criterios"])}
     _registro(base, r)

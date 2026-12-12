@@ -213,6 +213,15 @@ def retomar(paths, tarefa_id: str) -> dict:
 
 
 @_serializado
+def priorizar(paths, tarefa_id: str, prioridade: int) -> dict:
+    tarefas = _ler(paths); tarefa = _tarefa(tarefas, tarefa_id)
+    if tarefa["estado"] in (CONCLUIDA, CANCELADA):
+        raise ValueError("tarefa terminal não muda de prioridade")
+    tarefa.update(prioridade=int(prioridade), atualizado_em=time.time())
+    _gravar(paths, tarefas); return tarefa
+
+
+@_serializado
 def cancelar(paths, tarefa_id: str) -> dict:
     tarefas = _ler(paths); tarefa = _tarefa(tarefas, tarefa_id)
     if tarefa["estado"] == CONCLUIDA:

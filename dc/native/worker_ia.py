@@ -42,6 +42,13 @@ class Config:
         return SimpleNamespace(state=state)
 
 
+def pausados(base: Path) -> set[str]:
+    try:
+        return set(json.loads((base / "pausados.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
 def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout_s: int = 1800) -> dict | None:
     worker_id = f"worker_ia:{slot}"
     # Uma tarefa de IA tem duas fases potencialmente longas: inferência e
@@ -49,6 +56,8 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
     # de o executor poder publicar a falha/resultado. A margem abaixo só
     # protege a posse; o timeout individual continua sendo imposto ao modelo e
     # ao teste, e a fila recupera a tarefa se o processo realmente cair.
+    if slot in pausados(cfg.base):  # pausado pelo dono no Commander Web
+        return None
     try:  # capacidade compartilhada com o Codex: recurso reservado por outro agente não é usado
         from dc.native import coordenacao
         if not coordenacao.livre_para(cfg.base, "claude-worker", slot):
@@ -295,7 +304,7 @@ def loop(cfg: Config, *, parar: threading.Event | None = None, chamar: callable,
                 planejador_aberto.ciclo(cfg.base, cfg.slots)
             except Exception as e:
                 print(f"[planejador-aberto] erro: {e!r}", file=sys.stderr, flush=True)
-            for nome in ("ci", "remaster_fabrica", "status_deck"):  # CI no Deck, Commander Remaster, /fabrica
+            for nome in ("vigia", "ci", "remaster_fabrica", "status_deck"):  # CI no Deck, Commander Remaster, /fabrica
                 try:
                     mod = __import__(f"dc.native.{nome}", fromlist=["ciclo"])
                     if nome == "status_deck":

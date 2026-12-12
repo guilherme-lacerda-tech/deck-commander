@@ -1,0 +1,15 @@
+atalho(nome: str, exe: str, perfil: str) -> dict
+- exe e perfil devem ser caminhos relativos ou absolutos, sem '..'
+- nome não pode ser vazio
+- Exe: caminho do exe entre aspas
+- StartDir: diretório do exe entre aspas
+- appid: shortcut_appid(exe_com_aspas, nome)
+- AppName: nome
+- tags: [COLECAO] onde COLECAO = 'COMMANDER — TESTES EXPERIMENTAIS'
+- LaunchOptions:
+  - MANGOHUD=1
+  - output_folder=<perfil>/bench
+  - autostart_log=1
+  - DC_LOG=<perfil>/runtime.log
+  - termina em %command%
+- ValueError se nome vazio, exe/perfil inválidos ou contêm '..'

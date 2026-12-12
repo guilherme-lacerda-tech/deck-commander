@@ -1,0 +1,388 @@
+"""Agente de arquivos do PC para o Commander Web (navegar fontes autorizadas + transferir com hash e retomada).
+
+Segurança (mesmo padrão do túnel da IA, tools/pc/tunel-ia.ps1):
+  - escuta só em 127.0.0.1:8767 do PC; nada é aberto na rede/firewall;
+  - o próprio agente abre um túnel SSH REVERSO para o Deck (no Deck, 127.0.0.1:8767 = este agente);
+  - toda chamada exige o token de ~/.deck-commander/agente_arquivos.json (o Deck guarda o mesmo em
+    ~/.config/deck-commander/commander-web.json -> "agente_pc_token"; o agente grava lá ao conectar);
+  - só as pastas de "fontes" são visíveis; nenhum caminho do pedido vira raiz; links simbólicos são ignorados;
+  - a origem NUNCA é alterada nem apagada.
+
+Transferência PC -> Deck (e Deck -> PC): blocos de 32 MiB por SSH, arquivo parcial `.dc-parcial` no destino;
+interrompida (rede caiu, pausa, PC reiniciou) retoma do tamanho já gravado; no fim SHA-256 dos dois lados
+e só então renomeia. Estado persistente em ~/.deck-commander/transferencias.json.
+
+Uso: python tools/pc/agente_arquivos.py            (serve + túnel; tarefa agendada "DeckCommander Agente Arquivos")
+     python tools/pc/agente_arquivos.py --instalar (cria a tarefa no logon, sem admin)
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+PORTA = 8767
+BLOCO = 32 * 1024 * 1024
+DIR = Path.home() / ".deck-commander"
+CFG = DIR / "agente_arquivos.json"
+ESTADO = DIR / "transferencias.json"
+CHAVE = Path.home() / ".ssh" / "deck_commander_ed25519"
+PADRAO_FONTES = {"jogos_pc": r"D:\Nova pasta\Jogos"}
+_trava = threading.Lock()
+
+
+def _host() -> str | None:
+    h = os.environ.get("DC_DECK_SSH")
+    if h:
+        return h
+    p = Path.home() / ".config" / "deck-commander" / "deck_ssh"
+    return p.read_text("utf-8").strip() if p.is_file() else None
+
+
+def config() -> dict:
+    DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        c = json.loads(CFG.read_text("utf-8"))
+    except (OSError, ValueError):
+        c = {}
+    mudou = False
+    if not c.get("token"):
+        c["token"], mudou = secrets.token_urlsafe(32), True
+    if "fontes" not in c:
+        c["fontes"], mudou = dict(PADRAO_FONTES), True
+    if mudou:
+        CFG.write_text(json.dumps(c, ensure_ascii=False, indent=1), "utf-8")
+    return c
+
+
+def fontes(c: dict) -> dict[str, Path]:
+    out = {}
+    for nome, bruto in (c.get("fontes") or {}).items():
+        p = Path(bruto)
+        if p.is_absolute() and p.is_dir() and not p.is_symlink():
+            out[str(nome)[:40]] = p.resolve()
+    return out
+
+
+def dentro(raiz: Path, rel: str) -> Path:
+    if not isinstance(rel, str) or len(rel) > 1024 or "\x00" in rel:
+        raise ValueError("caminho inválido")
+    alvo = (raiz / rel.replace("\\", "/").lstrip("/")).resolve()
+    try:
+        alvo.relative_to(raiz)
+    except ValueError as e:
+        raise ValueError("caminho fora da fonte autorizada") from e
+    if alvo.is_symlink():
+        raise ValueError("links simbólicos não são navegáveis")
+    return alvo
+
+
+def listar(c: dict, fonte: str, rel: str) -> dict:
+    raiz = fontes(c).get(fonte)
+    if raiz is None:
+        raise ValueError("fonte não autorizada")
+    alvo = dentro(raiz, rel or "")
+    if not alvo.is_dir():
+        raise ValueError("pasta não encontrada")
+    itens = []
+    for p in sorted(alvo.iterdir(), key=lambda p: (not p.is_dir(), p.name.casefold()))[:1000]:
+        if p.is_symlink():
+            continue
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        itens.append({"nome": p.name, "caminho": p.relative_to(raiz).as_posix(), "pasta": p.is_dir(),
+                      "bytes": None if p.is_dir() else st.st_size, "modificado": st.st_mtime})
+    livre = shutil.disk_usage(raiz).free
+    rel_out = "" if alvo == raiz else alvo.relative_to(raiz).as_posix()
+    return {"fonte": fonte, "caminho": rel_out, "itens": itens, "livre_bytes": livre}
+
+
+# ---------------- transferências ----------------
+
+def _ler() -> list[dict]:
+    try:
+        return json.loads(ESTADO.read_text("utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def _gravar(lista: list[dict]) -> None:
+    tmp = ESTADO.with_suffix(".tmp")
+    tmp.write_text(json.dumps(lista, ensure_ascii=False, indent=1), "utf-8")
+    os.replace(tmp, ESTADO)
+
+
+def _atualizar(tid: str, **k) -> dict | None:
+    with _trava:
+        lista = _ler()
+        for t in lista:
+            if t["id"] == tid:
+                t.update(k, atualizado=time.time())
+                _gravar(lista)
+                return t
+    return None
+
+
+def _destino_ok(caminho: str) -> bool:
+    return caminho.startswith("/home/deck/") and ".." not in caminho.split("/") and "\x00" not in caminho
+
+
+def _sh(s: str) -> str:
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+def ssh(cmd: str, entrada=None, timeout=120):
+    return subprocess.run(["ssh", "-i", str(CHAVE), "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+                           "-o", "ServerAliveInterval=20", _host(), cmd], input=entrada, capture_output=True, timeout=timeout)
+
+
+def _sha_local(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for b in iter(lambda: f.read(BLOCO), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def criar(c: dict, corpo: dict) -> dict:
+    """{"itens": [{"fonte", "caminho"}], "destino": "/home/deck/...", "apos": null|"importar", "prioridade": 0}"""
+    dest = str(corpo.get("destino", ""))
+    if not _destino_ok(dest):
+        raise ValueError("destino no Deck precisa ser uma pasta autorizada (resolvida pelo Commander)")
+    itens = corpo.get("itens")
+    if not isinstance(itens, list) or not 1 <= len(itens) <= 200:
+        raise ValueError("selecione de 1 a 200 itens")
+    arquivos = []
+    for it in itens:
+        raiz = fontes(c).get(str(it.get("fonte")))
+        if raiz is None:
+            raise ValueError("fonte não autorizada")
+        p = dentro(raiz, str(it.get("caminho", "")))
+        base = p.parent
+        alvos = [p] if p.is_file() else [x for x in p.rglob("*") if x.is_file() and not x.is_symlink()]
+        for a in alvos:
+            arquivos.append({"origem": str(a), "rel": a.relative_to(base).as_posix(), "bytes": a.stat().st_size,
+                             "feito": 0, "estado": "pendente"})
+    if not arquivos:
+        raise ValueError("nada para transferir (pastas vazias)")
+    t = {"id": uuid.uuid4().hex[:12], "direcao": "pc->deck", "destino": dest.rstrip("/"), "arquivos": arquivos,
+         "bytes": sum(a["bytes"] for a in arquivos), "feito": 0, "estado": "fila", "prioridade": int(corpo.get("prioridade") or 0),
+         "apos": corpo.get("apos") if corpo.get("apos") in ("importar",) else None, "criado": time.time(),
+         "atualizado": time.time(), "velocidade_bps": 0, "erro": None, "historico": []}
+    with _trava:
+        lista = _ler()
+        lista.append(t)
+        _gravar(lista)
+    return t
+
+
+def acao(tid: str, nome: str, valor=None) -> dict:
+    estados = {"pausar": "pausada", "retomar": "fila", "cancelar": "cancelada"}
+    if nome == "prioridade":
+        t = _atualizar(tid, prioridade=int(valor or 0))
+    elif nome in estados:
+        t = _atualizar(tid, estado=estados[nome])
+    else:
+        raise ValueError("ação desconhecida")
+    if t is None:
+        raise ValueError("transferência não encontrada")
+    return t
+
+
+def _parar(tid: str) -> bool:
+    t = next((x for x in _ler() if x["id"] == tid), None)
+    return t is None or t["estado"] in ("pausada", "cancelada")
+
+
+def _enviar_arquivo(t: dict, i: int) -> None:
+    a = t["arquivos"][i]
+    final = f"{t['destino']}/{a['rel']}"
+    parcial = final + ".dc-parcial"
+    r = ssh(f"mkdir -p {_sh(os.path.dirname(final))} && (stat -c %s {_sh(parcial)} 2>/dev/null || echo 0)", timeout=60)
+    if r.returncode != 0:
+        raise OSError("Deck inacessível: " + r.stderr.decode("utf-8", "replace")[-300:])
+    feito = int((r.stdout.decode().strip().splitlines() or ["0"])[-1])
+    if feito > a["bytes"]:
+        ssh(f"rm -f {_sh(parcial)}")
+        feito = 0
+    with open(a["origem"], "rb") as f:
+        f.seek(feito)
+        while feito < a["bytes"]:
+            if _parar(t["id"]):
+                return
+            bloco = f.read(BLOCO)
+            t0 = time.time()
+            r = ssh(f"cat >> {_sh(parcial)}", entrada=bloco, timeout=600)
+            if r.returncode != 0:
+                raise OSError("conexão caiu no meio do bloco; retoma do que já foi gravado")
+            feito += len(bloco)
+            a["feito"] = feito
+            vel = len(bloco) / max(time.time() - t0, 0.001)
+            _atualizar(t["id"], arquivos=t["arquivos"], feito=sum(x["feito"] for x in t["arquivos"]), velocidade_bps=vel)
+    local = _sha_local(Path(a["origem"]))
+    r = ssh(f"sha256sum {_sh(parcial)}", timeout=3600)
+    remoto = r.stdout.decode().split()[0] if r.returncode == 0 and r.stdout else ""
+    if remoto != local:
+        ssh(f"rm -f {_sh(parcial)}")
+        a["feito"] = 0
+        raise OSError(f"hash diferente em {a['rel']}: parcial descartado, será enviado de novo")
+    r = ssh(f"test ! -e {_sh(final)} || mv {_sh(final)} {_sh(final + '.dc-anterior')}; mv {_sh(parcial)} {_sh(final)}")
+    if r.returncode != 0:
+        raise OSError("não consegui finalizar o arquivo no Deck")
+    a["estado"], a["sha256"] = "ok", local
+
+
+def executar(t: dict) -> None:
+    _atualizar(t["id"], estado="transferindo", erro=None)
+    try:
+        for i, a in enumerate(t["arquivos"]):
+            if a["estado"] == "ok":
+                continue
+            _enviar_arquivo(t, i)
+            if _parar(t["id"]):
+                return
+            _atualizar(t["id"], arquivos=t["arquivos"])
+        estado = "concluida"
+        if t.get("apos") == "importar":
+            r = ssh(f"cd ~/deck-commander && python3 -m dc.pkg_processor processar {_sh(t['destino'])}", timeout=3600)
+            estado = "concluida_importada" if r.returncode == 0 else "concluida_importacao_falhou"
+        _atualizar(t["id"], estado=estado, velocidade_bps=0, concluida=time.time())
+        _aviso(f"✅ Transferência concluída: {len(t['arquivos'])} arquivo(s), {t['bytes'] / 1e9:.2f} GB, hash conferido → {t['destino']}")
+    except Exception as e:  # noqa: BLE001 - erro fica visível e a transferência volta para a fila depois
+        n = int(t.get("tentativas") or 0) + 1
+        _atualizar(t["id"], estado="erro" if n >= 20 else "fila", erro=str(e)[:400], tentativas=n, velocidade_bps=0)
+        if n in (1, 20):
+            _aviso(f"⚠️ Transferência {'interrompida' if n == 1 else 'parada após 20 tentativas'}: {e}"[:300])
+
+
+def _aviso(texto: str) -> None:
+    try:
+        ssh("mkdir -p ~/.local/state/deck-commander && cat >> ~/.local/state/deck-commander/fabrica_avisos.jsonl",
+            entrada=(json.dumps({"ts": time.time(), "tipo": "transferencia", "texto": texto}, ensure_ascii=False) + "\n").encode(),
+            timeout=30)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def laco_transferencias(parar: threading.Event) -> None:
+    for t in _ler():  # o agente caiu no meio: volta para a fila e retoma do parcial
+        if t["estado"] == "transferindo":
+            _atualizar(t["id"], estado="fila")
+    while not parar.is_set():
+        fila = sorted((t for t in _ler() if t["estado"] == "fila" and time.time() - t.get("atualizado", 0) > 5),
+                      key=lambda t: (-t.get("prioridade", 0), t["criado"]))
+        if fila:
+            executar(fila[0])
+        else:
+            parar.wait(5)
+
+
+# ---------------- HTTP (só 127.0.0.1; o Deck chega pelo túnel reverso) ----------------
+
+def app(c: dict):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _resp(self, cod, obj):
+            d = json.dumps(obj, ensure_ascii=False).encode()
+            self.send_response(cod)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(d)))
+            self.end_headers()
+            self.wfile.write(d)
+
+        def _ok(self):
+            return secrets.compare_digest(self.headers.get("X-DC-Token", ""), c["token"])
+
+        def do_GET(self):
+            if not self._ok():
+                return self._resp(401, {"erro": "token"})
+            u = urllib.parse.urlparse(self.path)
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+            try:
+                if u.path == "/fontes":
+                    return self._resp(200, {"fontes": [{"id": k, "caminho": str(v), "livre_bytes": shutil.disk_usage(v).free}
+                                                       for k, v in fontes(c).items()]})
+                if u.path == "/arquivos":
+                    return self._resp(200, listar(c, q.get("fonte", ""), q.get("caminho", "")))
+                if u.path == "/transferencias":
+                    return self._resp(200, {"transferencias": sorted(_ler(), key=lambda t: -t["criado"])[:100]})
+            except (ValueError, OSError) as e:
+                return self._resp(409, {"erro": str(e)})
+            return self._resp(404, {"erro": "rota"})
+
+        def do_POST(self):
+            if not self._ok():
+                return self._resp(401, {"erro": "token"})
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                corpo = json.loads(self.rfile.read(min(n, 1_000_000)) or b"{}")
+                p = urllib.parse.urlparse(self.path).path.strip("/").split("/")
+                if p == ["transferencias"]:
+                    return self._resp(200, criar(c, corpo))
+                if len(p) == 3 and p[0] == "transferencias":
+                    return self._resp(200, acao(p[1], p[2], corpo.get("valor")))
+            except (ValueError, OSError) as e:
+                return self._resp(409, {"erro": str(e)})
+            return self._resp(404, {"erro": "rota"})
+    return H
+
+
+def _publicar_token(c: dict) -> None:
+    """Grava o token no commander-web.json do Deck (sem apagar as outras chaves)."""
+    script = ("import json,pathlib,sys;p=pathlib.Path.home()/'.config/deck-commander/commander-web.json';"
+              "d=json.loads(p.read_text()) if p.is_file() else {};d['agente_pc_token']=sys.stdin.read().strip();"
+              "d.setdefault('agente_pc','http://127.0.0.1:8767');p.parent.mkdir(parents=True,exist_ok=True);"
+              "p.write_text(json.dumps(d,indent=1))")
+    ssh("python3 -c " + _sh(script), entrada=c["token"].encode(), timeout=30)
+
+
+def laco_tunel(parar: threading.Event, c: dict) -> None:
+    while not parar.is_set():
+        try:
+            _publicar_token(c)
+            subprocess.run(["ssh", "-i", str(CHAVE), "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30",
+                            "-o", "ServerAliveCountMax=3", "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=15",
+                            "-N", "-R", f"127.0.0.1:{PORTA}:127.0.0.1:{PORTA}", _host()], capture_output=True)
+        except Exception:  # noqa: BLE001
+            pass
+        parar.wait(60)
+
+
+def instalar() -> int:
+    py = Path(sys.executable).with_name("pythonw.exe")
+    cmd = f'"{py if py.is_file() else sys.executable}" "{Path(__file__).resolve()}"'
+    r = subprocess.run(["schtasks", "/Create", "/F", "/SC", "ONLOGON", "/TN", "DeckCommander Agente Arquivos", "/TR", cmd],
+                       capture_output=True, text=True)
+    print(r.stdout or r.stderr)
+    return r.returncode
+
+
+def main(argv=None) -> int:
+    argv = argv or sys.argv[1:]
+    if "--instalar" in argv:
+        return instalar()
+    c = config()
+    parar = threading.Event()
+    threading.Thread(target=laco_transferencias, args=(parar,), daemon=True).start()
+    if _host():
+        threading.Thread(target=laco_tunel, args=(parar, c), daemon=True).start()
+    ThreadingHTTPServer(("127.0.0.1", PORTA), app(c)).serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

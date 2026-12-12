@@ -17,13 +17,13 @@ def _validar_caminho(c: str) -> str:
     p = Path(c)
     if ".." in p.parts:
         raise ValueError("caminho contém '..'")
-    if not p.is_absolute() and not p.is_relative():
+    if not p.is_absolute():
         raise ValueError("caminho inválido")
     return c
 
 
 def atalho(nome: str, exe: str, perfil: str) -> dict:
-    if not nome:
+    if not nome or not nome.strip():
         raise ValueError("nome vazio")
     exe = _validar_caminho(exe)
     perfil = _validar_caminho(perfil)
@@ -36,11 +36,19 @@ def atalho(nome: str, exe: str, perfil: str) -> dict:
     
     appid = shortcut_appid(f'"{exe}"', nome)
     
+    launch_options = (
+        "MANGOHUD=1\n"
+        f"output_folder={perfil}/bench\n"
+        "autostart_log=1\n"
+        f"DC_LOG={perfil}/runtime.log\n"
+        "%command%"
+    )
+    
     return {
         "Exe": f'"{exe}"',
         "StartDir": f'"{exe_dir}"',
         "appid": appid,
         "AppName": nome,
         "tags": [COLECAO],
-        "LaunchOptions": "MANGOHUD=1\nDC_LOG=1",
+        "LaunchOptions": launch_options,
     }

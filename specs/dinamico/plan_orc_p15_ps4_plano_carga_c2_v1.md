@@ -1,0 +1,1 @@
+Função `plano(phdrs, pagina=0x4000)` recebe lista de phdrs ELF e alinha vaddr ao múltiplo de página. Flags de proteção: 1=r, 2=w, 4=x. Segmentos com mesma página após alinhamento geram ValueError. Caso pagina=0x1000, alinhamento muda. Teste verifica alinhamento, flags e sobreposição.

@@ -29,13 +29,10 @@ from dc.native import fila
 
 REPO = Path(__file__).resolve().parents[2]
 OBJETIVOS = REPO / "specs" / "objetivos_produto.json"
-DINAMICOS = REPO / "specs" / "objetivos_dinamicos.json"  # gerados por dc.native.necessidades (validados)
-
-
 def _objetivos() -> dict:
     obj = json.loads(OBJETIVOS.read_text(encoding="utf-8"))
-    try:
-        din = json.loads(DINAMICOS.read_text(encoding="utf-8"))
+    try:  # gerados por dc.native.necessidades (validados), ao lado de objetivos_produto.json
+        din = json.loads((OBJETIVOS.parent / "objetivos_dinamicos.json").read_text(encoding="utf-8"))
         ids = {o["id"] for o in obj["objetivos"]}
         obj["objetivos"] += [o for o in din.get("objetivos", []) if o["id"] not in ids]
     except (OSError, ValueError, KeyError):
@@ -105,10 +102,13 @@ def situacao(base: Path, rows: list[dict] | None = None) -> dict:
             planos = sum(1 for e in ev if e.get("etapa") == et and e.get("tipo") == "plano_enfileirado")
             recusas = sum(1 for e in ev if e.get("etapa") == et and e.get("tipo") == "plano_recusado")
             ja = any(e.get("etapa") == et and e.get("tipo") == "criterio_ja_atendido" for e in ev)
+            barrado = any(e.get("etapa") == et and e.get("tipo") == "criterio_bloqueado" for e in ev)
             if ja or any(t["estado"] == fila.CONCLUIDA for t in mine):
                 st = "concluido"
             elif any(t["estado"] in (fila.PENDENTE, fila.EM_EXECUCAO) for t in mine):
                 st = "em_andamento"
+            elif barrado:  # o vigia parou repetição improdutiva
+                st = "bloqueado"
             elif mine and not any(_sem_r(t["etapa"]) not in revisao for t in mine if t["estado"] == fila.FALHOU):
                 # todas as versões esgotaram as refações (r4 -> revisao)
                 st = "bloqueado" if planos >= PLANOS_POR_CRITERIO else "replanejar"
@@ -291,7 +291,7 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
     if esc is None:
         try:  # objetivos escritos acabaram: necessidades reais do produto viram objetivos novos
             from dc.native import necessidades
-            nec = necessidades.ciclo(base, slots)
+            nec = necessidades.ciclo(base, slots, chamar=chamar, oraculo=oraculo)
             if nec is not None and nec.get("tipo") != "necessidade_nenhuma":
                 return nec
         except Exception as e:  # noqa: BLE001

@@ -1018,8 +1018,10 @@ class Bot:
                 return f"Uso: {cmd} <nome do aparelho> (ex.: {cmd} poco)"
             if cmd == "/revogar":
                 return f"Acesso do {nome} cortado." if api.revogar(P, nome) else f"{nome} não tinha acesso."
+            destino = ("Abra o Commander Web e envie o código uma única vez." if nome in ("navegador", "browser", "web")
+                        else "Digite no app Deck Commander do aparelho.")
             return (f"Código para parear o {nome}: {api.novo_codigo(P, nome)}\nVale 10 minutos e uma vez só. "
-                    "Digite no app Deck Commander do aparelho.")
+                    + destino)
         if cmd in ("/trazer_rg505", "/dorg505"):  # RG505 -> Deck (o PC copia)
             from . import trazer_rg505 as T
             if not args:
@@ -2540,6 +2542,11 @@ class Bot:
                 pkg_processor.notificar(self)
             except Exception as e:  # noqa: BLE001
                 self.log(f"aviso de PKG: {e}")
+            try:
+                from . import fabrica_status
+                fabrica_status.notificar(self)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"aviso da fábrica: {e}")
             try:
                 self.notify_removidos()
             except Exception as e:  # noqa: BLE001

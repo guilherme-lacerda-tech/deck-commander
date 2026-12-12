@@ -93,6 +93,17 @@ def autenticar(paths, cabecalho: str | None) -> str | None:
     return e["dispositivo"] if e else None
 
 
+def dispositivo_web_privado(paths, caminho: str, endereco: str) -> str | None:
+    """Bypass opcional e estreito para o Commander Web na própria tailnet."""
+    rota = urllib.parse.urlparse(caminho).path.rstrip("/")
+    if not (rota == "/v1/web" or rota.startswith("/v1/web/")):
+        return None
+    if endereco != "127.0.0.1" and not re.fullmatch(r"100\.\d+\.\d+\.\d+", endereco or ""):
+        return None
+    from . import commander_web
+    return "web-rede-privada" if commander_web.rede_privada_sem_pareamento(paths) else None
+
+
 # ---------------- respostas (regras de negócio vêm de dc.universal: as mesmas do bot) ---------------------------
 
 def _jogo_publico(x: dict, aparelhos: list[dict]) -> dict:
@@ -154,6 +165,9 @@ def rotear(paths, metodo: str, caminho: str, corpo: dict | None, dispositivo: st
 
 
 def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
+    if rota == "/v1/web" or rota.startswith("/v1/web/"):
+        from . import commander_web
+        return commander_web.rotear(paths, metodo, rota, q, corpo)
     if metodo == "GET" and rota == "/v1/dispositivos":
         ds = U.dispositivos(paths)
         return 200, {"dispositivos": [{k: d.get(k) for k in ("id", "nome", "so", "tipo", "online", "visto", "bateria",
@@ -275,6 +289,7 @@ def _play(paths, metodo, sub, q, corpo):
 
 
 PLAY_DIR = __import__("pathlib").Path(__file__).resolve().parent / "play"
+WEB_DIR = __import__("pathlib").Path(__file__).resolve().parent / "web"
 TIPOS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
          ".woff2": "font/woff2"}
@@ -285,6 +300,15 @@ def arquivo_play(caminho: str):
     nome = urllib.parse.unquote(caminho[len("/play"):].split("?")[0]).lstrip("/") or "index.html"
     alvo = (PLAY_DIR / nome).resolve()
     if PLAY_DIR.resolve() not in alvo.parents or not alvo.is_file() or alvo.suffix not in TIPOS:
+        return None
+    return alvo
+
+
+def arquivo_web(caminho: str):
+    """/web/<arquivo> -> Path dentro de dc/web (nunca fora dela)."""
+    nome = urllib.parse.unquote(caminho[len("/web"):].split("?")[0]).lstrip("/") or "index.html"
+    alvo = (WEB_DIR / nome).resolve()
+    if WEB_DIR.resolve() not in alvo.parents or not alvo.is_file() or alvo.suffix not in TIPOS:
         return None
     return alvo
 
@@ -408,7 +432,8 @@ def servir(paths, porta: int = PORTA) -> None:
                         raise TypeError
                 except (TypeError, ValueError):
                     return self._responder(400, {"erro": "JSON inválido"})
-            disp = autenticar(paths, self.headers.get("Authorization")) or self._local()
+            disp = (autenticar(paths, self.headers.get("Authorization")) or self._local()
+                    or dispositivo_web_privado(paths, self.path, self.client_address[0]))
             if len(idem) > 2000:
                 idem.clear()
             try:
@@ -435,6 +460,11 @@ def servir(paths, porta: int = PORTA) -> None:
         def do_GET(self):
             if self.path.startswith("/v1/arquivo"):
                 return self._arquivo()
+            if self.path == "/web" or self.path.startswith("/web/"):
+                f = arquivo_web(self.path)
+                if not f:
+                    return self._responder(404, {"erro": "não existe"})
+                return self._bytes(200, TIPOS[f.suffix], f.read_bytes())
             if self.path == "/play" or self.path.startswith("/play/"):
                 f = arquivo_play(self.path)
                 if not f:

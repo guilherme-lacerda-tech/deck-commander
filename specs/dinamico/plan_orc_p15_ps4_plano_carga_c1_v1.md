@@ -1,0 +1,1 @@
+Função `plano(phdrs, pagina=0x4000)` processa segmentos ELF64. Alinha vaddr ao múltiplo de `pagina`. Combina segmentos sobrepostos após alinhamento. Prot flags: r=4, w=2, x=1. Erro se houver sobreposição após alinhamento. Total é soma dos tamanhos alinhados.

@@ -1,0 +1,1 @@
+Função `avaliar_candidato_port` recebe lista de caminhos e booleano `integro`. Retorna dicionário com: 'console' ('ps3' ou 'ps4'), 'formato' ('ps3_pasta', 'ps4_pasta'), 'estado' ('aguardando_analise_port'). Deve reconhecer estruturas PS3/PS4 em pastas. Casos limite: lista vazia, caminhos inválidos, integridade falsa.

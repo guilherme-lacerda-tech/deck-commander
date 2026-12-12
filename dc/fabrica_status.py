@@ -36,3 +36,40 @@ def texto(state_dir: Path, agora: float | None = None) -> str:
             linha += f" · otimização aprovada: {p['aprovada']}"
         out.append(linha)
     return "\n".join(out)
+
+
+AGRUPAR_S = 2 * 3600  # não urgentes: no máximo um resumo a cada 2 h
+
+
+def notificar(bot, agora: float | None = None) -> None:
+    """Laço de manutenção do bot: urgentes na hora; o resto agrupado (sem spam de microtarefas)."""
+    agora = agora or time.time()
+    chat = bot.cfg.get("notify_chat")
+    if not chat:
+        return
+    st = Path(bot.paths.state)
+    f = st / "fabrica_avisos.jsonl"
+    marca = st / "fabrica_avisos.ultimo_resumo"
+    if not f.is_file() or f.stat().st_size == 0:
+        return
+    avisos = []
+    for linha in f.read_text("utf-8").splitlines():
+        try:
+            avisos.append(json.loads(linha))
+        except ValueError:
+            pass
+    urgentes = [a for a in avisos if a.get("urgente")]
+    resto = [a for a in avisos if not a.get("urgente")]
+    try:
+        ultimo = float(marca.read_text())
+    except (OSError, ValueError):
+        ultimo = 0.0
+    for a in urgentes:
+        bot.send(chat, "🚨 " + a.get("texto", ""))
+    if resto and agora - ultimo >= AGRUPAR_S:
+        linhas = [f"• {a.get('texto', '')}" for a in resto[-15:]]
+        extra = f"\n(+{len(resto) - 15} anteriores)" if len(resto) > 15 else ""
+        bot.send(chat, "🏭 Fábrica — resumo\n" + "\n".join(linhas) + extra)
+        marca.write_text(str(agora))
+        resto = []
+    f.write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in resto), "utf-8")
