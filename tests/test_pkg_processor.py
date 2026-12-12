@@ -24,14 +24,19 @@ REF = Path(__file__).with_name("_pkg_ref")
 
 @pytest.fixture(autouse=True)
 def modulos_ia(monkeypatch):
+    from dc import modulos_ia
+    modulos_ia._verificar.cache_clear()
     for nome in ("pkg_divididos", "pkg_biblioteca", "pkg_auditoria", "pkg_executavel"):
         try:
-            importlib.import_module(f"dc.{nome}")
+            modulos_ia.carregar(f"dc.{nome}")  # só o módulo das IAs completo (todos os oráculos) vale
         except ImportError:
             spec = importlib.util.spec_from_file_location(f"dc.{nome}", REF / f"{nome}.py")
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             monkeypatch.setitem(sys.modules, f"dc.{nome}", mod)
+    modulos_ia._verificar.cache_clear()
+    yield
+    modulos_ia._verificar.cache_clear()
 
 
 def sfo(**campos) -> bytes:
@@ -338,6 +343,21 @@ def test_ps3_importado_aparece_com_nome_do_jogo_na_biblioteca(tmp_path, cfg):
 
 
 def test_modulo_das_ias_ausente_vira_adaptador_indisponivel(tmp_path, cfg, monkeypatch):
+    from dc import modulos_ia
     monkeypatch.setitem(sys.modules, "dc.pkg_divididos", None)  # import falha como se não existisse
+    modulos_ia._verificar.cache_clear()
     [j] = pp.processar(ps4_dump(tmp_path / "x"), cfg)
     assert j["falha"] == pp.SEM_ADAPTADOR and j["sem_modulo"] == "dc.pkg_divididos"
+
+
+def test_modulo_das_ias_incompleto_nao_entra_em_producao(monkeypatch):
+    import types
+    from dc import modulos_ia
+    falso = types.ModuleType("dc.pkg_auditoria")
+    falso.veredito = lambda item: {"reaproveitavel": False, "recuperacao": "x", "novo_dump": False, "motivo": "x"}
+    falso.resumo = lambda l: {}
+    monkeypatch.setitem(sys.modules, "dc.pkg_auditoria", falso)
+    modulos_ia._verificar.cache_clear()
+    with pytest.raises(ImportError):
+        modulos_ia.carregar("dc.pkg_auditoria")
+    modulos_ia._verificar.cache_clear()

@@ -36,6 +36,12 @@ from .arquivo_json import gravar
 
 ESQUEMA = "dc.pkg-processor.v1"
 
+
+def _ia(nome: str):
+    """Módulo das IAs só com todos os oráculos passando (dc.modulos_ia); senão ImportError -> adaptador indisponível."""
+    from .modulos_ia import carregar
+    return carregar(f"dc.{nome}")
+
 # ---- tipos de falha (pedido, item 7) -------------------------------------------------------------------------
 FORMATO_DESCONHECIDO = "formato_desconhecido"
 INCOMPLETO = "arquivo_incompleto"
@@ -228,7 +234,7 @@ def _sfo(p: Path) -> dict:
 
 
 def _tipo(plataforma: str, categoria: str | None) -> str | None:
-    from .pkg_biblioteca import tipo_conteudo
+    tipo_conteudo = _ia('pkg_biblioteca').tipo_conteudo
     return tipo_conteudo(plataforma, categoria)
 
 
@@ -395,7 +401,7 @@ COMPACTADOS = (".zip", ".7z", ".rar")
 
 def preparar(origem: Path, arquivos: dict[str, int], area: Path) -> tuple[Path, dict[str, int], list[str]]:
     """Se houver partes divididas ou arquivos compactados, monta em `area` uma árvore normal (a origem não muda)."""
-    from .pkg_divididos import agrupar
+    agrupar = _ia('pkg_divididos').agrupar
     notas: list[str] = []
     grupos = agrupar(sorted(arquivos))
     compact = [r for r in arquivos if r.casefold().endswith(COMPACTADOS)]
@@ -460,7 +466,7 @@ def _amostras(p: Path, tamanho: int) -> list[bytes]:
 
 
 def executavel(plataforma: str, p: Path) -> dict:
-    from .pkg_executavel import classificar
+    classificar = _ia('pkg_executavel').classificar
     n = p.stat().st_size
     if n == 0:
         return {"formato": "vazio", "legivel": "ausente", "tamanho": 0}
@@ -470,7 +476,7 @@ def executavel(plataforma: str, p: Path) -> dict:
 
 def validar(raiz: Path, det: Deteccao, arquivos: list[str], catalogo: dict) -> dict:
     """Critérios próprios de base, atualização e DLC. Existência do EBOOT não basta: formato, local e leitura."""
-    from .pkg_biblioteca import title_id_valido
+    title_id_valido = _ia('pkg_biblioteca').title_id_valido
     rel = {a.casefold(): a for a in arquivos}
     inc = [a for a in arquivos if a.casefold().endswith(SUFIXOS_INCOMPLETOS)]
     if inc:
@@ -665,7 +671,7 @@ def _mesmo_disco(a: Path, b: Path) -> bool:
 
 
 def _destino(cfg, det: Deteccao) -> Path:
-    from .pkg_biblioteca import caminho
+    caminho = _ia('pkg_biblioteca').caminho
     extra = det.content_id or det.versao or ""
     rel = caminho(det.plataforma, det.title_id, det.titulo or "", det.versao, det.tipo, extra if det.tipo == "dlc" else "")
     raiz = Path(cfg["biblioteca"][det.plataforma]) if det.tipo == "base" else Path(cfg["acervo"]) / det.plataforma
@@ -1012,8 +1018,8 @@ def _itens_auditoria(pastas: list[Path]):
 
 def auditar(pastas: list[Path]) -> dict:
     """Matriz do acervo sem gravar nada nas pastas: o que pode ser reaproveitado sem refazer o processo no console."""
-    from .pkg_auditoria import resumo, veredito
-    from .pkg_divididos import agrupar
+    resumo = _ia('pkg_auditoria').resumo; veredito = _ia('pkg_auditoria').veredito
+    agrupar = _ia('pkg_divididos').agrupar
     linhas = []
     for item in _itens_auditoria(pastas):
         base = {"item": str(item), "jogo": item.name}
