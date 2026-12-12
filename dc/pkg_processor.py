@@ -233,6 +233,12 @@ def _sfo(p: Path) -> dict:
         raise Falha(MALFORMADO, f"PARAM.SFO inválido ({e})") from e
 
 
+def _versao(v):
+    """APP_VER varia por ferramenta ('1.00', '01.00'): normaliza para 00.00; outro formato fica como veio."""
+    m = re.fullmatch(r"(\d{1,2})\.(\d{1,2})", (v or "").strip()) if isinstance(v, str) else None
+    return f"{int(m.group(1)):02d}.{int(m.group(2)):02d}" if m else v
+
+
 def _tipo(plataforma: str, categoria: str | None) -> str | None:
     tipo_conteudo = _ia('pkg_biblioteca').tipo_conteudo
     return tipo_conteudo(plataforma, categoria)
@@ -285,7 +291,7 @@ class Ps4Pasta(Adaptador):
             eb = _ci(arquivos, "eboot.bin", raiz)
             pre = raiz + "/" if raiz else ""
             out.append(Deteccao(self.nome, "ps4", "ps4_pasta", raiz, _tipo("ps4", sfo.get("categoria")),
-                                sfo.get("title_id"), sfo.get("versao"), sfo.get("titulo"),
+                                sfo.get("title_id"), _versao(sfo.get("versao")), sfo.get("titulo"),
                                 (sfo.get("campos") or {}).get("CONTENT_ID"), sfo.get("categoria"),
                                 executavel=eb[len(pre):] if eb else None))
         return out
@@ -315,7 +321,7 @@ class Ps3Pasta(Adaptador):
             pre = (raiz + "/") if raiz else ""
             eb = _ci(arquivos, (dentro + "/" if dentro else "") + "USRDIR/EBOOT.BIN", raiz)
             out.append(Deteccao(self.nome, "ps3", "ps3_pasta", raiz, _tipo("ps3", sfo.get("categoria")),
-                                sfo.get("title_id"), sfo.get("versao"), sfo.get("titulo"), None, sfo.get("categoria"),
+                                sfo.get("title_id"), _versao(sfo.get("versao")), sfo.get("titulo"), None, sfo.get("categoria"),
                                 executavel=eb[len(pre):] if eb else None, detalhes={"layout": "disco" if dentro else "hdd"}))
         return out
 
@@ -341,7 +347,7 @@ class Ps4Pkg(Adaptador):
             cid = r.get("content_id")
             cat = (sfo or {}).get("categoria")
             out.append(Deteccao(self.nome, "ps4", "ps4_pkg", rel, _tipo("ps4", cat), r.get("title_id") or (cid or "")[7:16] or None,
-                                r.get("versao"), (sfo or {}).get("titulo"), cid, cat, protegido=True,
+                                _versao(r.get("versao")), (sfo or {}).get("titulo"), cid, cat, protegido=True,
                                 detalhes={"entradas_cifradas": r.get("entradas_cifradas")}))
         return out
 
@@ -451,7 +457,7 @@ def detectar(origem: Path, arquivos: dict[str, int]) -> list[Deteccao]:
     for a in ADAPTADORES:
         for d in a.detectar(origem, arquivos):
             # PKG/ISO dentro de uma pasta de jogo já detectada não é outro jogo
-            if any(x.formato.endswith("_pasta") and x.raiz and d.raiz.startswith(x.raiz + "/") for x in dets):
+            if any(x.formato.endswith("_pasta") and (not x.raiz or d.raiz.startswith(x.raiz + "/")) for x in dets):
                 continue
             dets.append(d)
     return dets
@@ -673,7 +679,10 @@ def _mesmo_disco(a: Path, b: Path) -> bool:
 def _destino(cfg, det: Deteccao) -> Path:
     caminho = _ia('pkg_biblioteca').caminho
     extra = det.content_id or det.versao or ""
-    rel = caminho(det.plataforma, det.title_id, det.titulo or "", det.versao, det.tipo, extra if det.tipo == "dlc" else "")
+    try:
+        rel = caminho(det.plataforma, det.title_id, det.titulo or "", det.versao, det.tipo, extra if det.tipo == "dlc" else "")
+    except ValueError as e:
+        raise Falha(MALFORMADO, f"identificação inválida para a biblioteca ({e}: {det.title_id} {det.versao} {det.tipo})") from e
     raiz = Path(cfg["biblioteca"][det.plataforma]) if det.tipo == "base" else Path(cfg["acervo"]) / det.plataforma
     alvo = (raiz / rel)
     if raiz.resolve() not in alvo.resolve().parents:
