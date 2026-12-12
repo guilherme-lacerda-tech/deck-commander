@@ -2610,6 +2610,17 @@ class Bot:
                         play.aquecer(self.paths)
             except Exception as e:  # noqa: BLE001
                 self.log(f"Play DNA: {e}")
+            try:  # equipe de QA: jornadas reais de usuário a cada 2 h, sem jogo aberto (só leitura)
+                marca_q = self.paths.state / "qa-jornadas-rodou"
+                if not marca_q.exists() or time.time() - marca_q.stat().st_mtime > 7200:
+                    from .ops import game_running
+                    if not game_running():
+                        marca_q.write_text("ok")
+                        from . import qa_jornadas
+                        qa_jornadas.rodar(self.paths, avisar=(lambda t: self.send(self.cfg["notify_chat"], t))
+                                          if self.cfg.get("notify_chat") else None)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"QA jornadas: {e}")
             try:  # saves iguais entre Deck e RG505 (a cada 10 min; também roda ao fechar um jogo)
                 marca_s = self.paths.state / "saves-continuo-rodou"
                 if not marca_s.exists() or time.time() - marca_s.stat().st_mtime > 600:
