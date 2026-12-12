@@ -270,6 +270,12 @@ def _play(paths, metodo, sub, q, corpo):
         return 200, play.trailer(paths, q.get("titulo", ""))
     if metodo == "GET" and sub == "buscar":
         return 200, play.buscar(paths, q.get("q", ""))
+    if metodo == "GET" and sub == "bibliotecas":  # bibliotecas cadastradas (Telegram leva até ~20 s; cache de 6 h)
+        from . import bibliotecas as B
+        termo = q.get("q", "").strip()
+        if len(termo) < 2:
+            return 400, {"erro": "digite pelo menos 2 letras"}
+        return 200, B.pesquisar(paths, termo, [q["console"]] if q.get("console") else None, timeout=40)
     if metodo == "GET" and sub == "agora":
         return 200, play.agora_sugestoes(paths, q.get("tempo", ""), q.get("intencao", ""))
     if metodo == "GET" and sub == "descobrir":

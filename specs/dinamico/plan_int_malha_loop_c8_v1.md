@@ -1,0 +1,1 @@
+Função malha_subdividida deve aceitar parâmetro niveis=int e aplicar subdivisão recursiva. Níveis=2 em tetraedro retorna 34 vértices e 64 faces. Entradas inválidas devem levantar ValueError. Critérios de regressão devem continuar passando.

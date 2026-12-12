@@ -160,3 +160,19 @@ def test_descobrir_propoe_com_plataforma_e_aprovar_em_lote(paths, monkeypatch):
     ok = W.bibliotecas_web(paths, "POST", "/v1/web/telegram/aprovar", {}, {"bibliotecas": [c["dados"] for c in r["candidatas"]]})[1]
     assert ok["salvas"] == 2 and len(B.listar(paths)) == 2
     assert W.bibliotecas_web(paths, "POST", "/v1/web/telegram/aprovar", {}, {"bibliotecas": [r["candidatas"][0]["dados"]]})[1]["salvas"] == 0
+
+
+def test_play_procura_nas_bibliotecas_e_baixa_pela_oferta(paths, monkeypatch):
+    from dc import api, play
+    monkeypatch.setattr(B, "pesquisar", lambda p, t, pl=None, timeout=40: {"jogos": [{"titulo": "Devil Kings", "plataforma": "ps2",
+        "ofertas": [{"biblioteca": "x1", "biblioteca_nome": "PS2 Library", "titulo": "Devil Kings", "botao_download": 0}]}], "fontes": {}})
+    pedidos = []
+    monkeypatch.setattr(B, "adquirir", lambda p, o, aviso=None: pedidos.append(o) or "Baixando Devil Kings.")
+    monkeypatch.setattr(play, "_garantir_emulador", lambda c: "")
+    cod, r = api.rotear(paths, "GET", "/v1/play/bibliotecas?q=devil+kings", None, "deck")
+    assert cod == 200 and r["jogos"][0]["plataforma"] == "ps2"
+    oferta = B.pesquisar(paths, "devil kings")["jogos"][0]["ofertas"][0]
+    out = play.acao(paths, {"acao": "baixar_biblioteca", "oferta": dict(oferta), "console": "ps2", "ref": "busca:Devil Kings", "titulo": "Devil Kings"})
+    assert out["ok"] and pedidos[0]["plataforma"] == "ps2"
+    assert play.acao(paths, {"acao": "baixar_biblioteca", "oferta": {}, "ref": "x", "titulo": "y"})["ok"] is False
+    assert {c["console"] for c in play._plataformas_escolha()} >= {"ps2", "psx", "psp"}

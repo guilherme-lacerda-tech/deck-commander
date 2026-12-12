@@ -293,7 +293,21 @@ $("#q").addEventListener("input", () => {
     if (q.length < 2) { alvo.replaceChildren(); return; }
     const d = await api("/v1/play/buscar?q=" + encodeURIComponent(q));
     alvo.replaceChildren();
-    montarFileira({ id: "busca", titulo: d.itens?.length ? "Na sua biblioteca" : "Nada na sua biblioteca", itens: d.itens || [] }, alvo);
+    montarFileira({ id: "busca", titulo: d.itens?.length ? "Encontrados" : "Nada na sua biblioteca", itens: d.itens || [] }, alvo);
+    // bibliotecas cadastradas (bots do Telegram etc.): chegam depois, sem travar a busca
+    const sec = el("div", { class: "secao", style: "margin:1em var(--margem)" }, el("h3", null, "Nas suas bibliotecas"),
+      el("p", { class: "apoio" }, "Procurando nas suas bibliotecas…"));
+    alvo.append(sec);
+    api("/v1/play/bibliotecas?q=" + encodeURIComponent(q)).then((r) => {
+      if ($("#q").value.trim() !== q) return;  // o usuário já digitou outra coisa: não mistura respostas
+      const falhas = Object.values(r.fontes || {}).filter((f) => !f.ok).length;
+      sec.replaceChildren(el("h3", null, "Nas suas bibliotecas"),
+        (r.jogos || []).length ? el("div", { class: "lista-fontes" }, r.jogos.slice(0, 30).map((g) => el("button", { class: "item f",
+          onclick: () => abrirPagina({ ref: "busca:" + g.titulo, titulo: g.titulo, console: g.plataforma, console_nome: "" }) },
+          el("div", null, g.titulo), el("div", { class: "sub" }, [g.plataforma ? g.plataforma.toUpperCase() : "", g.ofertas.map((o) => o.biblioteca_nome).join(", ")].filter(Boolean).join(" · ")))))
+          : el("p", { class: "apoio" }, Object.keys(r.fontes || {}).length ? "Nenhuma biblioteca achou esse nome." : "Nenhuma biblioteca cadastrada (Commander → Bibliotecas)."),
+        falhas ? el("p", { class: "apoio" }, falhas + " biblioteca(s) não responderam a tempo.") : null);
+    }).catch((e) => sec.replaceChildren(el("h3", null, "Nas suas bibliotecas"), el("p", { class: "apoio" }, "Falhou: " + e.message)));
     // procurar fora é um BOTÃO, não um cartão que parece outro jogo (pedido 29/11: "parecia ter dois jogos")
     if (d.sugestao) alvo.append(el("div", { class: "botoes", style: "margin:1em var(--margem)" },
       el("button", { class: "btn f", onclick: () => abrirPagina(Object.assign({ console_nome: "" }, d.sugestao)) },
@@ -388,6 +402,30 @@ function renderPagina(j) {
     el("span", { class: "apoio", style: "align-self:center" }, "Plataforma:"),
     j.plataformas.map((pl) => el("button", { class: "chip f" + (pl.console === j.console ? " on" : ""),
       onclick: () => { if (pl.console !== j.console) abrirPaginaSemVolta(Object.assign({}, j, { console: pl.console })); } }, pl.nome))) : null;
+  // plataforma desconhecida: o dono escolhe e a página reabre já com onde roda e destinos
+  const escolherPlat = (j.escolher_plataforma || []).length ? el("div", { class: "secao" }, el("h3", null, "Qual plataforma?"),
+    el("p", { class: "apoio" }, "Não identifiquei a plataforma. Escolha para ver onde roda e baixar:"),
+    el("div", { class: "chips" }, j.escolher_plataforma.map((pl) => el("button", { class: "chip f",
+      onclick: () => abrirPaginaSemVolta(Object.assign({}, j, { console: pl.console })) }, pl.nome)))) : null;
+  // bibliotecas cadastradas: procurar este jogo e baixar dali (um toque por jogo)
+  const libRes = el("div");
+  const secLib = el("div", { class: "secao" }, el("h3", null, "Nas suas bibliotecas"),
+    el("div", { class: "botoes" }, el("button", { class: "btn f", onclick: async (ev) => {
+      ev.currentTarget.disabled = true; libRes.replaceChildren(el("p", { class: "apoio" }, "Procurando… (Telegram leva até ~20 s)"));
+      try {
+        const r = await api("/v1/play/bibliotecas?q=" + encodeURIComponent(j.titulo) + (j.console ? "&console=" + j.console : ""));
+        const ofertas = (r.jogos || []).flatMap((g) => g.ofertas.map((o) => Object.assign({ plataforma: g.plataforma }, o)));
+        libRes.replaceChildren(...(ofertas.length ? ofertas.slice(0, 20).map((o) => el("div", { class: "item" },
+          el("div", null, o.titulo), el("div", { class: "sub" }, [o.biblioteca_nome, o.plataforma, o.tamanho, o.regiao, o.versao].filter(Boolean).join(" · ")),
+          el("div", { class: "botoes" },
+            el("button", { class: "btn f principal", onclick: () => fazer({ acao: "baixar_biblioteca", oferta: o }) }, "Baixar no Deck"),
+            (o.botao_cover != null || o.cmd_cover) ? el("button", { class: "btn f", onclick: async () => {
+              const c = await api("/v1/play/acao", { acao: "cover_biblioteca", oferta: o, ref: j.ref, titulo: j.titulo });
+              aviso(c.ok ? (c.sinopse || c.texto_bruto || "Cover sem texto").slice(0, 400) : (c.erro || "falhou"), !c.ok); } }, "Cover") : null)))
+          : [el("p", { class: "apoio" }, Object.keys(r.fontes || {}).length ? "Nenhuma biblioteca achou este jogo." : "Nenhuma biblioteca cadastrada.")]));
+      } catch (e) { libRes.replaceChildren(el("p", { class: "apoio" }, "Falhou: " + e.message)); }
+      ev.currentTarget.disabled = false;
+    } }, "Procurar nas bibliotecas")), libRes);
   const secDestinos = j.destinos ? el("div", { class: "secao" }, el("h3", null, "Baixar em…"), plats,
     el("div", { class: "chips" }, dest), comoTxt,
     temAlgumPode ? el("div", { class: "botoes", style: "margin-top:.8em" }, botaoBaixar) : null) : null;
@@ -461,6 +499,8 @@ function renderPagina(j) {
         el("button", { class: "btn f" + (j.favorito ? " marcado" : ""), onclick: () => fazer({ acao: "marcar", favorito: !j.favorito }, recarregar) }, j.favorito ? "Favorito ✓" : "Favoritar")),
       el("div", { class: "secao", id: "trailer" }),
       native,
+      escolherPlat,
+      secLib,
       secDestinos,
       // página limpa (pedido 29/11): lista e avaliação ficam recolhidas atrás de um botão cada
       el("div", { class: "secao botoes" },

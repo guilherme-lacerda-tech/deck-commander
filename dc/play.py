@@ -367,6 +367,7 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
             "horas": None, "completo": com_rede or bool(d.get("sobre")),
             "plataformas": [{"console": c, "nome": _rotulo(c)} for c in (ident or {}).get("consoles", [])],
             "traducao": traducao(paths, gid, x),
+            "escolher_plataforma": [] if (console or (x and x["console"])) else _plataformas_escolha(),
             "ano": (ident or {}).get("ano")}
 
 
@@ -421,6 +422,13 @@ def _garantir_emulador(console: str | None) -> str:
             pass
     threading.Thread(target=inst, daemon=True, name="instala-emulador").start()
     return f"Instalando o emulador de {_rotulo(console)} no Deck. "
+
+
+def _plataformas_escolha() -> list[dict]:
+    """Plataforma não identificada: o dono escolhe (falta de dado não trava o download)."""
+    ordem = ["ps2", "psx", "psp", "gba", "snes", "nes", "n64", "nds", "gc", "wii", "3ds", "genesis", "mastersystem",
+             "saturn", "dreamcast", "ps3", "x360", "xbox", "switch", "pc"]
+    return [{"console": c, "nome": _rotulo(c)} for c in ordem]
 
 
 def _vai_pro_celular(x: dict | None) -> bool:
@@ -657,6 +665,16 @@ def acao(paths, corpo: dict) -> dict:
         return painel.buscar(SimpleNamespace(paths=paths), {"texto": termo})
     if a == "maratona":
         return maratona(paths, titulo)
+    if a in ("baixar_biblioteca", "cover_biblioteca"):
+        from . import bibliotecas as B
+        oferta = corpo.get("oferta") or {}
+        if not isinstance(oferta, dict) or not oferta.get("biblioteca"):
+            return {"ok": False, "erro": "oferta inválida"}
+        if a == "cover_biblioteca":
+            return B.cover(paths, oferta["biblioteca"], oferta)
+        if corpo.get("console") and not oferta.get("plataforma"):
+            oferta["plataforma"] = corpo["console"]
+        return {"ok": True, "texto": _garantir_emulador(oferta.get("plataforma")) + B.adquirir(paths, oferta)}
     if a == "baixar_em":
         return baixar_em(paths, corpo)
     if a == "baixar_fonte":
