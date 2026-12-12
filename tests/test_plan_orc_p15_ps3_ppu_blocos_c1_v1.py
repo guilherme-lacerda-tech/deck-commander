@@ -1,0 +1,14 @@
+import pytest  # noqa: F401
+
+
+# --- âncoras dos objetivos (specs/objetivos_produto.json); não editáveis pelo modelo ---
+
+def test_ancora_c1():
+    import pytest  # noqa: F401
+    from dc.ps3.ppu_blocos import blocos
+    import inspect, pathlib, tempfile
+    _src = '# tests/test_orc15_ppu_blocos.py\nimport struct\n\nfrom dc.ps3.ppu_blocos import blocos\n\n\ndef test_b_positivo_bc_negativo_e_blr():\n    codigo = struct.pack(\n        ">8I",\n        0x60000000,  # 0x1000: nop\n        0x48000010,  # 0x1004: b 0x1014\n        0x60000000,  # 0x1008: nop\n        0x60000000,  # 0x100C: nop\n        0x4182FFFC,  # 0x1010: bc 0x100C\n        0x60000000,  # 0x1014: nop\n        0x4E800020,  # 0x1018: blr\n        0x60000000,  # 0x101C: nop\n    )\n\n    assert blocos(codigo, 0x1000) == [\n        (0x1000, 0x1008),\n        (0x1008, 0x100C),\n        (0x100C, 0x1014),\n        (0x1014, 0x101C),\n        (0x101C, 0x1020),\n    ]\n\n\ndef test_bc_positivo_b_negativo_e_bctr():\n    codigo = struct.pack(\n        ">8I",\n        0x60000000,  # 0x8000: nop\n        0x4182000C,  # 0x8004: bc 0x8010\n        0x60000000,  # 0x8008: nop\n        0x60000000,  # 0x800C: nop\n        0x60000000,  # 0x8010: nop\n        0x4BFFFFF8,  # 0x8014: b 0x800C\n        0x4E800420,  # 0x8018: bctr\n        0x60000000,  # 0x801C: nop\n    )\n\n    assert blocos(codigo, 0x8000) == [\n        (0x8000, 0x8008),\n        (0x8008, 0x800C),\n        (0x800C, 0x8010),\n        (0x8010, 0x8018),\n        (0x8018, 0x801C),\n        (0x801C, 0x8020),\n    ]\n\n\ndef test_desvios_absolutos_externos_e_com_link():\n    # Pelo contrato, somente alvos relativos internos sao lideres.\n    codigo = struct.pack(\n        ">8I",\n        0x4800101A,  # 0x1000: ba 0x1018\n        0x48000100,  # 0x1004: b externo\n        0x41827FFC,  # 0x1008: bc externo\n        0x60000000,  # 0x100C: nop\n        0x4E800021,  # 0x1010: blrl\n        0x60000000,  # 0x1014: nop\n        0x4E800421,  # 0x1018: bctrl\n        0x60000000,  # 0x101C: nop\n    )\n\n    assert blocos(codigo, 0x1000) == [\n        (0x1000, 0x1004),\n        (0x1004, 0x1008),\n        (0x1008, 0x100C),\n        (0x100C, 0x1014),\n        (0x1014, 0x101C),\n        (0x101C, 0x1020),\n    ]\n\n\ndef test_linear_vazio_e_limites():\n    codigo = struct.pack(">3I", *([0x60000000] * 3))\n    assert blocos(codigo, 0x2000) == [(0x2000, 0x200C)]\n    assert blocos(b"", 0x2000) == []\n\n    codigo = struct.pack(\n        ">3I",\n        0x48000009,  # bl para 0x2008\n        0x60000000,\n        0x4BFFFFF8,  # b para 0x2000\n    )\n    assert blocos(codigo, 0x2000) == [\n        (0x2000, 0x2004),\n        (0x2004, 0x2008),\n        (0x2008, 0x200C),\n    ]'
+    _ns = {}
+    exec(compile(_src, '<oraculo importado test_orc15_ppu_blocos.py>', 'exec'), _ns)
+    _f = _ns['test_b_positivo_bc_negativo_e_blr']
+    _f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})
