@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+import os
+
 import glob
 import json
 import sqlite3
@@ -160,6 +162,7 @@ def run_sync(paths: Paths, store: Store, qbt: Qbt | None, confirm_many: bool = F
     store.claim(op)
     t0 = time.monotonic()
     lines, added_files, arrived, arrived_files = [], 0, set(), set()
+    pkg_agendados: list[dict] = []
     try:
         with OperationLock(paths.lock, op, "sync", is_running=store.is_running):
             st = _state(paths)
@@ -174,6 +177,19 @@ def run_sync(paths: Paths, store: Store, qbt: Qbt | None, confirm_many: bool = F
                 forced = (explicit or {}).get(t["hash"])
                 if not t.get("content_path") or not Path(t["content_path"]).exists():
                     lines.append(f"⏳ {t['name']}: aguardando acesso ao download concluído.")
+                    continue
+                from . import pkg_processor
+                if pkg_processor.eh_ps(forced or t.get("category") or None, Path(t["content_path"])):
+                    # PS3/PS4 (PKG, pasta, dividido, compactado, ISO): o processador assume antes da movimentação
+                    # convencional. Roda em segundo plano (hash de dezenas de GB não cabe nos 5 min do /sync) e
+                    # nunca toca nos arquivos do torrent. Resultado chega pelo Telegram; /pkg mostra o estado.
+                    pcfg = pkg_processor.config(paths, Path(cfg["roms_root"]))
+                    pkg_processor.agendar(pcfg, Path(t["content_path"]), t["hash"], t["name"])
+                    st["ingested"][t["hash"]] = {"name": t["name"], "pkg": True}
+                    st["pending"].pop(t["hash"], None)
+                    pkg_agendados.append(pcfg)
+                    lines.append(f"📦 {t['name']}: processando PS3/PS4 em segundo plano (aviso aqui quando terminar).")
+                    _save_state(paths, st)
                     continue
                 item = content.ingest(Path(t["content_path"]), forced or t.get("category") or None,
                                       Path(cfg["roms_root"]), paths.quarantine, paths.state / "work",
@@ -228,6 +244,12 @@ def run_sync(paths: Paths, store: Store, qbt: Qbt | None, confirm_many: bool = F
                 else:
                     lines.append(f"⚠️ {t['name']}: {item.note}")
                 _save_state(paths, st)  # cada download concluído fica registrado na hora (nunca entra 2x)
+            if pkg_agendados:
+                from . import pkg_processor
+                if os.environ.get("DC_PKG_SINCRONO") == "1":  # testes: processa na hora
+                    pkg_processor.processar_fila(pkg_agendados[0], qbt)
+                else:
+                    pkg_processor.iniciar_fila(Path(cfg["roms_root"]))
             new = add_to_steam(paths, store, op)
             st["timeouts"] = 0
             st["last_sync"] = datetime.now(timezone.utc).isoformat()

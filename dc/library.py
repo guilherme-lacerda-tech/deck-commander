@@ -86,7 +86,10 @@ def scan(roots: Iterable[Path]) -> tuple[list[Game], list[str]]:
             if spec.get("eboot"):  # PS3 em pasta: <jogo>/PS3_GAME/USRDIR/EBOOT.BIN
                 for eb in sorted(d.rglob("EBOOT.BIN")):
                     if eb.parent.name == "USRDIR" and eb.parent.parent.name == "PS3_GAME":
-                        title = clean_title(eb.parent.parent.parent.name)
+                        pasta = eb.parent.parent.parent
+                        if re.fullmatch(r"\d{2}\.\d{2}", pasta.name):  # <TitleID>/<Jogo>/<Versão>/ (dc.pkg_processor)
+                            pasta = pasta.parent
+                        title = clean_title(pasta.name)
                         games.setdefault(f"{console}-{slug(title)}", Game(f"{console}-{slug(title)}", title, console, str(eb)))
             if spec.get("god"):  # Xbox 360 "Games on Demand": <TitleID>/00007000/<cabeçalho sem extensão>
                 for hd in sorted(d.rglob("*")):
