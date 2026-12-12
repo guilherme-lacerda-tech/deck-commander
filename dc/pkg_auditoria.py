@@ -45,12 +45,12 @@ def veredito(item: dict) -> dict:
     if adaptador is None:
         return {
             'reaproveitavel': False,
-            'recuperacao': 'investigar_adaptador',
+            'recuperacao': 'aguardar_adaptador',
             'novo_dump': False,
             'motivo': 'adaptador_indisponivel'
         }
 
-    # Regra 5: Protegido / Executável ausente / Cifrado
+    # Regra 5: Protegido
     if protegido:
         if plataforma == 'ps4':
             return {
@@ -67,6 +67,7 @@ def veredito(item: dict) -> dict:
                 'motivo': 'conteudo_protegido'
             }
 
+    # Regra 6: Executável ausente
     if executavel == 'ausente':
         return {
             'reaproveitavel': False,
@@ -75,6 +76,7 @@ def veredito(item: dict) -> dict:
             'motivo': 'executavel_ausente'
         }
 
+    # Regra 7: Executável cifrado
     if executavel == 'cifrado':
         return {
             'reaproveitavel': False,
@@ -83,8 +85,8 @@ def veredito(item: dict) -> dict:
             'motivo': 'executavel_cifrado'
         }
 
-    # Regra 6: Executável indeterminado
-    if executavel != 'claro' and executavel is not None:
+    # Regra 8: Executável indeterminado
+    if executavel != 'claro':
         return {
             'reaproveitavel': False,
             'recuperacao': 'analisar_executavel',
@@ -92,7 +94,7 @@ def veredito(item: dict) -> dict:
             'motivo': 'executavel_indeterminado'
         }
 
-    # Regra 7: Pronto
+    # Regra 9: Pronto
     return {
         'reaproveitavel': True,
         'recuperacao': 'pronto',
