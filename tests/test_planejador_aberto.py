@@ -55,7 +55,7 @@ def test_planeja_ps4_primeiro_com_planejador_independente(amb):
     assert ev["tipo"] == "plano_enfileirado" and ev["etapa"] == "PLAN-PS4-X-C1"
     assert ev["implementador"] in amb.slots and ev["independente"] is True  # slot escolhido pelo roteador (medição)
     t = fila.listar(amb.paths)[0]
-    assert t["orcamento"]["saida"] == "dc/ps4/x.py" and t["recurso_preferido"] == "ps4"
+    assert t["orcamento"]["saida"] == "dc/ps4/x.py" and t["recurso_preferido"] == ev["implementador"]
     for d in (amb.repo, *amb.slots.values()):
         assert (d / t["orcamento"]["oraculo"]).read_text(encoding="utf-8") == TESTE_BOM
 
