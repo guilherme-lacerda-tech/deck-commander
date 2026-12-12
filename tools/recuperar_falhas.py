@@ -3,7 +3,7 @@
 Para cada etapa-base cuja rodada mais recente FALHOU e nenhuma outra rodada está viva ou concluída,
 cria a próxima refação `<base>-rN` herdando o último erro e o último código (cópia em
 <base>/herancas/), trocando de modelo:
-    r2: ollama qwen3-coder:30b · r3: ps4 Bonsai 27B · r4: ollama qwen3-coder:30b
+    o modelo de cada refação é escolhido por dc.native.roteador (aprovações medidas por hora de inferência)
 Depois de r4 a etapa fica em `<base>/revisao_oraculo.json` para o próximo pedido ao ChatGPT
 (spec/oráculo possivelmente ambíguos), sem gerar mais tentativas.
 """
@@ -28,6 +28,23 @@ def _base(etapa: str) -> tuple[str, int]:
     return (m.group(1), int(m.group(2))) if m else (etapa, 1)
 
 
+def _rota(base: Path, slots: dict, tarefas: list[dict], etapa: str, modelo_falhou: str | None):
+    """Reparo vai para o braço de maior aprovação/hora medida (dc.native.roteador); slot com falhas de
+    infraestrutura recentes (cota, rede, gateway; não reprovação no oráculo) fica de fora por 1 h."""
+    import time
+    from dc.native import roteador
+    agora = time.time()
+    ruins = set()
+    for slot in slots:
+        ult = [t for t in tarefas if t.get("recurso_preferido") == slot and t["estado"] == "FALHOU"
+               and agora - float(t.get("atualizado_em") or 0) < 3600][-3:]
+        if len(ult) == 3 and all("oráculo" not in (t.get("erro") or "") for t in ult):
+            ruins.add(slot)
+    todos = [s for s in (slots or roteador.PADRAO) if s in roteador.bracos(base)]
+    livres = [s for s in todos if s not in ruins] or todos
+    return roteador.escolher(base, livres, etapa, excluir_modelo=modelo_falhou)
+
+
 def recuperar(base: Path, slots: dict[str, Path], fila) -> dict:
     paths = SimpleNamespace(state=base / "estado")
     tarefas = fila.listar(paths)
@@ -46,6 +63,8 @@ def recuperar(base: Path, slots: dict[str, Path], fila) -> dict:
         if any(t["estado"] != "FALHOU" for _, t in lista) or b in substituidas:
             continue  # viva/concluída, ou já há rota substituta em andamento
         n, ult = max(lista, key=lambda x: x[0])
+        if b in revisao and n < MAX_RODADA:
+            continue  # já encaminhada à revisão do oráculo (sem modelo com chance medida)
         if n >= MAX_RODADA:
             if b not in revisao:
                 revisao[b] = {"rodadas": n, "erro": (ult.get("erro") or "")[-3000:],
@@ -53,7 +72,14 @@ def recuperar(base: Path, slots: dict[str, Path], fila) -> dict:
                 rel["revisao"].append(b)
             continue
         prox = n + 1
-        recurso, modelo = ROTACAO.get(prox, ROTACAO[MAX_RODADA])
+        escolha = _rota(base, slots, tarefas, f"{b}-r{prox}", (ult.get("orcamento") or {}).get("modelo"))
+        if escolha is None:  # nenhum modelo tem chance medida de consertar: vai direto à revisão do oráculo
+            if b not in revisao:
+                revisao[b] = {"rodadas": n, "erro": (ult.get("erro") or "")[-3000:], "motivo": "sem modelo com chance medida",
+                              "oraculo": ult["orcamento"]["oraculo"], "saida": ult["orcamento"]["saida"]}
+                rel["revisao"].append(b)
+            continue
+        recurso, modelo = escolha
         orc = dict(ult["orcamento"])
         orc["modelo"] = modelo
         orc["herda_erro"] = ult.get("erro") or ""

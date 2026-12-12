@@ -49,6 +49,12 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
     # de o executor poder publicar a falha/resultado. A margem abaixo só
     # protege a posse; o timeout individual continua sendo imposto ao modelo e
     # ao teste, e a fila recupera a tarefa se o processo realmente cair.
+    try:  # capacidade compartilhada com o Codex: recurso reservado por outro agente não é usado
+        from dc.native import coordenacao
+        if not coordenacao.livre_para(cfg.base, "claude-worker", slot):
+            return None
+    except Exception:  # noqa: BLE001 - coordenação ilegível não pode parar o worker
+        pass
     tarefa = fila.reservar(cfg.paths(), worker_id, lease_segundos=max(timeout_s * 3, 7200), recursos={slot})
     if tarefa is None:
         return None
@@ -289,6 +295,15 @@ def loop(cfg: Config, *, parar: threading.Event | None = None, chamar: callable,
                 planejador_aberto.ciclo(cfg.base, cfg.slots)
             except Exception as e:
                 print(f"[planejador-aberto] erro: {e!r}", file=sys.stderr, flush=True)
+            for nome in ("ci", "remaster_fabrica", "status_deck"):  # CI no Deck, Commander Remaster, /fabrica
+                try:
+                    mod = __import__(f"dc.native.{nome}", fromlist=["ciclo"])
+                    if nome == "status_deck":
+                        threading.Thread(target=mod.ciclo, args=(cfg.base,), daemon=True).start()
+                    else:
+                        mod.ciclo(cfg.base)
+                except Exception as e:  # noqa: BLE001 - auxiliares nunca derrubam o worker
+                    print(f"[{nome}] erro: {e!r}", file=sys.stderr, flush=True)
             for slot, t in list(threads.items()):
                 if not t.is_alive() and not parar.is_set():
                     print(f"[worker] slot {slot} parado; relançando", file=sys.stderr, flush=True)

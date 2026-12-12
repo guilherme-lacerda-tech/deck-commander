@@ -53,7 +53,7 @@ def vermelho(rc=1):
 def test_planeja_ps4_primeiro_com_planejador_independente(amb):
     ev = pa.planejar_um(amb.base, amb.slots, chamar=resposta(), oraculo=vermelho())
     assert ev["tipo"] == "plano_enfileirado" and ev["etapa"] == "PLAN-PS4-X-C1"
-    assert ev["implementador"] == "ps4" and ev["independente"] is True
+    assert ev["implementador"] in amb.slots and ev["independente"] is True  # slot escolhido pelo roteador (medição)
     t = fila.listar(amb.paths)[0]
     assert t["orcamento"]["saida"] == "dc/ps4/x.py" and t["recurso_preferido"] == "ps4"
     for d in (amb.repo, *amb.slots.values()):
@@ -61,11 +61,11 @@ def test_planeja_ps4_primeiro_com_planejador_independente(amb):
 
 
 def test_fila_com_trabalho_nao_infla(amb):
-    pa.planejar_um(amb.base, amb.slots, chamar=resposta(), oraculo=vermelho())
+    ev1 = pa.planejar_um(amb.base, amb.slots, chamar=resposta(), oraculo=vermelho())
     # critério 1 em andamento: não pula para o critério 2 do mesmo objetivo; vai para PS3
     ev2 = pa.planejar_um(amb.base, amb.slots, chamar=resposta(TESTE_BOM.replace("dc.ps4.x", "dc.ps3.y")),
                          oraculo=vermelho())
-    assert ev2["etapa"] == "PLAN-PS3-Y-C1" and ev2["implementador"] == "ollama"  # só o slot livre recebe
+    assert ev2["etapa"] == "PLAN-PS3-Y-C1" and ev2["implementador"] != ev1["implementador"]  # só o slot livre recebe
     assert pa.planejar_um(amb.base, amb.slots, chamar=resposta(), oraculo=vermelho()) is None
 
 
@@ -126,6 +126,7 @@ def test_sem_trabalho_registra_impedimento_uma_vez(amb, monkeypatch):
     for _ in range(3):
         assert pa.planejar_um(amb.base, amb.slots, chamar=resposta(), oraculo=vermelho())["tipo"] == "sem_trabalho_viavel"
     linhas = (amb.base / "planejamento" / "planejamento.jsonl").read_text(encoding="utf-8").splitlines()
+    linhas = [l for l in linhas if "sem_trabalho_viavel" in l]  # antes, o gerador de necessidades registra a busca
     assert len(linhas) == 1
 
 
