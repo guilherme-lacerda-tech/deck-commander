@@ -433,7 +433,7 @@ function renderPagina(j) {
       r.traducao ? el("p", { class: "apoio" }, r.traducao) : null,
       el("div", { class: "lista-fontes" }, r.resultados.slice(0, 15).map((x) => el("button", { class: "item f",
         onclick: () => x.tem ? aviso("Esse você já tem.") : fazer({ acao: "baixar_fonte", i: x.i }) },
-        el("div", null, x.titulo), el("div", { class: "sub" }, [x.versao_traducao ? "✓ versão da tradução" : "", x.console, x.tamanho, x.fonte, x.ptbr ? "PT-BR" : ""].filter(Boolean).join(" · "))))));
+        el("div", null, x.titulo), el("div", { class: "sub" }, [x.autorizada ? "✓ autorizada (licença verificada)" : "fonte externa: só baixe se tiver o direito", x.versao_traducao ? "✓ versão da tradução" : "", x.console, x.tamanho, x.fonte, x.ptbr ? "PT-BR" : ""].filter(Boolean).join(" · "))))));
     fontes.querySelector(".f")?.focus();
   }
   // avaliação (§12): gostei/adorei/não gostei + motivos dos dois lados

@@ -1204,6 +1204,8 @@ def buscar(p: Ponte, a: dict) -> dict:
                             "tamanho": busca.tamanho_txt(r.get("tamanho")) if r["fonte"] != "biblioteca" else "",
                             "fonte": busca.NOME_FONTE.get(r["fonte"], r["fonte"]), "ptbr": bool(r.get("ptbr")),
                             "tem": r["fonte"] == "biblioteca", "pacote": busca.eh_pacote(r),
+                            # catálogo verificado = licença declarada + SHA-256; o resto depende de você ter o direito
+                            "autorizada": r["fonte"] in ("catalogo", "biblioteca"),
                             "versao_traducao": bool(pedida and comunidade.combina_versao(r["titulo"], pedida))}
                            for i, r in enumerate(rs)],
             "traducao": pedida["texto"] if pedida else ""}

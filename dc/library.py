@@ -65,6 +65,9 @@ class Game:
     skipped: list[str] = field(default_factory=list)
 
 
+WAD_GENERICOS = {"doom", "doom1", "doom2", "doomu", "tnt", "plutonia", "freedoom1", "freedoom2", "freedm", "heretic", "hexen"}
+
+
 def scan(roots: Iterable[Path]) -> tuple[list[Game], list[str]]:
     """Encontra jogos jogáveis. Retorna (jogos, avisos). Só lê o disco."""
     games: dict[str, Game] = {}
@@ -115,6 +118,8 @@ def scan(roots: Iterable[Path]) -> tuple[list[Game], list[str]]:
                         any((f.with_suffix(e)).exists() for e in (".m3u", ".chd")):
                     continue
                 title = clean_title(f.stem)
+                if console == "doom" and f.parent != d and f.stem.lower() in WAD_GENERICOS:
+                    title = clean_title(f.parent.name)  # "doom1.wad" em "Doom Shareware/" (12/12: atalho saía "doom1")
                 gid = f"{console}-{slug(title)}"
                 if gid in games:
                     prev = games[gid]
