@@ -31,7 +31,7 @@ try:
         except Exception:
             return False
 
-except ImportError:
+except (ImportError, AttributeError):  # Linux/Deck: ctypes sem windll
     # POSIX implementation
     def processo_vivo(pid: int) -> bool:
         if pid <= 0:
