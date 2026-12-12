@@ -222,7 +222,7 @@ def identificar(paths, termo: str, abrir=None, agora: float | None = None, so_ca
     alvo = _norm(nome_bonito(termo))
     if len(alvo) < 2:
         return None
-    arq = _cache(paths, "id|" + alvo)
+    arq = _cache(paths, "id2|" + alvo)
     try:
         c = json.loads(arq.read_text("utf-8"))
         if agora - c["em"] < (CACHE_S if c["r"] else 86400):
