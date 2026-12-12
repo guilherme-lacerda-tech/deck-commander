@@ -294,6 +294,305 @@
     "from dc.pkg_executavel import classificar\nassert classificar('ps4', b'\\x7fELF\\x02\\x01', []) == {'formato': 'elf', 'legivel': 'claro'}\nassert classificar('ps3', b'\\x7fELF', []) == {'formato': 'elf', 'legivel': 'claro'}\nassert classificar('ps4', b'SCE\\x00', [])['formato'] == 'desconhecido'\nassert classificar('ps3', b'\\x4f\\x15\\x3d\\x1d', []) == {'formato': 'desconhecido', 'legivel': 'indeterminado'}\ntry:\n    classificar('psp', b'\\x7fELF', [])\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError",
     "import random\nfrom dc.pkg_executavel import classificar\nrnd = random.Random(7)\naleatorio = bytes(rnd.getrandbits(8) for _ in range(65536))\ncodigo = (b'mov rax, rbx; call printf\\x00' * 3000)[:65536]\nS = b'\\x4f\\x15\\x3d\\x1d'\nassert classificar('ps4', S, [aleatorio, aleatorio]) == {'formato': 'self', 'legivel': 'cifrado'}\nassert classificar('ps4', S, [aleatorio, codigo])['legivel'] == 'claro'\nassert classificar('ps4', S, [b'curta'])['legivel'] == 'indeterminado'\nassert classificar('ps3', b'SCE\\x00', [aleatorio])['legivel'] == 'cifrado'\nmeio = bytes(rnd.randrange(224) for _ in range(65536))\nassert classificar('ps4', S, [meio])['legivel'] == 'indeterminado'"
    ]
+  },
+  {
+   "id": "ORC-INTEGRACAO-PS4-RELOC-LOCAL",
+   "plataforma": "ps4",
+   "marco": 15,
+   "modulo": "dc/ps4_elf_map_local.py",
+   "contexto": [],
+   "funcao": "aplicar_relocacoes",
+   "descricao": "Implementar dc.ps4_elf_map_local para satisfazer o oráculo importado tests/test_integracao_ps4_reloc_local.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_relative_64_em_copia do oráculo importado passa",
+    "test_protege_limites_permissoes_e_tipo do oráculo importado passa",
+    "test_mapeamento_original_continua_funcionando do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nimport struct\\nfrom dc.ps4_elf_map_local import aplicar_relocacoes, mapear\\n\\ndef test_relative_64_em_copia():\\n    image={'entry':0x1000,'segments':[{'vaddr':0x2000,'data':bytes(16),'permissions':'rw'}], 'game_executed':False}\\n    result=aplicar_relocacoes(image,[{'offset':0x2004,'type':8,'addend':0x30}],base=0x1000)\\n    assert result['segments'][0]['data'][4:12] == (0x1030).to_bytes(8,'little')\\n    assert image['segments'][0]['data']==bytes(16) and result['game_executed'] is False\\n\\ndef test_protege_limites_permissoes_e_tipo():\\n    ro={'entry':0,'segments':[{'vaddr':0x2000,'data':bytes(16),'permissions':'rx'}], 'game_executed':False}\\n    with pytest.raises(ValueError): aplicar_relocacoes(ro,[{'offset':0x2000,'type':8,'addend':0}],base=0)\\n    rw={'entry':0,'segments':[{'vaddr':0x2000,'data':bytes(16),'permissions':'rw'}], 'game_executed':False}\\n    with pytest.raises(ValueError): aplicar_relocacoes(rw,[{'offset':0x200c,'type':8,'addend':0}],base=0)\\n    with pytest.raises(ValueError): aplicar_relocacoes(rw,[{'offset':0x2000,'type':1,'addend':0}],base=0)\\n\\ndef test_mapeamento_original_continua_funcionando(tmp_path):\\n    p=tmp_path/'fixture.elf'; b=bytearray(256); b[:7]=b'\\\\x7fELF'+bytes([2,1,1]); struct.pack_into('<H',b,18,62)\\n    struct.pack_into('<QQ',b,24,0x1000,64); struct.pack_into('<HHH',b,52,64,56,1)\\n    struct.pack_into('<II6Q',b,64,1,5,128,0x1000,0,4,8,16); b[128:132]=b'ABCD'; p.write_bytes(b)\\n    image=mapear(p)\\n    assert image['entry']==0x1000 and image['segments'][0]['data']==b'ABCD'+bytes(4)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_integracao_ps4_reloc_local.py>', 'exec'), _ns)\n_f = _ns['test_relative_64_em_copia']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nimport struct\\nfrom dc.ps4_elf_map_local import aplicar_relocacoes, mapear\\n\\ndef test_relative_64_em_copia():\\n    image={'entry':0x1000,'segments':[{'vaddr':0x2000,'data':bytes(16),'permissions':'rw'}], 'game_executed':False}\\n    result=aplicar_relocacoes(image,[{'offset':0x2004,'type':8,'addend':0x30}],base=0x1000)\\n    assert result['segments'][0]['data'][4:12] == (0x1030).to_bytes(8,'little')\\n    assert image['segments'][0]['data']==bytes(16) and result['game_executed'] is False\\n\\ndef test_protege_limites_permissoes_e_tipo():\\n    ro={'entry':0,'segments':[{'vaddr':0x2000,'data':bytes(16),'permissions':'rx'}], 'game_executed':False}\\n    with pytest.raises(ValueError): aplicar_relocacoes(ro,[{'offset':0x2000,'type':8,'addend':0}],base=0)\\n    rw={'entry':0,'segments':[{'vaddr':0x2000,'data':bytes(16),'permissions':'rw'}], 'game_executed':False}\\n    with pytest.raises(ValueError): aplicar_relocacoes(rw,[{'offset':0x200c,'type':8,'addend':0}],base=0)\\n    with pytest.raises(ValueError): aplicar_relocacoes(rw,[{'offset':0x2000,'type':1,'addend':0}],base=0)\\n\\ndef test_mapeamento_original_continua_funcionando(tmp_path):\\n    p=tmp_path/'fixture.elf'; b=bytearray(256); b[:7]=b'\\\\x7fELF'+bytes([2,1,1]); struct.pack_into('<H',b,18,62)\\n    struct.pack_into('<QQ',b,24,0x1000,64); struct.pack_into('<HHH',b,52,64,56,1)\\n    struct.pack_into('<II6Q',b,64,1,5,128,0x1000,0,4,8,16); b[128:132]=b'ABCD'; p.write_bytes(b)\\n    image=mapear(p)\\n    assert image['entry']==0x1000 and image['segments'][0]['data']==b'ABCD'+bytes(4)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_integracao_ps4_reloc_local.py>', 'exec'), _ns)\n_f = _ns['test_protege_limites_permissoes_e_tipo']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nimport struct\\nfrom dc.ps4_elf_map_local import aplicar_relocacoes, mapear\\n\\ndef test_relative_64_em_copia():\\n    image={'entry':0x1000,'segments':[{'vaddr':0x2000,'data':bytes(16),'permissions':'rw'}], 'game_executed':False}\\n    result=aplicar_relocacoes(image,[{'offset':0x2004,'type':8,'addend':0x30}],base=0x1000)\\n    assert result['segments'][0]['data'][4:12] == (0x1030).to_bytes(8,'little')\\n    assert image['segments'][0]['data']==bytes(16) and result['game_executed'] is False\\n\\ndef test_protege_limites_permissoes_e_tipo():\\n    ro={'entry':0,'segments':[{'vaddr':0x2000,'data':bytes(16),'permissions':'rx'}], 'game_executed':False}\\n    with pytest.raises(ValueError): aplicar_relocacoes(ro,[{'offset':0x2000,'type':8,'addend':0}],base=0)\\n    rw={'entry':0,'segments':[{'vaddr':0x2000,'data':bytes(16),'permissions':'rw'}], 'game_executed':False}\\n    with pytest.raises(ValueError): aplicar_relocacoes(rw,[{'offset':0x200c,'type':8,'addend':0}],base=0)\\n    with pytest.raises(ValueError): aplicar_relocacoes(rw,[{'offset':0x2000,'type':1,'addend':0}],base=0)\\n\\ndef test_mapeamento_original_continua_funcionando(tmp_path):\\n    p=tmp_path/'fixture.elf'; b=bytearray(256); b[:7]=b'\\\\x7fELF'+bytes([2,1,1]); struct.pack_into('<H',b,18,62)\\n    struct.pack_into('<QQ',b,24,0x1000,64); struct.pack_into('<HHH',b,52,64,56,1)\\n    struct.pack_into('<II6Q',b,64,1,5,128,0x1000,0,4,8,16); b[128:132]=b'ABCD'; p.write_bytes(b)\\n    image=mapear(p)\\n    assert image['entry']==0x1000 and image['segments'][0]['data']==b'ABCD'+bytes(4)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_integracao_ps4_reloc_local.py>', 'exec'), _ns)\n_f = _ns['test_mapeamento_original_continua_funcionando']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-INTEGRACAO-PPU-BRANCH-LOCAL",
+   "plataforma": "ps3",
+   "marco": 15,
+   "modulo": "dc/ps3_ppu_programa_local.py",
+   "contexto": [],
+   "funcao": "executar_programa",
+   "descricao": "Implementar dc.ps3_ppu_programa_local para satisfazer o oráculo importado tests/test_integracao_ppu_branch_local.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_branch_salta_instrucao_e_preserva_execucao do oráculo importado passa",
+    "test_loop_tem_limite_e_branch_invalido do oráculo importado passa",
+    "test_lwz_stw_e_sequencia_anteriores do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import struct\\nimport pytest\\nfrom dc.ps3_ppu_programa_local import executar_programa\\n\\ndef code(*words): return b''.join(struct.pack('>I',w) for w in words)\\n\\ndef test_branch_salta_instrucao_e_preserva_execucao():\\n    words=[(14<<26)|(3<<21)|1, (18<<26)|8, (14<<26)|(3<<21)|99, (24<<26)|(3<<21)|(4<<16)|2]\\n    result=executar_programa(code(*words),[0]*32,bytes(16),limite=8)\\n    assert result['regs'][3]==1 and result['regs'][4]==3 and result['passos']==3\\n\\ndef test_loop_tem_limite_e_branch_invalido():\\n    with pytest.raises(ValueError): executar_programa(code(18<<26),[0]*32,bytes(16),limite=3)\\n    with pytest.raises(ValueError): executar_programa(code((18<<26)|0x100),[0]*32,bytes(16),limite=3)\\n\\ndef test_lwz_stw_e_sequencia_anteriores():\\n    words=[(14<<26)|(3<<21)|12,(36<<26)|(3<<21),(32<<26)|(4<<21),(24<<26)|(4<<21)|(5<<16)|1]\\n    result=executar_programa(code(*words),[0]*32,bytes(16),limite=8)\\n    assert result['regs'][4]==12 and result['regs'][5]==13 and result['memoria'][:4]==bytes([0,0,0,12])\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_integracao_ppu_branch_local.py>', 'exec'), _ns)\n_f = _ns['test_branch_salta_instrucao_e_preserva_execucao']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import struct\\nimport pytest\\nfrom dc.ps3_ppu_programa_local import executar_programa\\n\\ndef code(*words): return b''.join(struct.pack('>I',w) for w in words)\\n\\ndef test_branch_salta_instrucao_e_preserva_execucao():\\n    words=[(14<<26)|(3<<21)|1, (18<<26)|8, (14<<26)|(3<<21)|99, (24<<26)|(3<<21)|(4<<16)|2]\\n    result=executar_programa(code(*words),[0]*32,bytes(16),limite=8)\\n    assert result['regs'][3]==1 and result['regs'][4]==3 and result['passos']==3\\n\\ndef test_loop_tem_limite_e_branch_invalido():\\n    with pytest.raises(ValueError): executar_programa(code(18<<26),[0]*32,bytes(16),limite=3)\\n    with pytest.raises(ValueError): executar_programa(code((18<<26)|0x100),[0]*32,bytes(16),limite=3)\\n\\ndef test_lwz_stw_e_sequencia_anteriores():\\n    words=[(14<<26)|(3<<21)|12,(36<<26)|(3<<21),(32<<26)|(4<<21),(24<<26)|(4<<21)|(5<<16)|1]\\n    result=executar_programa(code(*words),[0]*32,bytes(16),limite=8)\\n    assert result['regs'][4]==12 and result['regs'][5]==13 and result['memoria'][:4]==bytes([0,0,0,12])\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_integracao_ppu_branch_local.py>', 'exec'), _ns)\n_f = _ns['test_loop_tem_limite_e_branch_invalido']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import struct\\nimport pytest\\nfrom dc.ps3_ppu_programa_local import executar_programa\\n\\ndef code(*words): return b''.join(struct.pack('>I',w) for w in words)\\n\\ndef test_branch_salta_instrucao_e_preserva_execucao():\\n    words=[(14<<26)|(3<<21)|1, (18<<26)|8, (14<<26)|(3<<21)|99, (24<<26)|(3<<21)|(4<<16)|2]\\n    result=executar_programa(code(*words),[0]*32,bytes(16),limite=8)\\n    assert result['regs'][3]==1 and result['regs'][4]==3 and result['passos']==3\\n\\ndef test_loop_tem_limite_e_branch_invalido():\\n    with pytest.raises(ValueError): executar_programa(code(18<<26),[0]*32,bytes(16),limite=3)\\n    with pytest.raises(ValueError): executar_programa(code((18<<26)|0x100),[0]*32,bytes(16),limite=3)\\n\\ndef test_lwz_stw_e_sequencia_anteriores():\\n    words=[(14<<26)|(3<<21)|12,(36<<26)|(3<<21),(32<<26)|(4<<21),(24<<26)|(4<<21)|(5<<16)|1]\\n    result=executar_programa(code(*words),[0]*32,bytes(16),limite=8)\\n    assert result['regs'][4]==12 and result['regs'][5]==13 and result['memoria'][:4]==bytes([0,0,0,12])\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_integracao_ppu_branch_local.py>', 'exec'), _ns)\n_f = _ns['test_lwz_stw_e_sequencia_anteriores']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M02-CPK-TOC",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/cpk_toc.py",
+   "contexto": [],
+   "funcao": "listar",
+   "descricao": "Implementar dc.cpk_toc para satisfazer o oráculo importado tests/test_m02_cpk_toc.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_toc do oráculo importado passa",
+    "test_encrypted do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport json, zlib, hashlib\\nimport pytest\\nfrom dc import cpk_toc as m\\ndef utf(cols,rows):\\n    strings=bytearray(b'Table\\\\0');offsets={}\\n    def strid(x):\\n        if x not in offsets:offsets[x]=len(strings);strings.extend(x.encode()+b'\\\\0')\\n        return offsets[x]\\n    schema=b''.join(bytes([0x50|t])+s.pack('>I',strid(n)) for n,t in cols);body=b'';formats={4:'I',6:'Q',10:'I'}\\n    for row in rows:\\n        for (_,t),v in zip(cols,row):body+=s.pack('>'+formats[t],strid(v) if t==10 else v)\\n    r=32+len(schema);st=r+len(body);d=st+len(strings);width=len(body)//len(rows);return b'@UTF'+s.pack('>IIIIIHHI',d-8,r-8,st-8,d-8,0,len(cols),width,len(rows))+schema+body+strings\\n\\ndef packet(m,b):return m+bytes(4)+s.pack('<Q',len(b))+b\\ndef fixture(p):\\n    h=packet(b'CPK ',utf([('TocOffset',6),('ContentOffset',6)],[(512,1024)]));t=packet(b'TOC ',utf([('DirName',10),('FileName',10),('FileSize',4),('ExtractSize',4),('FileOffset',6)],[('dir','a.bin',3,9,512)]));b=h.ljust(512,b'\\\\0')+t;b=b.ljust(1024,b'\\\\0')+b'abc';p.write_bytes(b);return p\\ndef test_toc(tmp_path):\\n    p=fixture(tmp_path/'c');assert m.listar(p)==[dict(nome='dir/a.bin',offset=1024,tamanho=3,tamanho_extraido=9)];p.write_bytes(p.read_bytes()[:-1]);\\n    with pytest.raises(ValueError):m.listar(p)\\ndef test_encrypted(tmp_path):\\n    p=fixture(tmp_path/'c');b=bytearray(p.read_bytes());b[16:20]=b'xxxx';p.write_bytes(b)\\n    with pytest.raises(ValueError,match='(?i)cifrad'):m.listar(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m02_cpk_toc.py>', 'exec'), _ns)\n_f = _ns['test_toc']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport json, zlib, hashlib\\nimport pytest\\nfrom dc import cpk_toc as m\\ndef utf(cols,rows):\\n    strings=bytearray(b'Table\\\\0');offsets={}\\n    def strid(x):\\n        if x not in offsets:offsets[x]=len(strings);strings.extend(x.encode()+b'\\\\0')\\n        return offsets[x]\\n    schema=b''.join(bytes([0x50|t])+s.pack('>I',strid(n)) for n,t in cols);body=b'';formats={4:'I',6:'Q',10:'I'}\\n    for row in rows:\\n        for (_,t),v in zip(cols,row):body+=s.pack('>'+formats[t],strid(v) if t==10 else v)\\n    r=32+len(schema);st=r+len(body);d=st+len(strings);width=len(body)//len(rows);return b'@UTF'+s.pack('>IIIIIHHI',d-8,r-8,st-8,d-8,0,len(cols),width,len(rows))+schema+body+strings\\n\\ndef packet(m,b):return m+bytes(4)+s.pack('<Q',len(b))+b\\ndef fixture(p):\\n    h=packet(b'CPK ',utf([('TocOffset',6),('ContentOffset',6)],[(512,1024)]));t=packet(b'TOC ',utf([('DirName',10),('FileName',10),('FileSize',4),('ExtractSize',4),('FileOffset',6)],[('dir','a.bin',3,9,512)]));b=h.ljust(512,b'\\\\0')+t;b=b.ljust(1024,b'\\\\0')+b'abc';p.write_bytes(b);return p\\ndef test_toc(tmp_path):\\n    p=fixture(tmp_path/'c');assert m.listar(p)==[dict(nome='dir/a.bin',offset=1024,tamanho=3,tamanho_extraido=9)];p.write_bytes(p.read_bytes()[:-1]);\\n    with pytest.raises(ValueError):m.listar(p)\\ndef test_encrypted(tmp_path):\\n    p=fixture(tmp_path/'c');b=bytearray(p.read_bytes());b[16:20]=b'xxxx';p.write_bytes(b)\\n    with pytest.raises(ValueError,match='(?i)cifrad'):m.listar(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m02_cpk_toc.py>', 'exec'), _ns)\n_f = _ns['test_encrypted']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M02-KTX2-NIVEIS",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/ktx2_niveis.py",
+   "contexto": [],
+   "funcao": "resumir",
+   "descricao": "Implementar dc.ktx2_niveis para satisfazer o oráculo importado tests/test_m02_ktx2_niveis.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_ktx do oráculo importado passa",
+    "test_bad_metadata do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport json, zlib, hashlib\\nimport pytest\\nfrom dc import ktx2_niveis as m\\ndef test_ktx(tmp_path):\\n    b=bytes.fromhex('AB4B5458203230BB0D0A1A0A')+s.pack('<9I',37,1,8,4,0,0,1,2,0)+s.pack('<4I2Q',128,4,0,0,0,0)+s.pack('<6Q',144,128,128,136,8,8)+bytes(144);p=tmp_path/'k';p.write_bytes(b);r=m.resumir(p);assert r==dict(largura=8,altura=4,profundidade=0,faces=1,camadas=0,vk_format=37,supercompressao=0,niveis=[dict(offset=144,tamanho=128,descomprimido=128),dict(offset=136,tamanho=8,descomprimido=8)]);p.write_bytes(b[:-1]);\\n    with pytest.raises(ValueError):m.resumir(p)\\ndef test_bad_metadata(tmp_path):\\n    b=bytes.fromhex('AB4B5458203230BB0D0A1A0A')+s.pack('<9I',37,1,8,4,0,0,1,1,0)+s.pack('<4I2Q',4,20,0,0,0,0)+s.pack('<3Q',104,4,4)+bytes(4);p=tmp_path/'k';p.write_bytes(b)\\n    with pytest.raises(ValueError):m.resumir(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m02_ktx2_niveis.py>', 'exec'), _ns)\n_f = _ns['test_ktx']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport json, zlib, hashlib\\nimport pytest\\nfrom dc import ktx2_niveis as m\\ndef test_ktx(tmp_path):\\n    b=bytes.fromhex('AB4B5458203230BB0D0A1A0A')+s.pack('<9I',37,1,8,4,0,0,1,2,0)+s.pack('<4I2Q',128,4,0,0,0,0)+s.pack('<6Q',144,128,128,136,8,8)+bytes(144);p=tmp_path/'k';p.write_bytes(b);r=m.resumir(p);assert r==dict(largura=8,altura=4,profundidade=0,faces=1,camadas=0,vk_format=37,supercompressao=0,niveis=[dict(offset=144,tamanho=128,descomprimido=128),dict(offset=136,tamanho=8,descomprimido=8)]);p.write_bytes(b[:-1]);\\n    with pytest.raises(ValueError):m.resumir(p)\\ndef test_bad_metadata(tmp_path):\\n    b=bytes.fromhex('AB4B5458203230BB0D0A1A0A')+s.pack('<9I',37,1,8,4,0,0,1,1,0)+s.pack('<4I2Q',4,20,0,0,0,0)+s.pack('<3Q',104,4,4)+bytes(4);p=tmp_path/'k';p.write_bytes(b)\\n    with pytest.raises(ValueError):m.resumir(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m02_ktx2_niveis.py>', 'exec'), _ns)\n_f = _ns['test_bad_metadata']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M02-OBJ-RESUMO",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/obj_resumo.py",
+   "contexto": [],
+   "funcao": "resumir",
+   "descricao": "Implementar dc.obj_resumo para satisfazer o oráculo importado tests/test_m02_obj_resumo.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_mesh do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport json, zlib, hashlib\\nimport pytest\\nfrom dc import obj_resumo as m\\ndef test_mesh(tmp_path):\\n    p=tmp_path/'m';p.write_text('mtllib /does/not/exist.mtl\\\\nv 0 0 0\\\\nv 2 -1 0\\\\nv 0 3 5\\\\nv -2 1 0\\\\nvt 0 0\\\\nvn 0 0 1\\\\nusemtl red\\\\nf 1/1/1 2/1/1 3/1/1 4/1/1 # quad\\\\nusemtl blue\\\\nf -1//1 -2//1 -3//1\\\\nusemtl red\\\\n');assert m.resumir(p)==dict(vertices=4,normais=1,uvs=1,faces=2,triangulos_estimados=3,bounds=[[-2,-1,0],[2,3,5]],materiais=['red','blue'])\\n@pytest.mark.parametrize('line',['v nan 0 0','f 1 1 0','f -2 1 1','f 1/1 1 1'])\\ndef test_bad(tmp_path,line):\\n    p=tmp_path/'m';p.write_text('v 0 0 0\\\\n'+line)\\n    with pytest.raises(ValueError):m.resumir(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m02_obj_resumo.py>', 'exec'), _ns)\n_f = _ns['test_mesh']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M02-UNITYFS-BLOCOS",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/unityfs_blocos.py",
+   "contexto": [],
+   "funcao": "resumir",
+   "descricao": "Implementar dc.unityfs_blocos para satisfazer o oráculo importado tests/test_m02_unityfs_blocos.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_compressed_and_bad do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport json, zlib, hashlib\\nimport pytest\\nfrom dc import unityfs_blocos as m\\ndef fixture(p,v=6,end=False,compressed=False,bad=False):\\n    info=bytes(16)+s.pack('>II I H I QQI',1,10,4,2,1,2,20 if bad else 6,0)+b'a\\\\0';payload=b'ABCD';stored=b'xyz' if compressed else info;flags=64|(128 if end else 0)|(2 if compressed else 0);prefix=b'UnityFS\\\\0'+s.pack('>I',v)+b'5.x.x\\\\0'+b'2019.4\\\\0';hsize=len(prefix)+20;pad=(-hsize%16) if v==7 else 0;h=prefix+s.pack('>QIII',hsize+pad+len(stored)+len(payload),len(stored),len(info),flags)+bytes(pad);p.write_bytes(h+(payload+stored if end else stored+payload));return p\\n@pytest.mark.parametrize('v,end',[(6,False),(7,True)])\\ndef test_plain(tmp_path,v,end):\\n    p=fixture(tmp_path/'u',v,end);r=m.resumir(p);assert r['suportado'] and r['versao']==v;assert r['blocos']==[dict(tamanho=10,comprimido=4,compressao=2)];assert r['arquivos']==[dict(nome='a',offset=2,tamanho=6)]\\ndef test_compressed_and_bad(tmp_path):\\n    p=fixture(tmp_path/'u',compressed=True);r=m.resumir(p);assert not r['suportado'] and r['compressao']==2 and r['blocos'] is None\\n    with pytest.raises(ValueError):m.resumir(fixture(p,bad=True))\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m02_unityfs_blocos.py>', 'exec'), _ns)\n_f = _ns['test_compressed_and_bad']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M03-CPK-ITOC",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/cpk_itoc.py",
+   "contexto": [],
+   "funcao": "listar",
+   "descricao": "Implementar dc.cpk_itoc para satisfazer o oráculo importado tests/test_m03_cpk_itoc.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_itoc do oráculo importado passa",
+    "test_duplicate do oráculo importado passa",
+    "test_truncated do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport pytest\\nfrom dc import cpk_itoc as m\\ndef utf(cols,rows):\\n    strings=bytearray();names={}\\n    for k,t in cols:names[k]=len(strings);strings+=k.encode()+b'\\\\0'\\n    schema=b''.join(bytes([0x50|t])+s.pack('>I',names[k]) for k,t in cols);data=bytearray();rdata=bytearray()\\n    for row in rows:\\n        for (k,t),v in zip(cols,row):\\n            if t==11:rdata+=s.pack('>II',len(data),len(v));data+=v\\n            else:rdata+=s.pack('>'+{2:'H',4:'I',6:'Q'}[t],v)\\n    ro=32+len(schema);so=ro+len(rdata);do=so+len(strings);end=do+len(data);w=len(rdata)//len(rows) if rows else 0\\n    return s.pack('>4sIIIIIHHI',b'@UTF',end-8,ro-8,so-8,do-8,0,len(cols),w,len(rows))+schema+rdata+strings+data\\ndef pkt(m,b):return m+bytes(4)+s.pack('<Q',len(b))+b\\ndef fixture(p,dup=False):\\n    h=utf([('ItocOffset',6),('ContentOffset',6),('Align',2),('Files',4)],[(512,1024,16,2)])\\n    lo=utf([('ID',2),('FileSize',2),('ExtractSize',2)],[(5,7,11)]);hi=utf([('ID',2),('FileSize',4),('ExtractSize',4)],[(5 if dup else 2,17,20)]);i=utf([('DataL',11),('DataH',11)],[(lo,hi)]);b=bytearray(1088);h=pkt(b'CPK ',h);i=pkt(b'ITOC',i);b[:len(h)]=h;b[512:512+len(i)]=i;p.write_bytes(b);return p\\ndef test_itoc(tmp_path):\\n    p=fixture(tmp_path/'x');assert m.listar(p)==[dict(nome='0002',offset=1024,tamanho=17,tamanho_extraido=20),dict(nome='0005',offset=1056,tamanho=7,tamanho_extraido=11)]\\ndef test_duplicate(tmp_path):\\n    with pytest.raises(ValueError):m.listar(fixture(tmp_path/'x',True))\\ndef test_truncated(tmp_path):\\n    p=fixture(tmp_path/'x');p.write_bytes(p.read_bytes()[:1057]);\\n    with pytest.raises(ValueError):m.listar(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m03_cpk_itoc.py>', 'exec'), _ns)\n_f = _ns['test_itoc']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport pytest\\nfrom dc import cpk_itoc as m\\ndef utf(cols,rows):\\n    strings=bytearray();names={}\\n    for k,t in cols:names[k]=len(strings);strings+=k.encode()+b'\\\\0'\\n    schema=b''.join(bytes([0x50|t])+s.pack('>I',names[k]) for k,t in cols);data=bytearray();rdata=bytearray()\\n    for row in rows:\\n        for (k,t),v in zip(cols,row):\\n            if t==11:rdata+=s.pack('>II',len(data),len(v));data+=v\\n            else:rdata+=s.pack('>'+{2:'H',4:'I',6:'Q'}[t],v)\\n    ro=32+len(schema);so=ro+len(rdata);do=so+len(strings);end=do+len(data);w=len(rdata)//len(rows) if rows else 0\\n    return s.pack('>4sIIIIIHHI',b'@UTF',end-8,ro-8,so-8,do-8,0,len(cols),w,len(rows))+schema+rdata+strings+data\\ndef pkt(m,b):return m+bytes(4)+s.pack('<Q',len(b))+b\\ndef fixture(p,dup=False):\\n    h=utf([('ItocOffset',6),('ContentOffset',6),('Align',2),('Files',4)],[(512,1024,16,2)])\\n    lo=utf([('ID',2),('FileSize',2),('ExtractSize',2)],[(5,7,11)]);hi=utf([('ID',2),('FileSize',4),('ExtractSize',4)],[(5 if dup else 2,17,20)]);i=utf([('DataL',11),('DataH',11)],[(lo,hi)]);b=bytearray(1088);h=pkt(b'CPK ',h);i=pkt(b'ITOC',i);b[:len(h)]=h;b[512:512+len(i)]=i;p.write_bytes(b);return p\\ndef test_itoc(tmp_path):\\n    p=fixture(tmp_path/'x');assert m.listar(p)==[dict(nome='0002',offset=1024,tamanho=17,tamanho_extraido=20),dict(nome='0005',offset=1056,tamanho=7,tamanho_extraido=11)]\\ndef test_duplicate(tmp_path):\\n    with pytest.raises(ValueError):m.listar(fixture(tmp_path/'x',True))\\ndef test_truncated(tmp_path):\\n    p=fixture(tmp_path/'x');p.write_bytes(p.read_bytes()[:1057]);\\n    with pytest.raises(ValueError):m.listar(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m03_cpk_itoc.py>', 'exec'), _ns)\n_f = _ns['test_duplicate']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport pytest\\nfrom dc import cpk_itoc as m\\ndef utf(cols,rows):\\n    strings=bytearray();names={}\\n    for k,t in cols:names[k]=len(strings);strings+=k.encode()+b'\\\\0'\\n    schema=b''.join(bytes([0x50|t])+s.pack('>I',names[k]) for k,t in cols);data=bytearray();rdata=bytearray()\\n    for row in rows:\\n        for (k,t),v in zip(cols,row):\\n            if t==11:rdata+=s.pack('>II',len(data),len(v));data+=v\\n            else:rdata+=s.pack('>'+{2:'H',4:'I',6:'Q'}[t],v)\\n    ro=32+len(schema);so=ro+len(rdata);do=so+len(strings);end=do+len(data);w=len(rdata)//len(rows) if rows else 0\\n    return s.pack('>4sIIIIIHHI',b'@UTF',end-8,ro-8,so-8,do-8,0,len(cols),w,len(rows))+schema+rdata+strings+data\\ndef pkt(m,b):return m+bytes(4)+s.pack('<Q',len(b))+b\\ndef fixture(p,dup=False):\\n    h=utf([('ItocOffset',6),('ContentOffset',6),('Align',2),('Files',4)],[(512,1024,16,2)])\\n    lo=utf([('ID',2),('FileSize',2),('ExtractSize',2)],[(5,7,11)]);hi=utf([('ID',2),('FileSize',4),('ExtractSize',4)],[(5 if dup else 2,17,20)]);i=utf([('DataL',11),('DataH',11)],[(lo,hi)]);b=bytearray(1088);h=pkt(b'CPK ',h);i=pkt(b'ITOC',i);b[:len(h)]=h;b[512:512+len(i)]=i;p.write_bytes(b);return p\\ndef test_itoc(tmp_path):\\n    p=fixture(tmp_path/'x');assert m.listar(p)==[dict(nome='0002',offset=1024,tamanho=17,tamanho_extraido=20),dict(nome='0005',offset=1056,tamanho=7,tamanho_extraido=11)]\\ndef test_duplicate(tmp_path):\\n    with pytest.raises(ValueError):m.listar(fixture(tmp_path/'x',True))\\ndef test_truncated(tmp_path):\\n    p=fixture(tmp_path/'x');p.write_bytes(p.read_bytes()[:1057]);\\n    with pytest.raises(ValueError):m.listar(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m03_cpk_itoc.py>', 'exec'), _ns)\n_f = _ns['test_truncated']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M03-PAK-VARIANTES",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/pak_variantes.py",
+   "contexto": [],
+   "funcao": "resumir",
+   "descricao": "Implementar dc.pak_variantes para satisfazer o oráculo importado tests/test_m03_pak_variantes.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_hash do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s,hashlib\\nimport pytest\\nfrom dc import pak_variantes as m\\ndef fixture(p,v,ln,enc=False,frozen=False):\\n    b=b'index';footer=bytes(16)+bytes([enc])+s.pack('<IIQQ',0x5a6f12e1,v,0,len(b))+hashlib.sha1(b).digest();footer+=bytes([frozen]) if v==9 else b'';p.write_bytes(b+footer.ljust(ln,b'\\\\0'));return p\\n@pytest.mark.parametrize('tag,v,n',[('8A',8,189),('8B',8,221),('9',9,222)])\\ndef test_variants(tmp_path,monkeypatch,tag,v,n):\\n    monkeypatch.setattr(m.pak_indice,'listar',lambda p:dict(nomes=['a'],mount='/'),raising=False);p=fixture(tmp_path/'x',v,n);r=m.resumir(p);assert r['variante']==tag and r['suportado'] and r['nomes']==['a']\\ndef test_opaque(tmp_path,monkeypatch):\\n    def fail(p):raise AssertionError('nao deve ler indice')\\n    monkeypatch.setattr(m.pak_indice,'listar',fail,raising=False)\\n    for enc,frozen in [(True,False),(False,True)]:\\n        p=fixture(tmp_path/'x',9,222,enc,frozen);r=m.resumir(p);assert not r['suportado'] and r['nomes'] is None and r['cifrada']==enc and r['congelado']==frozen\\n\\ndef test_hash(tmp_path):\\n    p=fixture(tmp_path/'x',8,189);b=bytearray(p.read_bytes());b[0]=88;p.write_bytes(b)\\n    with pytest.raises(ValueError):m.resumir(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m03_pak_variantes.py>', 'exec'), _ns)\n_f = _ns['test_hash']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M03-PSARC-LZMA",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/psarc_lzma.py",
+   "contexto": [],
+   "funcao": "listar",
+   "descricao": "Implementar dc.psarc_lzma para satisfazer o oráculo importado tests/test_m03_psarc_lzma.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_lzma do oráculo importado passa",
+    "test_bad do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s,lzma\\nimport pytest\\nfrom dc import psarc_lzma as m\\ndef fixture(p,bad=False):\\n    names=b'a.bin\\\\n';raw=b'X'*256;comp=lzma.compress(raw,format=lzma.FORMAT_ALONE);comp=comp[:-1] if bad else comp;end=32+60+2;pos=end\\n    r=lambda i,x,o:bytes(16)+s.pack('>I',i)+x.to_bytes(5,'big')+o.to_bytes(5,'big')\\n    p.write_bytes(s.pack('>4sI4sIIIII',b'PSAR',0x10004,b'lzma',end,30,2,256,0)+r(0,len(names),pos)+r(1,len(raw),pos+len(names))+bytes([len(names),len(comp)])+names+comp);return p\\ndef test_lzma(tmp_path):\\n    p=fixture(tmp_path/'x');o=tmp_path/'o';before=p.read_bytes();assert m.listar(p)[0]['suportado'];m.extrair(p,'a.bin',o);assert o.read_bytes()==b'X'*256 and p.read_bytes()==before\\n    with pytest.raises(FileExistsError):m.extrair(p,'a.bin',o)\\ndef test_bad(tmp_path):\\n    p=fixture(tmp_path/'x',True);o=tmp_path/'o'\\n    with pytest.raises(ValueError):m.extrair(p,'a.bin',o)\\n    assert not o.exists()\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m03_psarc_lzma.py>', 'exec'), _ns)\n_f = _ns['test_lzma']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s,lzma\\nimport pytest\\nfrom dc import psarc_lzma as m\\ndef fixture(p,bad=False):\\n    names=b'a.bin\\\\n';raw=b'X'*256;comp=lzma.compress(raw,format=lzma.FORMAT_ALONE);comp=comp[:-1] if bad else comp;end=32+60+2;pos=end\\n    r=lambda i,x,o:bytes(16)+s.pack('>I',i)+x.to_bytes(5,'big')+o.to_bytes(5,'big')\\n    p.write_bytes(s.pack('>4sI4sIIIII',b'PSAR',0x10004,b'lzma',end,30,2,256,0)+r(0,len(names),pos)+r(1,len(raw),pos+len(names))+bytes([len(names),len(comp)])+names+comp);return p\\ndef test_lzma(tmp_path):\\n    p=fixture(tmp_path/'x');o=tmp_path/'o';before=p.read_bytes();assert m.listar(p)[0]['suportado'];m.extrair(p,'a.bin',o);assert o.read_bytes()==b'X'*256 and p.read_bytes()==before\\n    with pytest.raises(FileExistsError):m.extrair(p,'a.bin',o)\\ndef test_bad(tmp_path):\\n    p=fixture(tmp_path/'x',True);o=tmp_path/'o'\\n    with pytest.raises(ValueError):m.extrair(p,'a.bin',o)\\n    assert not o.exists()\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m03_psarc_lzma.py>', 'exec'), _ns)\n_f = _ns['test_bad']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M03-STFS-MULTIBLOCO",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/stfs_multibloco.py",
+   "contexto": [],
+   "funcao": "listar",
+   "descricao": "Implementar dc.stfs_multibloco para satisfazer o oráculo importado tests/test_m03_stfs_multibloco.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_chain do oráculo importado passa",
+    "test_cycle do oráculo importado passa",
+    "test_truncado do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport pytest\\nfrom dc import stfs_multibloco as m\\nB=4096\\ndef fixture(p):\\n    b=bytearray(10*B);b[:4]=b'LIVE';s.pack_into('>I',b,0x340,4*B);b[0x379]=0x24;b[0x37b]=1;s.pack_into('<H',b,0x37c,2);b[0x37e:0x381]=(2).to_bytes(3,'little');b[4*B+2*24+21:4*B+2*24+24]=(4).to_bytes(3,'big');b[4*B+4*24+21:4*B+4*24+24]=b'\\\\xff'*3\\n    def rec(o,name,flags,parent,size,start):\\n        b[o:o+len(name)]=name;b[o+40]=flags|len(name);b[o+47:o+50]=start.to_bytes(3,'little');s.pack_into('>HI',b,o+50,parent,size)\\n    rec(7*B+64,b'd',128,65535,0,0);rec(9*B+128,b'f',0,1,10,8);p.write_bytes(b);return p\\ndef test_chain(tmp_path):\\n    p=fixture(tmp_path/'x');assert m.listar(p)==[dict(nome='d',diretorio=True,tamanho=0,bloco=0),dict(nome='d/f',diretorio=False,tamanho=10,bloco=8)]\\ndef test_cycle(tmp_path):\\n    p=fixture(tmp_path/'x');b=bytearray(p.read_bytes());b[4*B+2*24+21:4*B+2*24+24]=(2).to_bytes(3,'big');p.write_bytes(b)\\n    with pytest.raises(ValueError):m.listar(p)\\ndef test_truncado(tmp_path):\\n    p=fixture(tmp_path/'x');p.write_bytes(p.read_bytes()[:-1]);\\n    with pytest.raises(ValueError):m.listar(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m03_stfs_multibloco.py>', 'exec'), _ns)\n_f = _ns['test_chain']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport pytest\\nfrom dc import stfs_multibloco as m\\nB=4096\\ndef fixture(p):\\n    b=bytearray(10*B);b[:4]=b'LIVE';s.pack_into('>I',b,0x340,4*B);b[0x379]=0x24;b[0x37b]=1;s.pack_into('<H',b,0x37c,2);b[0x37e:0x381]=(2).to_bytes(3,'little');b[4*B+2*24+21:4*B+2*24+24]=(4).to_bytes(3,'big');b[4*B+4*24+21:4*B+4*24+24]=b'\\\\xff'*3\\n    def rec(o,name,flags,parent,size,start):\\n        b[o:o+len(name)]=name;b[o+40]=flags|len(name);b[o+47:o+50]=start.to_bytes(3,'little');s.pack_into('>HI',b,o+50,parent,size)\\n    rec(7*B+64,b'd',128,65535,0,0);rec(9*B+128,b'f',0,1,10,8);p.write_bytes(b);return p\\ndef test_chain(tmp_path):\\n    p=fixture(tmp_path/'x');assert m.listar(p)==[dict(nome='d',diretorio=True,tamanho=0,bloco=0),dict(nome='d/f',diretorio=False,tamanho=10,bloco=8)]\\ndef test_cycle(tmp_path):\\n    p=fixture(tmp_path/'x');b=bytearray(p.read_bytes());b[4*B+2*24+21:4*B+2*24+24]=(2).to_bytes(3,'big');p.write_bytes(b)\\n    with pytest.raises(ValueError):m.listar(p)\\ndef test_truncado(tmp_path):\\n    p=fixture(tmp_path/'x');p.write_bytes(p.read_bytes()[:-1]);\\n    with pytest.raises(ValueError):m.listar(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m03_stfs_multibloco.py>', 'exec'), _ns)\n_f = _ns['test_cycle']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import struct as s\\nimport pytest\\nfrom dc import stfs_multibloco as m\\nB=4096\\ndef fixture(p):\\n    b=bytearray(10*B);b[:4]=b'LIVE';s.pack_into('>I',b,0x340,4*B);b[0x379]=0x24;b[0x37b]=1;s.pack_into('<H',b,0x37c,2);b[0x37e:0x381]=(2).to_bytes(3,'little');b[4*B+2*24+21:4*B+2*24+24]=(4).to_bytes(3,'big');b[4*B+4*24+21:4*B+4*24+24]=b'\\\\xff'*3\\n    def rec(o,name,flags,parent,size,start):\\n        b[o:o+len(name)]=name;b[o+40]=flags|len(name);b[o+47:o+50]=start.to_bytes(3,'little');s.pack_into('>HI',b,o+50,parent,size)\\n    rec(7*B+64,b'd',128,65535,0,0);rec(9*B+128,b'f',0,1,10,8);p.write_bytes(b);return p\\ndef test_chain(tmp_path):\\n    p=fixture(tmp_path/'x');assert m.listar(p)==[dict(nome='d',diretorio=True,tamanho=0,bloco=0),dict(nome='d/f',diretorio=False,tamanho=10,bloco=8)]\\ndef test_cycle(tmp_path):\\n    p=fixture(tmp_path/'x');b=bytearray(p.read_bytes());b[4*B+2*24+21:4*B+2*24+24]=(2).to_bytes(3,'big');p.write_bytes(b)\\n    with pytest.raises(ValueError):m.listar(p)\\ndef test_truncado(tmp_path):\\n    p=fixture(tmp_path/'x');p.write_bytes(p.read_bytes()[:-1]);\\n    with pytest.raises(ValueError):m.listar(p)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m03_stfs_multibloco.py>', 'exec'), _ns)\n_f = _ns['test_truncado']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M04-BC3-ENCODER",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/bc3_encoder.py",
+   "contexto": [],
+   "funcao": "bloco",
+   "descricao": "Implementar dc.bc3_encoder para satisfazer o oráculo importado tests/test_m04_bc3_encoder.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_alpha do oráculo importado passa",
+    "test_constante do oráculo importado passa",
+    "test_imagem do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import bc3_encoder as m\\ndef test_alpha():\\n b=m.bloco(bytes([255,0,0,255]*8+[255,0,0,0]*8));assert b[:2]==bytes([255,0]);assert int.from_bytes(b[2:8],'little')==sum(1<<(3*i) for i in range(8,16));assert len(b)==16\\ndef test_constante():\\n b=m.bloco(bytes([0,0,0,120])*16);assert b[:8]==bytes([120,120])+bytes(6)\\ndef test_imagem():\\n assert len(m.imagem(bytes([1,2,3,0])*9,3,3))==16\\n with pytest.raises(ValueError):m.imagem(b'',1,1)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_bc3_encoder.py>', 'exec'), _ns)\n_f = _ns['test_alpha']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import bc3_encoder as m\\ndef test_alpha():\\n b=m.bloco(bytes([255,0,0,255]*8+[255,0,0,0]*8));assert b[:2]==bytes([255,0]);assert int.from_bytes(b[2:8],'little')==sum(1<<(3*i) for i in range(8,16));assert len(b)==16\\ndef test_constante():\\n b=m.bloco(bytes([0,0,0,120])*16);assert b[:8]==bytes([120,120])+bytes(6)\\ndef test_imagem():\\n assert len(m.imagem(bytes([1,2,3,0])*9,3,3))==16\\n with pytest.raises(ValueError):m.imagem(b'',1,1)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_bc3_encoder.py>', 'exec'), _ns)\n_f = _ns['test_constante']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import bc3_encoder as m\\ndef test_alpha():\\n b=m.bloco(bytes([255,0,0,255]*8+[255,0,0,0]*8));assert b[:2]==bytes([255,0]);assert int.from_bytes(b[2:8],'little')==sum(1<<(3*i) for i in range(8,16));assert len(b)==16\\ndef test_constante():\\n b=m.bloco(bytes([0,0,0,120])*16);assert b[:8]==bytes([120,120])+bytes(6)\\ndef test_imagem():\\n assert len(m.imagem(bytes([1,2,3,0])*9,3,3))==16\\n with pytest.raises(ValueError):m.imagem(b'',1,1)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_bc3_encoder.py>', 'exec'), _ns)\n_f = _ns['test_imagem']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M04-DDS-MIP-ENCODER",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/dds_mip_encoder.py",
+   "contexto": [],
+   "funcao": "gravar",
+   "descricao": "Implementar dc.dds_mip_encoder para satisfazer o oráculo importado tests/test_m04_dds_mip_encoder.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_overwrite do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import dds_mip_encoder as m\\nimport struct\\nfrom dc import dds_miniatura\\n@pytest.mark.parametrize('fmt,bs,cc',[('BC1',8,b'DXT1'),('BC3',16,b'DXT5')])\\ndef test_dds(tmp_path,fmt,bs,cc):\\n p,q=tmp_path/'a.dds',tmp_path/'a.png';r=m.gravar(bytes([255,0,0,255])*16,4,4,fmt,p);b=p.read_bytes();assert r['mips']==3 and len(b)==128+bs*3 and b[84:88]==cc and struct.unpack_from('<I',b,28)[0]==3;assert dds_miniatura.converter(p,q)['formato']==fmt;assert q.read_bytes()[:8]==b'\\\\x89PNG\\\\r\\\\n\\\\x1a\\\\n';assert struct.unpack_from('>II',q.read_bytes(),16)==(4,4)\\ndef test_overwrite(tmp_path):\\n p=tmp_path/'a.dds';p.write_bytes(b'old')\\n with pytest.raises(FileExistsError):m.gravar(bytes([0,0,0,255])*4,2,2,'BC1',p)\\n assert p.read_bytes()==b'old'\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_dds_mip_encoder.py>', 'exec'), _ns)\n_f = _ns['test_overwrite']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M04-MALHA-LOD",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/malha_lod.py",
+   "contexto": [],
+   "funcao": "reduzir",
+   "descricao": "Implementar dc.malha_lod para satisfazer o oráculo importado tests/test_m04_malha_lod.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_colapso do oráculo importado passa",
+    "test_limite do oráculo importado passa",
+    "test_bad do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import malha_lod as m\\ndef quad():return dict(vertices=[(0,0,0),(1,0,0),(1,1,0),(0,1,0)],faces=[(0,1,2),(0,2,3)])\\ndef test_colapso():\\n r=m.reduzir(quad(),1,.5);assert r['atingiu'] and len(r['faces'])==1 and len(r['vertices'])==3 and r['erro']==.5;assert (.5,0,0) in r['vertices']\\ndef test_limite():\\n r=m.reduzir(quad(),1,.49);assert not r['atingiu'] and len(r['faces'])==2 and r['erro']==0\\ndef test_bad():\\n with pytest.raises(ValueError):m.reduzir(quad(),0,1)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_malha_lod.py>', 'exec'), _ns)\n_f = _ns['test_colapso']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import malha_lod as m\\ndef quad():return dict(vertices=[(0,0,0),(1,0,0),(1,1,0),(0,1,0)],faces=[(0,1,2),(0,2,3)])\\ndef test_colapso():\\n r=m.reduzir(quad(),1,.5);assert r['atingiu'] and len(r['faces'])==1 and len(r['vertices'])==3 and r['erro']==.5;assert (.5,0,0) in r['vertices']\\ndef test_limite():\\n r=m.reduzir(quad(),1,.49);assert not r['atingiu'] and len(r['faces'])==2 and r['erro']==0\\ndef test_bad():\\n with pytest.raises(ValueError):m.reduzir(quad(),0,1)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_malha_lod.py>', 'exec'), _ns)\n_f = _ns['test_limite']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import malha_lod as m\\ndef quad():return dict(vertices=[(0,0,0),(1,0,0),(1,1,0),(0,1,0)],faces=[(0,1,2),(0,2,3)])\\ndef test_colapso():\\n r=m.reduzir(quad(),1,.5);assert r['atingiu'] and len(r['faces'])==1 and len(r['vertices'])==3 and r['erro']==.5;assert (.5,0,0) in r['vertices']\\ndef test_limite():\\n r=m.reduzir(quad(),1,.49);assert not r['atingiu'] and len(r['faces'])==2 and r['erro']==0\\ndef test_bad():\\n with pytest.raises(ValueError):m.reduzir(quad(),0,1)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_malha_lod.py>', 'exec'), _ns)\n_f = _ns['test_bad']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M04-MALHA-LOOP",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/malha_loop.py",
+   "contexto": [],
+   "funcao": "subdividir",
+   "descricao": "Implementar dc.malha_loop para satisfazer o oráculo importado tests/test_m04_malha_loop.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_boundary do oráculo importado passa",
+    "test_interior do oráculo importado passa",
+    "test_bad do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import malha_loop as m\\ndef test_boundary():\\n r=m.subdividir(dict(vertices=[(0,0,0),(2,0,0),(0,2,0)],faces=[(0,1,2)]));assert len(r['vertices'])==6 and len(r['faces'])==4;assert r['vertices'][0]==(.25,.25,0) and r['vertices'][3]==(1,0,0);assert r['faces']==[(0,3,4),(1,5,3),(2,4,5),(3,5,4)]\\ndef test_interior():\\n r=m.subdividir(dict(vertices=[(0,0,0),(2,0,0),(0,2,0),(0,0,2)],faces=[(0,2,1),(0,1,3),(1,2,3),(2,0,3)]));assert len(r['vertices'])==10 and len(r['faces'])==16 and r['vertices'][4]==(.75,.25,.25)\\ndef test_bad():\\n with pytest.raises(ValueError):m.subdividir(dict(vertices=[(0,0,0)],faces=[]))\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_malha_loop.py>', 'exec'), _ns)\n_f = _ns['test_boundary']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import malha_loop as m\\ndef test_boundary():\\n r=m.subdividir(dict(vertices=[(0,0,0),(2,0,0),(0,2,0)],faces=[(0,1,2)]));assert len(r['vertices'])==6 and len(r['faces'])==4;assert r['vertices'][0]==(.25,.25,0) and r['vertices'][3]==(1,0,0);assert r['faces']==[(0,3,4),(1,5,3),(2,4,5),(3,5,4)]\\ndef test_interior():\\n r=m.subdividir(dict(vertices=[(0,0,0),(2,0,0),(0,2,0),(0,0,2)],faces=[(0,2,1),(0,1,3),(1,2,3),(2,0,3)]));assert len(r['vertices'])==10 and len(r['faces'])==16 and r['vertices'][4]==(.75,.25,.25)\\ndef test_bad():\\n with pytest.raises(ValueError):m.subdividir(dict(vertices=[(0,0,0)],faces=[]))\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_malha_loop.py>', 'exec'), _ns)\n_f = _ns['test_interior']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import malha_loop as m\\ndef test_boundary():\\n r=m.subdividir(dict(vertices=[(0,0,0),(2,0,0),(0,2,0)],faces=[(0,1,2)]));assert len(r['vertices'])==6 and len(r['faces'])==4;assert r['vertices'][0]==(.25,.25,0) and r['vertices'][3]==(1,0,0);assert r['faces']==[(0,3,4),(1,5,3),(2,4,5),(3,5,4)]\\ndef test_interior():\\n r=m.subdividir(dict(vertices=[(0,0,0),(2,0,0),(0,2,0),(0,0,2)],faces=[(0,2,1),(0,1,3),(1,2,3),(2,0,3)]));assert len(r['vertices'])==10 and len(r['faces'])==16 and r['vertices'][4]==(.75,.25,.25)\\ndef test_bad():\\n with pytest.raises(ValueError):m.subdividir(dict(vertices=[(0,0,0)],faces=[]))\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_malha_loop.py>', 'exec'), _ns)\n_f = _ns['test_bad']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M04-MALHA-TANGENTES",
+   "plataforma": "outros",
+   "marco": 15,
+   "modulo": "dc/malha_tangentes.py",
+   "contexto": [],
+   "funcao": "tangentes",
+   "descricao": "Implementar dc.malha_tangentes para satisfazer o oráculo importado tests/test_m04_malha_tangentes.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_t do oráculo importado passa",
+    "test_mirror do oráculo importado passa",
+    "test_degen do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = 'import pytest\\nfrom dc import malha_tangentes as m\\ndef tri():return dict(vertices=[(0,0,0),(1,0,0),(0,1,0)],faces=[(0,1,2)])\\ndef test_t():assert m.tangentes(tri(),[(0,0),(1,0),(0,1)])==[(1,0,0,1)]*3\\ndef test_mirror():assert m.tangentes(tri(),[(0,0),(1,0),(0,-1)])==[(1,0,0,-1)]*3\\ndef test_degen():\\n assert m.tangentes(tri(),[(0,0)]*3)==[(0,0,0,1)]*3\\n with pytest.raises(ValueError):m.tangentes(tri(),[])\\n'\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_malha_tangentes.py>', 'exec'), _ns)\n_f = _ns['test_t']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = 'import pytest\\nfrom dc import malha_tangentes as m\\ndef tri():return dict(vertices=[(0,0,0),(1,0,0),(0,1,0)],faces=[(0,1,2)])\\ndef test_t():assert m.tangentes(tri(),[(0,0),(1,0),(0,1)])==[(1,0,0,1)]*3\\ndef test_mirror():assert m.tangentes(tri(),[(0,0),(1,0),(0,-1)])==[(1,0,0,-1)]*3\\ndef test_degen():\\n assert m.tangentes(tri(),[(0,0)]*3)==[(0,0,0,1)]*3\\n with pytest.raises(ValueError):m.tangentes(tri(),[])\\n'\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_malha_tangentes.py>', 'exec'), _ns)\n_f = _ns['test_mirror']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = 'import pytest\\nfrom dc import malha_tangentes as m\\ndef tri():return dict(vertices=[(0,0,0),(1,0,0),(0,1,0)],faces=[(0,1,2)])\\ndef test_t():assert m.tangentes(tri(),[(0,0),(1,0),(0,1)])==[(1,0,0,1)]*3\\ndef test_mirror():assert m.tangentes(tri(),[(0,0),(1,0),(0,-1)])==[(1,0,0,-1)]*3\\ndef test_degen():\\n assert m.tangentes(tri(),[(0,0)]*3)==[(0,0,0,1)]*3\\n with pytest.raises(ValueError):m.tangentes(tri(),[])\\n'\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_malha_tangentes.py>', 'exec'), _ns)\n_f = _ns['test_degen']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M04-PS2-GS-SWIZZLE",
+   "plataforma": "ps2",
+   "marco": 15,
+   "modulo": "dc/ps2_gs_swizzle.py",
+   "contexto": [],
+   "funcao": "deswizzle",
+   "descricao": "Implementar dc.ps2_gs_swizzle para satisfazer o oráculo importado tests/test_m04_ps2_gs_swizzle.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_ct32 do oráculo importado passa",
+    "test_t8 do oráculo importado passa",
+    "test_t4 do oráculo importado passa",
+    "test_invalido do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import ps2_gs_swizzle as m\\nimport struct\\ndef test_ct32():\\n b=struct.pack('<2048I',*range(2048));r=struct.unpack('<2048I',m.deswizzle(b,64,32,'PSMCT32'));assert r[:10]==(0,1,4,5,8,9,12,13,64,65);assert r[64]==2 and r[8*64]==128 and len(set(r))==2048\\ndef test_t8():\\n b=bytes(range(256))*32;r=m.deswizzle(b,128,64,'PSMT8');assert list(r[:16])==[0,4,16,20,32,36,48,52,2,6,18,22,34,38,50,54];assert list(r[256:264])==[33,37,49,53,1,5,17,21];assert r[4*128]==96\\ndef test_t4():\\n b=bytearray(8192);b[0]=0x21;b[4]=0x43;b[32]=0x65;b[1]=0x87;r=m.deswizzle(bytes(b),128,128,'PSMT4');assert (r[0],r[1],r[4],r[8],r[2*128+4])==(1,3,5,7,2);assert len(r)==16384\\ndef test_invalido():\\n with pytest.raises(ValueError):m.deswizzle(b'0'*8192,32,32,'PSMCT32')\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_ps2_gs_swizzle.py>', 'exec'), _ns)\n_f = _ns['test_ct32']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import ps2_gs_swizzle as m\\nimport struct\\ndef test_ct32():\\n b=struct.pack('<2048I',*range(2048));r=struct.unpack('<2048I',m.deswizzle(b,64,32,'PSMCT32'));assert r[:10]==(0,1,4,5,8,9,12,13,64,65);assert r[64]==2 and r[8*64]==128 and len(set(r))==2048\\ndef test_t8():\\n b=bytes(range(256))*32;r=m.deswizzle(b,128,64,'PSMT8');assert list(r[:16])==[0,4,16,20,32,36,48,52,2,6,18,22,34,38,50,54];assert list(r[256:264])==[33,37,49,53,1,5,17,21];assert r[4*128]==96\\ndef test_t4():\\n b=bytearray(8192);b[0]=0x21;b[4]=0x43;b[32]=0x65;b[1]=0x87;r=m.deswizzle(bytes(b),128,128,'PSMT4');assert (r[0],r[1],r[4],r[8],r[2*128+4])==(1,3,5,7,2);assert len(r)==16384\\ndef test_invalido():\\n with pytest.raises(ValueError):m.deswizzle(b'0'*8192,32,32,'PSMCT32')\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_ps2_gs_swizzle.py>', 'exec'), _ns)\n_f = _ns['test_t8']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import ps2_gs_swizzle as m\\nimport struct\\ndef test_ct32():\\n b=struct.pack('<2048I',*range(2048));r=struct.unpack('<2048I',m.deswizzle(b,64,32,'PSMCT32'));assert r[:10]==(0,1,4,5,8,9,12,13,64,65);assert r[64]==2 and r[8*64]==128 and len(set(r))==2048\\ndef test_t8():\\n b=bytes(range(256))*32;r=m.deswizzle(b,128,64,'PSMT8');assert list(r[:16])==[0,4,16,20,32,36,48,52,2,6,18,22,34,38,50,54];assert list(r[256:264])==[33,37,49,53,1,5,17,21];assert r[4*128]==96\\ndef test_t4():\\n b=bytearray(8192);b[0]=0x21;b[4]=0x43;b[32]=0x65;b[1]=0x87;r=m.deswizzle(bytes(b),128,128,'PSMT4');assert (r[0],r[1],r[4],r[8],r[2*128+4])==(1,3,5,7,2);assert len(r)==16384\\ndef test_invalido():\\n with pytest.raises(ValueError):m.deswizzle(b'0'*8192,32,32,'PSMCT32')\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_ps2_gs_swizzle.py>', 'exec'), _ns)\n_f = _ns['test_t4']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import ps2_gs_swizzle as m\\nimport struct\\ndef test_ct32():\\n b=struct.pack('<2048I',*range(2048));r=struct.unpack('<2048I',m.deswizzle(b,64,32,'PSMCT32'));assert r[:10]==(0,1,4,5,8,9,12,13,64,65);assert r[64]==2 and r[8*64]==128 and len(set(r))==2048\\ndef test_t8():\\n b=bytes(range(256))*32;r=m.deswizzle(b,128,64,'PSMT8');assert list(r[:16])==[0,4,16,20,32,36,48,52,2,6,18,22,34,38,50,54];assert list(r[256:264])==[33,37,49,53,1,5,17,21];assert r[4*128]==96\\ndef test_t4():\\n b=bytearray(8192);b[0]=0x21;b[4]=0x43;b[32]=0x65;b[1]=0x87;r=m.deswizzle(bytes(b),128,128,'PSMT4');assert (r[0],r[1],r[4],r[8],r[2*128+4])==(1,3,5,7,2);assert len(r)==16384\\ndef test_invalido():\\n with pytest.raises(ValueError):m.deswizzle(b'0'*8192,32,32,'PSMCT32')\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m04_ps2_gs_swizzle.py>', 'exec'), _ns)\n_f = _ns['test_invalido']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "ORC-M05-PS3-SELF-SEGMENTOS",
+   "plataforma": "ps3",
+   "marco": 15,
+   "modulo": "dc/ps3_self_segmentos.py",
+   "contexto": [],
+   "funcao": "listar",
+   "descricao": "Implementar dc.ps3_self_segmentos para satisfazer o oráculo importado tests/test_m05_ps3_self_segmentos.py (independente: escrito antes, fora do executor). O código do oráculo, nas âncoras, é a especificação: funções, contratos de retorno e erros esperados. Se o módulo já existe, preserve o que ele já faz (o oráculo inclui regressões).",
+   "criterios": [
+    "test_segmentos do oráculo importado passa"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import ps3_self_segmentos as m\\nimport struct\\ndef test_segmentos(tmp_path):\\n p=tmp_path/'x.self';e=bytearray(64);e[:7]=bytes([127])+b'ELF'+bytes([2,2,1]);struct.pack_into('>HH',e,54,56,1)\\n p.write_bytes(struct.pack('>4sIHHIQQ',b'SCE'+bytes(1),2,0,1,0,208,10)+struct.pack('>10Q',3,0,112,0,0,176,0,0,0,0)+e+struct.pack('>QQIIQ',208,10,2,0,1)+bytes(10))\\n assert m.listar(p,208)==[dict(offset=208,tamanho=10,compressao=2,flag_cifragem=1)]\\n with pytest.raises(ValueError):m.listar(p,207)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m05_ps3_self_segmentos.py>', 'exec'), _ns)\n_f = _ns['test_segmentos']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
   }
  ]
 }
