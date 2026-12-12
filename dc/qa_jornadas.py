@@ -62,8 +62,12 @@ def _jornadas(paths):
 
     @j("android", "capa do jogo carrega como imagem")
     def _():
-        cod, r = api.rotear(paths, "GET", "/v1/play/imagem?" + urllib.parse.urlencode({"titulo": "Devil Kings", "tipo": "capa"}), None, "deck")
-        assert cod == 200, f"capa {cod}"
+        import urllib.request  # pelo servidor HTTP de verdade, como o app pede (a imagem não passa pelo roteador JSON)
+        rq = urllib.request.Request("http://127.0.0.1:8766/v1/play/imagem?" + urllib.parse.urlencode(
+            {"titulo": "Devil Kings", "tipo": "capa"}), headers={"X-DC-Local": "1"})
+        with urllib.request.urlopen(rq, timeout=40) as resp:
+            assert resp.status == 200 and resp.headers.get_content_type().startswith("image/"), resp.headers.get_content_type()
+            assert len(resp.read()) > 2000, "imagem vazia"
 
     @j("avancado", "jogo instalado aparece na busca como seu")
     def _():
@@ -73,7 +77,7 @@ def _jornadas(paths):
             return "biblioteca vazia: jornada não se aplica"
         alvo = lib[0]["titulo"]
         cod, r = _play(paths, "/v1/play/buscar", {"q": alvo})
-        assert cod == 200 and any(i.get("tem") for i in r["itens"]), f"'{alvo}' instalado não veio como seu"
+        assert cod == 200 and any(str(i.get("ref", "")).startswith("lib:") for i in r["itens"]), f"'{alvo}' da biblioteca não veio como seu"
 
     @j("deck", "início do Play monta fileiras")
     def _():
