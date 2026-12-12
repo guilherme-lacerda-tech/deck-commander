@@ -1,0 +1,1 @@
+inspecionar_arquivo(arquivo, *, identificar=None, importar=None) deve capturar JSON de inspecionar_v2.main, retornar dict normalizado sem imprimir. Deve rotear ps3_disc_candidate para dc.ps3_disco.info. Não deve lançar exceções nem poluir stdout. Regressão: test_real_m03_acervo.py::test_real_ascension_iso e test_real_ascension_pkg devem continuar passando.

@@ -383,7 +383,12 @@ function renderPagina(j) {
     aviso(r.texto || r.erro || "ok", !r.ok);
   } }, "Baixar nos marcados");
   const temAlgumPode = (j.destinos || []).some((d) => d.estado === "pode");
-  const secDestinos = j.destinos ? el("div", { class: "secao" }, el("h3", null, "Baixar em…"),
+  // mesmo jogo em várias plataformas (Wikidata): começa na original, troca aqui (12/12)
+  const plats = (j.plataformas || []).length > 1 ? el("div", { class: "chips", style: "margin-bottom:.6em" },
+    el("span", { class: "apoio", style: "align-self:center" }, "Plataforma:"),
+    j.plataformas.map((pl) => el("button", { class: "chip f" + (pl.console === j.console ? " on" : ""),
+      onclick: () => { if (pl.console !== j.console) abrirPaginaSemVolta(Object.assign({}, j, { console: pl.console })); } }, pl.nome))) : null;
+  const secDestinos = j.destinos ? el("div", { class: "secao" }, el("h3", null, "Baixar em…"), plats,
     el("div", { class: "chips" }, dest), comoTxt,
     temAlgumPode ? el("div", { class: "botoes", style: "margin-top:.8em" }, botaoBaixar) : null) : null;
   const estadoCel = APP && j.chave && APP.noCelular ? APP.noCelular(j.chave) : "";
@@ -422,7 +427,8 @@ function renderPagina(j) {
     native.replaceChildren(...dobra("Port nativo", el("div", null, dados.projetos.map(projeto))));
   };
   function mostrarFontes(r) {
-    fontes.replaceChildren(el("h3", null, r.resultados.length ? "Onde baixar" : "Nenhuma fonte encontrou este jogo"),
+    fontes.replaceChildren(el("h3", null, r.resultados.length ? "Onde baixar" : "Nenhuma fonte autorizada sua tem este jogo"),
+      r.resultados.length ? null : el("p", { class: "apoio" }, "O jogo roda no aparelho; o que falta é o arquivo. Coloque seu dump (ou o link autorizado) no acervo do PC e ele aparece aqui."),
       r.fontes ? el("p", { class: "apoio" }, r.fontes) : null,
       r.traducao ? el("p", { class: "apoio" }, r.traducao) : null,
       el("div", { class: "lista-fontes" }, r.resultados.slice(0, 15).map((x) => el("button", { class: "item f",

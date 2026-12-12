@@ -128,10 +128,10 @@ def sobre(titulo: str, abrir=None, avisar_rede: bool = False) -> dict | None:
     """{"texto", "fonte", "url"} da Wikipédia (pt, senão en). Só aceita página descrita como jogo."""
     termo = nome_bonito(titulo)
     rede_caiu = False
-    for lang, extra in (("pt", " jogo eletrônico"), ("en", " video game")):
+    for lang, extra in (("pt", " jogo eletrônico"), ("en", " video game"), ("en", "")):
         try:
             busca = json.loads(_get(f"https://{lang}.wikipedia.org/w/rest.php/v1/search/page?"
-                                    + urllib.parse.urlencode({"q": termo + extra, "limit": 3}), abrir))
+                                    + urllib.parse.urlencode({"q": termo + extra, "limit": 5}), abrir))
             import difflib
             pags = sorted(busca.get("pages", []), key=lambda pg: -difflib.SequenceMatcher(
                 None, _norm(pg.get("title") or pg["key"].replace("_", " ")), _norm(termo)).ratio())
@@ -155,6 +155,110 @@ def sobre(titulo: str, abrir=None, avisar_rede: bool = False) -> dict | None:
     if avisar_rede and rede_caiu:
         raise OSError("sem resposta da Wikipédia")  # quem coleta não confunde "sem internet" com "não existe"
     return None
+
+
+# Wikidata P400 (plataforma) -> console do Commander, pelo nome em inglês (sem depender de QIDs decorados)
+PLATAFORMAS = {"playstation 2": "ps2", "playstation": "psx", "playstation portable": "psp", "playstation 3": "ps3",
+               "game boy advance": "gba", "game boy": "gb", "game boy color": "gbc", "nintendo entertainment system": "nes",
+               "family computer": "nes", "super nintendo entertainment system": "snes", "super famicom": "snes",
+               "nintendo 64": "n64", "nintendo ds": "nds", "nintendo 3ds": "3ds", "nintendo gamecube": "gc", "wii": "wii",
+               "wii u": "wiiu", "nintendo switch": "switch", "nintendo switch 2": "switch2", "sega genesis": "genesis",
+               "mega drive": "genesis", "master system": "mastersystem", "sega saturn": "saturn", "dreamcast": "dreamcast",
+               "xbox": "xbox", "xbox 360": "x360", "microsoft windows": "pc", "playstation 4": "ps4", "playstation vita": "vita"}
+ERA = ["nes", "mastersystem", "genesis", "gb", "snes", "saturn", "psx", "n64", "gbc", "dreamcast", "ps2", "gba", "gc",
+       "xbox", "nds", "psp", "x360", "wii", "ps3", "3ds", "vita", "wiiu", "ps4", "switch", "switch2", "pc"]
+_DESC_JOGO = re.compile(r"\b(video ?game|videogame|game|jogo|videojogo)\b", re.I)
+_SEM_PAREN = re.compile(r"\s*\([^)]*(video ?game|jogo)[^)]*\)$", re.I)
+_ROMANOS = {"2": "ii", "3": "iii", "4": "iv", "5": "v", "6": "vi", "7": "vii", "8": "viii", "9": "ix", "10": "x"}
+
+
+def _comparavel(t: str) -> str:
+    """"Soul Calibur 2" == "Soulcalibur II": sem espaços/pontuação e com números romanos."""
+    return "".join(_ROMANOS.get(w, w) for w in re.findall(r"[a-z0-9]+", _norm(t)))
+
+
+_DESC_NAO = re.compile(r"\b(series|série|franchise|franquia|character|personagem|film|filme|novel|board game|card game|"
+                       r"jogo de tabuleiro|soundtrack|album|company|empresa|developer|desenvolvedora)\b", re.I)
+
+
+def identificar(paths, termo: str, abrir=None, agora: float | None = None, so_cache: bool = False) -> dict | None:
+    """Que jogo é esse nome? {"titulo", "qid", "consoles", "ano", "texto", "fonte", "url", "capa_url"}.
+    Falha real 12/12: "devil king" (Devil Kings, PS2 2005) virava página sem plataforma = "não roda", botões apagados.
+    A busca com o sufixo " video game" escondia o jogo; agora busca o nome puro e filtra pela descrição da página.
+    Só aceita página descrita como jogo e com nome parecido: desconhecido continua desconhecido (None)."""
+    import difflib
+    agora = agora or time.time()
+    alvo = _norm(nome_bonito(termo))
+    if len(alvo) < 2:
+        return None
+    arq = _cache(paths, "id|" + alvo)
+    try:
+        c = json.loads(arq.read_text("utf-8"))
+        if agora - c["em"] < (CACHE_S if c["r"] else 86400):
+            return c["r"]
+    except (OSError, ValueError, KeyError):
+        pass
+    if so_cache:
+        return None
+    achado, caiu = None, False
+    for lang in ("en", "pt"):
+        try:
+            cands = []
+            for q in (nome_bonito(termo), nome_bonito(termo) + (" video game" if lang == "en" else " jogo")):
+                b = json.loads(_get(f"https://{lang}.wikipedia.org/w/rest.php/v1/search/page?"
+                                    + urllib.parse.urlencode({"q": q, "limit": 8}), abrir))
+                for pg in b.get("pages", []):
+                    desc = pg.get("description") or ""
+                    if not _DESC_JOGO.search(desc) or _DESC_NAO.search(desc):
+                        continue
+                    nome = _norm(_SEM_PAREN.sub("", pg.get("title") or ""))
+                    a, n = _comparavel(alvo), _comparavel(nome)
+                    nota = 1.0 if a == n else difflib.SequenceMatcher(None, n, a).ratio()
+                    if nota < 0.9 and len(a) >= 8 and a in n:
+                        nota = 0.86  # "zelda ocarina of time" dentro de "The Legend of Zelda: Ocarina of Time"
+                    if nota >= 0.9:
+                        ano = re.search(r"\b(19[7-9]\d|20[0-4]\d)\b", desc + " " + (pg.get("title") or ""))
+                        # empate: o original antes do remake (RE4 2005 x 2023), que é o que se emula
+                        cands.append((round(nota, 2), -int(ano.group(1)) if ano else -9999, pg["key"]))
+            if not cands:
+                continue
+            key = max(cands)[2]
+            r = json.loads(_get(f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(key, safe=""), abrir))
+            achado = {"titulo": _SEM_PAREN.sub("", r.get("title") or key.replace("_", " ")),
+                      "qid": r.get("wikibase_item"), "texto": (r.get("extract") or "")[:900], "consoles": [], "ano": None,
+                      "fonte": "Wikipédia" if lang == "pt" else "Wikipédia (inglês)",
+                      "url": (r.get("content_urls") or {}).get("desktop", {}).get("page"),
+                      "capa_url": (r.get("originalimage") or r.get("thumbnail") or {}).get("source")}
+            break
+        except OSError:
+            caiu = True
+        except (ValueError, KeyError):
+            continue
+    if achado and achado["qid"]:
+        try:
+            ent = json.loads(_get("https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(
+                {"action": "wbgetentities", "ids": achado["qid"], "props": "claims", "format": "json"}), abrir))
+            cl = ent["entities"][achado["qid"]]["claims"]
+            plats = [c["mainsnak"]["datavalue"]["value"]["id"] for c in cl.get("P400", []) if c["mainsnak"].get("datavalue")][:20]
+            anos = [c["mainsnak"]["datavalue"]["value"]["time"][1:5] for c in cl.get("P577", []) if c["mainsnak"].get("datavalue")]
+            achado["ano"] = min(anos) if anos else None
+            if plats:
+                lb = json.loads(_get("https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(
+                    {"action": "wbgetentities", "ids": "|".join(plats), "props": "labels", "languages": "en|mul", "format": "json"}), abrir))
+                for q in plats:
+                    lbs = lb["entities"].get(q, {}).get("labels") or {}
+                    nome = (lbs.get("en") or lbs.get("mul") or {}).get("value", "").casefold()
+                    cod = PLATAFORMAS.get(nome)
+                    if cod and cod not in achado["consoles"]:
+                        achado["consoles"].append(cod)
+        except (OSError, ValueError, KeyError):
+            caiu = True
+    if achado:  # plataforma original primeiro (Devil Kings: PS2 antes do relançamento no PS3)
+        achado["consoles"].sort(key=lambda c: ERA.index(c) if c in ERA else len(ERA))
+    if achado is None and caiu:
+        return None  # sem internet: não grava "não existe"
+    arq.write_text(json.dumps({"em": agora, "r": achado}, ensure_ascii=False), "utf-8")
+    return achado
 
 
 def capa(paths, titulo: str, fetch=None) -> str | None:

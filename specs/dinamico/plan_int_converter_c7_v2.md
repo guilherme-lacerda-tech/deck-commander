@@ -1,0 +1,1 @@
+Teste de função que calcula média móvel de 3 elementos. Função deve ignorar valores negativos. Casos limite: lista vazia retorna None, apenas negativos retorna None. Valores válidos: [1,2,3] -> 2.0, [1,2,3,4] -> 3.0.

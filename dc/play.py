@@ -124,7 +124,9 @@ def onde_roda(console: str | None) -> dict:
     from . import dispositivos as D
     niveis = {a: D.compatibilidade(a, console)[0] for a in ("deck", "rg505", "celular")}
     sim = [a for a, n in niveis.items() if n in ("bom", "varia")]
-    if not sim:
+    if not console:
+        rotulo = "Plataforma não identificada"  # falta de dado não é incompatibilidade (12/12)
+    elif not sim:
         rotulo = "Não roda nos seus aparelhos" if console != "pc" else "PC (streaming)"
     elif sim == ["deck"]:
         rotulo = "Só Steam Deck"
@@ -303,7 +305,17 @@ def _wikidata(qid: str, abrir=None) -> dict:
 def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, fetch=None, com_rede: bool = True) -> dict:
     """Página do jogo: dados do catálogo + onde está + ações reais deste aparelho + seu estado/avaliação."""
     # com_rede=False: só o que já está guardado (a página abre na hora; o segundo pedido completa)
+    ident = None
+    if ref.startswith("busca:"):
+        # fora da biblioteca: descobre o jogo de verdade (nome, plataforma, ano) antes de dizer onde roda
+        ident = V.identificar(paths, titulo, abrir, so_cache=not com_rede)
+        if ident:
+            titulo = ident["titulo"]
+            if not console and ident["consoles"]:
+                console = ident["consoles"][0]  # a original; a página deixa trocar
     d = V.detalhes(paths, ref, titulo, console, abrir=abrir, fetch=fetch, com_capa=False, rede=com_rede)
+    if ident and not d.get("sobre") and ident.get("texto"):
+        d["sobre"] = {k: ident.get(k) for k in ("texto", "fonte", "url", "qid")}
     chave = ref[4:] if ref.startswith("lib:") else None
     bib = U.biblioteca(paths)
     x = next((b for b in bib if b["chave"] == chave), None) if chave else None
@@ -352,7 +364,9 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
             "destinos": destinos(paths, x, gid, ref, console or (x and x["console"])),
             "roda": onde_roda(console or (x and x["console"])),
             "estados": ESTADOS_PLAY, "avaliacoes": AVALIACOES, "motivos": MOTIVOS,
-            "horas": None, "completo": com_rede or bool(d.get("sobre"))}
+            "horas": None, "completo": com_rede or bool(d.get("sobre")),
+            "plataformas": [{"console": c, "nome": _rotulo(c)} for c in (ident or {}).get("consoles", [])],
+            "ano": (ident or {}).get("ano")}
 
 
 def _vai_pro_celular(x: dict | None) -> bool:
@@ -382,18 +396,25 @@ def destinos(paths, x: dict | None, gid: str | None, ref: str, console: str | No
     elif no_pc:
         out.append({"id": "deck", "nome": "Steam Deck", "estado": "pode", "como": "Cópia do PC"})
     elif c_deck in DECK_CONSOLES:
-        out.append({"id": "deck", "nome": "Steam Deck", "estado": "pode", "como": "Baixa pelas fontes do bot (você escolhe a fonte)"})
+        out.append({"id": "deck", "nome": "Steam Deck", "estado": "pode",
+                    "como": "Roda no Deck; procuro o jogo nas suas fontes (acervo e fontes configuradas) e você escolhe"})
+    elif not c:
+        out.append({"id": "deck", "nome": "Steam Deck", "estado": "nao", "como": "Plataforma não identificada (falta dado, não é incompatibilidade)"})
     else:
-        out.append({"id": "deck", "nome": "Steam Deck", "estado": "nao", "como": "Sem console conhecido para o Deck"})
+        out.append({"id": "deck", "nome": "Steam Deck", "estado": "nao", "como": f"Sem emulador de {_rotulo(c)} no Deck"})
     if "rg505" in em:
         out.append({"id": "rg505", "nome": "RG505", "estado": "tem", "como": "Já está no RG505"})
+    elif not c:
+        out.append({"id": "rg505", "nome": "RG505", "estado": "nao", "como": "Plataforma não identificada"})
     elif onde_roda(c)["niveis"]["rg505"] not in ("bom", "varia"):
         out.append({"id": "rg505", "nome": "RG505", "estado": "nao", "como": f"O RG505 não roda {_rotulo(c) or 'esse jogo'}"})
     elif gid:
         out.append({"id": "rg505", "nome": "RG505", "estado": "pode", "como": "Cópia do Deck (o PC copia, com o RG505 ligado)"})
     else:
         out.append({"id": "rg505", "nome": "RG505", "estado": "pode", "como": "Baixa no Deck e depois copia para o RG505"})
-    if onde_roda(c)["niveis"]["celular"] not in ("bom", "varia"):
+    if not c:
+        out.append({"id": "celular", "nome": "Celular", "estado": "nao", "como": "Plataforma não identificada"})
+    elif onde_roda(c)["niveis"]["celular"] not in ("bom", "varia"):
         out.append({"id": "celular", "nome": "Celular", "estado": "nao", "como": f"O celular não roda {_rotulo(c) or 'esse jogo'}"})
     elif _vai_pro_celular(x):
         out.append({"id": "celular", "nome": "Celular", "estado": "pode", "como": "Baixa do Deck pelo app (só Wi-Fi)"})
@@ -615,10 +636,10 @@ def imagem(paths, titulo: str, tipo: str = "capa", gid: str | None = None, fetch
     from . import artwork
     if fetch is None:
         key = artwork.read_key(paths.secrets)
-        if not key:
-            return None
-        fetch = artwork.make_fetch(key)
+        fetch = artwork.make_fetch(key) if key else None
     try:
+        if fetch is None:
+            raise LookupError  # sem chave do SteamGridDB: vai direto para a segunda fonte
         termo = artwork.search_term(V.nome_bonito(titulo))
         achados = artwork._api(fetch, "search/autocomplete/" + urllib.parse.quote(termo))
         jg = artwork.best_match(achados, termo) if achados else None
@@ -629,8 +650,17 @@ def imagem(paths, titulo: str, tipo: str = "capa", gid: str | None = None, fetch
         url = itens[0].get("thumb") or itens[0]["url"]
         dados = fetch(url, {})
     except (OSError, ValueError, RuntimeError, KeyError, LookupError):
-        (pasta / (base + ".nada")).write_bytes(b"")
-        return None
+        url = None
+        if tipo == "capa":  # segunda fonte: a imagem da página do jogo na Wikipédia (capa da caixa, em geral)
+            try:
+                ident = V.identificar(paths, titulo)
+                url = (ident or {}).get("capa_url")
+                dados = V._get(url) if url else None
+            except (OSError, ValueError):
+                url = None
+        if not url or not dados:
+            (pasta / (base + ".nada")).write_bytes(b"")
+            return None
     ext = Path(url.split("?")[0]).suffix.lower() or ".jpg"
     alvo = pasta / (base + ext)
     alvo.write_bytes(dados)
@@ -653,6 +683,18 @@ def buscar(paths, q: str) -> dict:
     est = U.estados(paths)
     gids = _gid_por_rom(paths)
     itens = [_item_lib(x, gids, est) for x in U.achar(U.biblioteca(paths), q)][:40]
+    extra = []
+    try:
+        ident = V.identificar(paths, q) if len(q.strip()) >= 3 else None
+    except Exception:  # noqa: BLE001 — catálogo externo nunca derruba a busca
+        ident = None
+    if ident and not any(_norm(i["titulo"]) == _norm(ident["titulo"]) for i in itens):
+        for c in (ident["consoles"] or [None])[:3]:
+            extra.append({"ref": "busca:" + ident["titulo"], "titulo": ident["titulo"], "console": c,
+                          "info": " · ".join(x for x in ("" if c else "plataforma não identificada",
+                                                          ident.get("ano") or "", "fora da biblioteca") if x),
+                          "pode": True, "tem": False, "roda": onde_roda(c)["rotulo"]})
+    itens = itens + extra
     return {"ok": True, "itens": _com_rotulo(itens),
             "sugestao": {"ref": "busca:" + q, "titulo": q, "console": None, "info": "Procurar fora da biblioteca"}}
 

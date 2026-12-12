@@ -38,6 +38,18 @@ CONSOLES = {"ps2": "PS2", "psx": "PS1", "psp": "PSP", "ps3": "PS3", "switch": "S
 # mesmo console com nomes diferentes em cada aparelho (Deck usa sms/n3ds; RG505 usa mastersystem/3ds).
 # Falha real 29/11/2026: o Sonic copiado do RG505 aparecia duas vezes na biblioteca.
 ALIAS_CONSOLE = {"sms": "mastersystem", "n3ds": "3ds"}
+_POR_NOME = {v.casefold(): k for k, v in CONSOLES.items()} | {"master system": "mastersystem", "mega drive": "genesis",
+                                                             "playstation 2": "ps2", "playstation": "psx"}
+
+
+def codigo_console(c: str | None) -> str | None:
+    """Código canônico: o app do celular manda o nome ("GBA", "Master System") e duplicava jogos (12/12)."""
+    if not c:
+        return c
+    c = ALIAS_CONSOLE.get(c, c)
+    return c if c in CONSOLES else _POR_NOME.get(c.casefold(), ALIAS_CONSOLE.get(c.casefold(), c.casefold() if c.casefold() in CONSOLES else c))
+
+
 IMPOSSIVEL_RG505 = {"switch", "switch2", "xbox", "x360", "ps3", "wiiu", "pc"}
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
@@ -166,7 +178,7 @@ def biblioteca(paths, ultimas: dict | None = None, agora: float | None = None, p
     linhas: dict[str, dict] = {}
     for d in dispositivos(paths, agora):
         for j in d.get("jogos", []):
-            c = ALIAS_CONSOLE.get(j.get("console") or "", j.get("console"))
+            c = codigo_console(j.get("console"))
             k = dedup.match_key(j["titulo"], c, j.get("caminho", ""))
             ln = linhas.setdefault(k, {"chave": k, "titulo": j["titulo"], "console": c,
                                        "aparelhos": {}, "ultima": None})
@@ -176,7 +188,7 @@ def biblioteca(paths, ultimas: dict | None = None, agora: float | None = None, p
                 ts = u.timestamp() if isinstance(u, datetime) else float(u)
                 ln["ultima"] = max(ln["ultima"] or 0, ts)
     for k, e in ler(_extra_path(paths), {}).items():  # só no catálogo: sem aparelho nenhum
-        linhas.setdefault(k, {"chave": k, "titulo": e["titulo"], "console": e.get("console"), "aparelhos": {},
+        linhas.setdefault(k, {"chave": k, "titulo": e["titulo"], "console": codigo_console(e.get("console")), "aparelhos": {},
                               "ultima": None})
     for k, ln in linhas.items():
         e = est.get(k, {})
