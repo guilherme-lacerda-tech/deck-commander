@@ -1,8 +1,8 @@
 import struct
 
-def ler(dados: bytes) -> dict[str, any]:
+def ler(dados: bytes) -> dict:
     if len(dados) % 16 != 0:
-        raise ValueError("Tamanho inválido dos dados")
+        raise ValueError("Dados não são múltiplo de 16 bytes")
 
     needed = []
     tags = {}
@@ -11,10 +11,14 @@ def ler(dados: bytes) -> dict[str, any]:
         tag, valor = struct.unpack("<qQ", dados[i:i+16])
         if tag == 0:
             break
-        elif tag == 0x6100000F:
+        if tag == 0x6100000F:
             needed.append(valor)
-        else:
-            # Mapeamento de tags conhecidas para nomes legíveis
+        elif tag in (
+            0x61000015, 0x61000013, 0x61000035, 0x61000037,
+            0x61000039, 0x6100003F, 0x61000029, 0x6100002D,
+            0x6100002F, 0x61000031, 0x61000025, 0x0000000C,
+            0x0000000D
+        ):
             tag_names = {
                 0x61000015: "DT_SCE_IMPORT_LIB",
                 0x61000013: "DT_SCE_EXPORT_LIB",
@@ -30,9 +34,8 @@ def ler(dados: bytes) -> dict[str, any]:
                 0x0000000C: "DT_INIT",
                 0x0000000D: "DT_FINI"
             }
-            name = tag_names.get(tag, f"DT_UNKNOWN_{tag:08X}")
-            tags[name] = valor
+            tags[tag_names[tag]] = valor
     else:
-        raise ValueError("DT_NULL não encontrado")
+        raise ValueError("Buffer não contém DT_NULL")
 
     return {"needed": needed, "tags": tags}
