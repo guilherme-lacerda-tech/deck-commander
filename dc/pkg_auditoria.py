@@ -6,7 +6,6 @@ def veredito(item: dict) -> dict:
     """
     Determina a decisão sobre um item de acervo PS3/PS4.
     """
-    # Extrair valores com defaults seguros
     plataforma = item.get('plataforma')
     completo = item.get('completo')
     integro = item.get('integro')
@@ -32,8 +31,6 @@ def veredito(item: dict) -> dict:
             'novo_dump': False,
             'motivo': 'falha_integridade'
         }
-    # Se integro é None, continua (tratado como não bloqueante por padrão nas regras seguintes,
-    # mas o teste indica que integro=None não impede reaproveitamento se o resto for ok)
 
     # Regra 3: Formato
     if formato is None:
@@ -53,52 +50,49 @@ def veredito(item: dict) -> dict:
             'motivo': 'adaptador_indisponivel'
         }
 
-    # Regra 5: Protegido / Executável ausente / Cifrado por plataforma
-    # A lógica aqui depende da plataforma e do estado do executável.
-    # Baseado no teste:
-    # - Se protegido é True, ou executavel é 'ausente'/'cifrado', geralmente não é reaproveitável direto.
-    # Mas o teste não mostra casos específicos de 'protegido': True ou 'executavel': 'ausente' isolados.
-    # Vamos assumir a lógica padrão de auditoria:
-    # Se protegido é True -> motivo 'protegido'
-    # Se executavel é 'ausente' -> motivo 'executavel_ausente'
-    # Se executavel é 'cifrado' -> motivo 'executavel_cifrado'
-    
+    # Regra 5: Protegido / Executável ausente / Cifrado
     if protegido:
-        return {
-            'reaproveitavel': False,
-            'recuperacao': 'investigar_protecao',
-            'novo_dump': False,
-            'motivo': 'protegido'
-        }
-        
+        if plataforma == 'ps4':
+            return {
+                'reaproveitavel': False,
+                'recuperacao': 'dump_pelo_console',
+                'novo_dump': True,
+                'motivo': 'conteudo_protegido'
+            }
+        else:
+            return {
+                'reaproveitavel': False,
+                'recuperacao': 'sem_caminho_autorizado',
+                'novo_dump': False,
+                'motivo': 'conteudo_protegido'
+            }
+
     if executavel == 'ausente':
         return {
             'reaproveitavel': False,
-            'recuperacao': 'investigar_executavel',
+            'recuperacao': 'sem_caminho_autorizado',
             'novo_dump': False,
             'motivo': 'executavel_ausente'
         }
-        
+
     if executavel == 'cifrado':
         return {
             'reaproveitavel': False,
-            'recuperacao': 'investigar_executavel',
+            'recuperacao': 'sem_caminho_autorizado',
             'novo_dump': False,
             'motivo': 'executavel_cifrado'
         }
 
     # Regra 6: Executável indeterminado
-    if executavel == 'indeterminado':
+    if executavel != 'claro' and executavel is not None:
         return {
             'reaproveitavel': False,
-            'recuperacao': 'investigar_executavel',
+            'recuperacao': 'analisar_executavel',
             'novo_dump': False,
             'motivo': 'executavel_indeterminado'
         }
 
     # Regra 7: Pronto
-    # Se passou por tudo, é reaproveitável.
-    # O teste mostra que se tudo for ok, motivo é 'ok'.
     return {
         'reaproveitavel': True,
         'recuperacao': 'pronto',
