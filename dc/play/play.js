@@ -453,6 +453,7 @@ function renderPagina(j) {
       el("h1", null, j.titulo),
       el("div", { class: "meta" }, meta.map((m) => el("span", null, m))),
       j.roda ? el("div", { class: "roda-pagina" }, "Roda em: " + j.roda.rotulo + (j.roda.nota ? "  (" + j.roda.nota + ")" : "")) : null,
+      j.traducao ? el("div", { class: "roda-pagina" }, "Português: " + j.traducao.texto) : null,
       j.estado ? el("div", { class: "estado-atual" }, j.estados[j.estado] + (j.favorito ? " · Favorito" : "")) : null,
       j.sobre ? sinopse(j.sobre.texto) : el("p", { class: "apoio" }, "Ainda não achei uma sinopse confiável deste jogo."),
       j.sobre ? el("div", { class: "fonte" }, "Sinopse: " + j.sobre.fonte) : null,

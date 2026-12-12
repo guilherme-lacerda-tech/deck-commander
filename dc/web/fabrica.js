@@ -103,7 +103,7 @@ function wireFabrica(){
   let l=document.querySelector('#tx-limpar');if(l)l.onclick=()=>{fab.painel.origem.sel.clear();render()};
   document.querySelectorAll('[data-tx]').forEach(b=>b.onclick=async()=>{try{await api(`/transferencias/${b.dataset.id}/${b.dataset.tx}`,{method:'POST',body:{valor:b.dataset.val?+b.dataset.val:null}});render()}catch(e){toast(e.message)}});
   clearTimeout(fab.timer);
-  if(['transferir','ia','remaster'].includes(state.tab))fab.timer=setTimeout(()=>{if(!document.querySelector('.file.selected')||state.tab!=='transferir')render()},state.tab==='transferir'?10000:30000);
+  if(['transferir','ia','remaster'].includes(state.tab))fab.timer=setTimeout(()=>{if(!document.querySelector('.file.selected')||state.tab!=='transferir')render()},state.tab==='transferir'?4000:15000);
 }
 
 // ---------- Avisos, Backup, Configurações (app Android) ----------
@@ -123,6 +123,7 @@ async function configuracoes(){
   <section class="block"><h2>App Android</h2>${a?`<p>Versão publicada: <b>${esc(a.versionName)}</b> (${esc(a.versionCode)}) · ${gb(a.bytes)} · ${quando(a.ts)}</p><p><small>SHA-256 ${esc(a.sha256)}</small></p>
    ${app?`<p>Este app: ${esc(app)}</p>`:''}<div class="row-actions"><a class="btn" href="/app/commander.apk" download>Baixar APK</a>${window.DCApp?.atualizar?'<button id="app-atualizar">Atualizar este app</button>':''}</div>
    <p><small>Instala por cima da versão anterior (mesma assinatura): configurações e pareamento ficam.</small></p>`:'<p class="empty">Nenhum APK publicado ainda.</p>'}</section>
+  <section class="block"><h2>COMMANDER — BIBLIOTECAS E FONTES</h2><p>Bibliotecas, conversas do Telegram, plataformas e rankings: cadastre e teste você mesmo.</p><div class="row-actions"><button onclick="state.tab='bibliotecas';render()">Abrir bibliotecas e fontes</button></div></section>
   <section class="block"><h2>Fontes do Vault</h2><p>Registre novas pastas em commander-web.json no Deck; só pastas absolutas existentes aparecem.</p></section>`;
 }
 document.addEventListener('click',e=>{if(e.target.id==='app-atualizar'){window.DCApp.atualizar()}});

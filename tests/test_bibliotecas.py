@@ -1,0 +1,126 @@
+"""Bibliotecas e fontes (12/12): cadastro pelo dono, plataformas dinâmicas, interpretação determinista do Telegram."""
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from dc import bibliotecas as B
+from dc import commander_web as W
+from dc import plataformas as P
+
+
+@pytest.fixture
+def paths(tmp_path):
+    p = SimpleNamespace(data=tmp_path / "data", state=tmp_path / "state", secrets=tmp_path / "secrets", config=tmp_path / "cfg")
+    for d in (p.data, p.state, p.secrets, p.config):
+        d.mkdir()
+    return p
+
+
+# respostas sintéticas no formato dos bots (um jogo por mensagem, botões Download/Cover, mensagem editada)
+GOD = [{"id": 11, "texto": "🎮 God of War\nRegião: USA\nTamanho: 4.2 GB", "botoes": [{"texto": "⬇️ Download"}, {"texto": "🖼 Cover"}]},
+       {"id": 12, "texto": "🎮 God of War II\nRegião: EUR\nTamanho: 7,9 GB", "botoes": [{"texto": "Download"}, {"texto": "Cover"}]},
+       {"id": 12, "texto": "🎮 God of War II\nRegião: EUR\nTamanho: 7,9 GB\nVersão: 1.01", "botoes": [{"texto": "Download"}, {"texto": "Cover"}], "editada": True},
+       {"id": 13, "texto": "Aguarde, procurando…"}]
+RANK = "🔥 TOP 15 mais baixados da semana\n1. God of War II\n2. Shadow of the Colossus\n3) Okami"
+
+
+def test_plataforma_base_personalizada_e_remocao(paths):
+    ids = {p["id"] for p in P.todas(paths)}
+    assert {"ps2", "nes", "vita", "a2600", "neogeo", "dos"} <= ids
+    assert P.obter(paths, "ps2")["execucao"] == "emulacao" and P.obter(paths, "vita")["execucao"] == "catalogo"
+    p = P.salvar(paths, "pico8", {"nome": "PICO-8", "extensoes": "p8, png", "categoria": "fantasia", "execucao": "catalogo"})
+    assert p["extensoes"] == [".p8", ".png"] and p["personalizada"]
+    assert P.remover(paths, "pico8") and P.obter(paths, "pico8") is None
+    P.remover(paths, "vita")
+    assert P.obter(paths, "vita") is None and P.restaurar(paths, "vita") and P.obter(paths, "vita")
+    with pytest.raises(ValueError):
+        P.salvar(paths, "X Y", {"nome": "x"})
+
+
+def test_interpretacao_telegram_sintetica(paths):
+    jogos = B.interpretar(GOD, B.FORMATO_PADRAO, "ps2")
+    assert [j["titulo"] for j in jogos] == ["God of War", "God of War II"]  # "Aguarde" ignorado
+    assert jogos[1]["versao"] == "1.01" and jogos[1]["regiao"] == "EUR"   # vale a versão editada
+    assert jogos[0]["botao_download"] == 0 and jogos[0]["botao_cover"] == 1 and jogos[0]["plataforma"] == "ps2"
+    assert B.interpretar(GOD, B.FORMATO_PADRAO, "ps2") == jogos            # determinista
+    capa = B.interpretar_cover([{"id": 20, "texto": "God of War\nGênero: Ação\nSinopse: Kratos busca vingança.\n2005",
+                                 "foto": "/tmp/x.jpg"}], B.FORMATO_PADRAO)
+    assert capa["genero"] == "Ação" and capa["sinopse"].startswith("Kratos") and capa["foto"] == "/tmp/x.jpg"
+    assert [x["titulo"] for x in B.interpretar_ranking(RANK, {})] == ["God of War II", "Shadow of the Colossus", "Okami"]
+    assert B.interpretar_ranking("1. não é ranking", {}) == []
+
+
+def test_cadastro_previa_export_sem_credencial(paths):
+    b = W.bibliotecas_web(paths, "POST", "/v1/web/bibliotecas", {}, {"dados": {
+        "nome": "PS2 Brasil", "tipo": "telegram", "conversa": "https://t.me/ExemploPS2Bot", "plataforma": "ps2",
+        "comando_pesquisa": "/search {q}", "rankings": True}})[1]["biblioteca"]
+    assert b["conversa"] == "ExemploPS2Bot" and b["formato"]["botao_cover"] and b["capacidades"]["rankings"]
+    W.bibliotecas_web(paths, "POST", "/v1/web/bibliotecas", {}, {"dados": {"nome": "PS2 Outra", "tipo": "telegram",
+                                                                        "conversa": "@OutroPS2Bot", "plataforma": "ps2"}})
+    assert len(B.listar(paths)) == 2  # várias bibliotecas para a mesma plataforma
+    pr = W.bibliotecas_web(paths, "POST", "/v1/web/bibliotecas", {}, {"acao": "previa", "plataforma": "ps2",
+                                                                    "texto": "God of War\nTamanho: 4 GB\n---\nOkami"})[1]
+    assert [j["titulo"] for j in pr["jogos"]] == ["God of War", "Okami"]
+    (paths.secrets / "telegram-mtproto.json").write_text(json.dumps({"api_hash": "segredo123"}))
+    exp = W.bibliotecas_web(paths, "POST", "/v1/web/bibliotecas", {}, {"acao": "exportar"})[1]["config"]
+    assert "segredo123" not in json.dumps(exp) and len(exp["bibliotecas"]) == 2
+    W.bibliotecas_web(paths, "POST", "/v1/web/bibliotecas", {}, {"acao": "desativar", "id": b["id"]})
+    assert not B.obter(paths, b["id"])["ativa"]
+    assert W.bibliotecas_web(paths, "POST", "/v1/web/bibliotecas", {}, {"acao": "remover", "id": b["id"]})[1]["ok"]
+    assert W.bibliotecas_web(paths, "POST", "/v1/web/bibliotecas", {}, {"dados": {"nome": "x", "tipo": "telegram",
+                                                                               "conversa": "a b"}})[0] == 400
+    assert W.bibliotecas_web(paths, "POST", "/v1/web/bibliotecas", {}, {"dados": {"nome": "x", "tipo": "pasta",
+                                                                               "plataforma": "inexistente"}})[0] == 400
+
+
+def test_pesquisa_unificada_pasta_e_catalogo_sem_misturar_plataformas(paths, tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    pasta = tmp_path / "roms"
+    pasta.mkdir()
+    (pasta / "God of War (USA).iso").write_bytes(b"x")
+    cat = tmp_path / "cat.csv"
+    cat.write_text("titulo,console,ano\nGod of War,psp,2008\nGod of War,ps2,2005\nOkami,ps2,2006\n", "utf-8")
+    B.salvar(paths, {"nome": "Minha pasta", "tipo": "pasta", "caminho": str(pasta), "plataforma": "ps2"})
+    B.salvar(paths, {"nome": "Catálogo CSV", "tipo": "catalogo_json", "caminho": str(cat)})
+    B.salvar(paths, {"nome": "Desligada", "tipo": "pasta", "caminho": str(pasta), "ativa": False})
+    r = W.bibliotecas_web(paths, "GET", "/v1/web/pesquisa", {"q": "god of war"}, {})[1]
+    grupos = {(g["titulo"], g["plataforma"]): len(g["ofertas"]) for g in r["jogos"]}
+    assert grupos == {("God of War", "ps2"): 2, ("God of War", "psp"): 1}
+    assert len(r["fontes"]) == 2 and all(f["ok"] for f in r["fontes"].values())
+    assert B.historico(paths)[0]["evento"] == "pesquisa"
+
+
+def test_ranking_em_alta_e_novidades(paths):
+    B.salvar(paths, {"nome": "PS2", "tipo": "telegram", "conversa": "ExemploPS2Bot", "plataforma": "ps2", "rankings": True})
+    bid = B.listar(paths)[0]["id"]
+    for i, txt in enumerate(["TOP 15\n1. Okami\n2. God of War II", "TOP 15\n1. God of War II\n2. Okami\n3. Ico"]):
+        with B._rank_arq(paths).open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"biblioteca": bid, "plataforma": "ps2", "msg_id": i, "data": i, "coletado": i,
+                                "itens": B.interpretar_ranking(txt, {})}) + "\n")
+    r = B.rankings(paths, "ps2")
+    assert [x["titulo"] for x in r["em_alta"]] == ["God of War II"] and [x["titulo"] for x in r["novidades"]] == ["Ico"]
+    assert "não jogadores" in r["aviso"]
+
+
+def test_pesquisa_do_play_inclui_bibliotecas_e_aquisicao_vai_para_pasta_do_console(paths, tmp_path, monkeypatch):
+    from dc import busca
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    pasta = tmp_path / "minhas"
+    pasta.mkdir()
+    (pasta / "Okami (USA).iso").write_bytes(b"jogo")
+    B.salvar(paths, {"nome": "Minha pasta", "tipo": "pasta", "caminho": str(pasta), "plataforma": "ps2"})
+    assert "bibliotecas" in busca.config(paths)["provedores"]
+    rs = busca._p_bibliotecas(paths, {"busca": "okami"})
+    assert rs and rs[0]["acao"]["tipo"] == "copia" and rs[0]["biblioteca_nome"] == "Minha pasta"
+    roms = tmp_path / "roms"
+    monkeypatch.setattr(B, "_pasta_roms", lambda p, c: roms / c)
+    feito = []
+    monkeypatch.setattr(B, "_sincronizar", lambda: feito.append(1))
+    import threading
+    monkeypatch.setattr(threading, "Thread", lambda target, **k: type("T", (), {"start": lambda s: target()})())
+    txt = B.adquirir(paths, rs[0]["acao"]["oferta"])
+    assert "Copiando" in txt and (roms / "ps2" / "Okami (USA)" / "Okami (USA).iso").read_bytes() == b"jogo"
+    assert (pasta / "Okami (USA).iso").exists() and feito  # original preservado; biblioteca sincronizada
+    assert "copiado" in (paths.data / "procedencia-bibliotecas.jsonl").read_text("utf-8")

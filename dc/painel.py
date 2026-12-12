@@ -1202,7 +1202,8 @@ def buscar(p: Ponte, a: dict) -> dict:
     return {"ok": True, "texto": texto, "fontes": busca.resumo_fontes(res.get("fontes", {})),
             "resultados": [{"i": i, "titulo": r["titulo"], "console": rotulo(r["console"]) if r.get("console") else "?",
                             "tamanho": busca.tamanho_txt(r.get("tamanho")) if r["fonte"] != "biblioteca" else "",
-                            "fonte": busca.NOME_FONTE.get(r["fonte"], r["fonte"]), "ptbr": bool(r.get("ptbr")),
+                            "fonte": r.get("biblioteca_nome") or busca.NOME_FONTE.get(r["fonte"], r["fonte"]),
+                            "ptbr": bool(r.get("ptbr")),
                             "tem": r["fonte"] == "biblioteca", "pacote": busca.eh_pacote(r),
                             # catálogo verificado = licença declarada + SHA-256; o resto depende de você ter o direito
                             "autorizada": r["fonte"] in ("catalogo", "biblioteca"),

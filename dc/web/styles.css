@@ -4,3 +4,9 @@
 html.deck body{font-size:18px}html.deck button,html.deck .btn,html.deck select{min-height:48px;padding:10px 16px;font-size:17px}html.deck .file{min-height:56px}html.deck #nav button{min-height:52px}
 a.btn{display:inline-block;background:var(--blue);color:#06121c;border-radius:10px;padding:9px 14px;text-decoration:none;font-weight:600}
 @media (pointer:coarse){button,.btn,select{min-height:44px}.file{min-height:52px}}
+/* Bibliotecas e fontes (12/12) */
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.6em 1em;margin:.6em 0}
+.grid2 label{display:flex;flex-direction:column;gap:.25em;font-size:.9em}
+.grid2 input,.grid2 select,textarea{background:#0A0D12;color:inherit;border:1px solid #2a3442;border-radius:8px;padding:.5em}
+pre.prev{background:#0A0D12;border:1px solid #2a3442;border-radius:8px;padding:.6em;max-height:320px;overflow:auto;font-size:.8em}
+details summary{cursor:pointer;color:#4CC2FF;margin:.4em 0}

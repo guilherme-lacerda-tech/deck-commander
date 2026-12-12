@@ -1,0 +1,653 @@
+"""COMMANDER — BIBLIOTECAS E FONTES (pedido 12/12, itens 3, 6, 9, 10 e 12).
+
+Cada biblioteca é cadastrada pelo dono no painel (data/bibliotecas.json). Nada de lista fixa de fontes no código: aqui
+só existem os TIPOS de adaptador e o que cada um realmente sabe fazer (capacidades).
+
+Telegram: só conversas cadastradas; o processo dc.telegram_fontes (venv, Telethon/MTProto) nunca lista diálogos.
+Interpretação das respostas: regras do formato da biblioteca (regex/rótulos), deterministas, com prévia antes de salvar.
+Popularidade (rankings) fica separada da disponibilidade de arquivo: ranking não é fonte de download.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import re
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from .arquivo_json import gravar, ler
+
+# tipo -> capacidades reais (o painel mostra; a pesquisa só usa o que existe)
+TIPOS = {
+    "telegram": {"nome": "Conversa do Telegram", "pesquisa": True, "metadados": True, "capas": True, "rankings": True,
+                 "disponibilidade": True, "idiomas": False, "transferencia": False, "instalacao": False},
+    "pasta": {"nome": "Pasta local do Deck", "pesquisa": True, "metadados": False, "capas": False, "rankings": False,
+              "disponibilidade": True, "idiomas": False, "transferencia": True, "instalacao": True},
+    "pc": {"nome": "Pasta do PC (agente)", "pesquisa": True, "metadados": False, "capas": False, "rankings": False,
+           "disponibilidade": True, "idiomas": False, "transferencia": True, "instalacao": True},
+    "equipamento": {"nome": "Equipamento (SSH/SFTP/ADB, NAS, servidor)", "pesquisa": True, "metadados": False,
+                    "capas": False, "rankings": False, "disponibilidade": True, "idiomas": False, "transferencia": True,
+                    "instalacao": True},
+    "catalogo_json": {"nome": "Catálogo JSON/CSV/XML (arquivo ou URL)", "pesquisa": True, "metadados": True,
+                      "capas": True, "rankings": False, "disponibilidade": True, "idiomas": True, "transferencia": False,
+                      "instalacao": False},
+    "homebrew": {"nome": "Catálogo verificado do Commander (homebrew/livre)", "pesquisa": True, "metadados": False,
+                 "capas": False, "rankings": False, "disponibilidade": True, "idiomas": False, "transferencia": True,
+                 "instalacao": True},
+    "loja": {"nome": "Loja oficial (Steam, GOG, Epic, itch.io)", "pesquisa": True, "metadados": False, "capas": False,
+             "rankings": False, "disponibilidade": False, "idiomas": False, "transferencia": False, "instalacao": False},
+}
+LOJAS = {"steam": "https://store.steampowered.com/search/?term={q}", "gog": "https://www.gog.com/en/games?query={q}",
+         "epic": "https://store.epicgames.com/pt-BR/browse?q={q}", "itch": "https://itch.io/search?q={q}"}
+CAMPOS = ("nome", "icone", "plataforma", "plataformas", "tipo", "conversa", "link", "metodo", "comando_pesquisa",
+          "comando_cover", "formato", "rankings", "idiomas", "prioridade", "ativa", "caminho", "dispositivo", "url", "loja")
+FORMATO_PADRAO = {  # o assistente mostra a prévia com isto; o dono ajusta
+    "um_por_mensagem": True,          # cada mensagem = um jogo (senão: uma linha por jogo)
+    "titulo": r"^\s*(?:🎮\s*)?(?P<titulo>[^\n]+)",  # primeira linha
+    "ignorar": r"(?i)nenhum resultado|not found|aguarde|searching",
+    "campos": {"tamanho": r"(?i)(?:tamanho|size)\s*[:=]\s*(?P<v>[\d.,]+\s*[KMGT]?B)",
+               "regiao": r"(?i)(?:regi[aã]o|region)\s*[:=]\s*(?P<v>[^\n]+)",
+               "idioma": r"(?i)(?:idioma|language)s?\s*[:=]\s*(?P<v>[^\n]+)",
+               "versao": r"(?i)(?:vers[aã]o|version)\s*[:=]\s*(?P<v>[^\n]+)"},
+    "botao_download": r"(?i)download|baixar",
+    "botao_cover": r"(?i)cover|capa|info",
+    "cover_campos": {"sinopse": r"(?is)(?:sinopse|descri[cç][aã]o|description|about)\s*[:\n]\s*(?P<v>.+)",
+                     "ano": r"(?P<v>\b(?:19[7-9]\d|20[0-4]\d)\b)",
+                     "genero": r"(?i)(?:g[eê]nero|genre)s?\s*[:=]\s*(?P<v>[^\n]+)",
+                     "desenvolvedora": r"(?i)(?:desenvolvedora|developer)\s*[:=]\s*(?P<v>[^\n]+)",
+                     "publicadora": r"(?i)(?:publicadora|publisher)\s*[:=]\s*(?P<v>[^\n]+)"},
+    "ranking_mensagem": r"(?i)\btop\s*15\b|mais baixados|most downloaded",
+    "ranking_linha": r"^\s*(?P<pos>\d{1,2})\s*[.)\-–]\s*(?P<titulo>.+?)\s*$",
+    "espera_s": 20, "silencio_s": 4,
+}
+_TRAVAS: dict[str, threading.Lock] = {}  # uma pesquisa por conversa por vez: respostas não se misturam
+
+
+def _arq(paths) -> Path:
+    return paths.data / "bibliotecas.json"
+
+
+def _hist(paths) -> Path:
+    return paths.data / "bibliotecas-historico.jsonl"
+
+
+def listar(paths) -> list[dict]:
+    libs = ler(_arq(paths), {}).get("bibliotecas", [])
+    for b in libs:
+        b["capacidades"] = TIPOS.get(b.get("tipo"), {})
+    return sorted(libs, key=lambda b: (-int(b.get("prioridade") or 0), b.get("nome", "")))
+
+
+def obter(paths, bid: str) -> dict | None:
+    return next((b for b in listar(paths) if b["id"] == bid), None)
+
+
+def _registrar(paths, bid: str, evento: str, **extra) -> None:
+    linha = {"ts": time.time(), "biblioteca": bid, "evento": evento, **extra}
+    with _hist(paths).open("a", encoding="utf-8") as f:
+        f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+
+
+def historico(paths, bid: str | None = None, n: int = 60) -> list[dict]:
+    try:
+        linhas = _hist(paths).read_text("utf-8").splitlines()[-2000:]
+    except OSError:
+        return []
+    out = [json.loads(x) for x in linhas if x.strip()]
+    return [x for x in out if not bid or x.get("biblioteca") == bid][-n:][::-1]
+
+
+def _limpar(dados: dict) -> dict:
+    out = {k: dados[k] for k in CAMPOS if k in dados}
+    if "tipo" in out and out["tipo"] not in TIPOS:
+        raise ValueError("tipo de biblioteca desconhecido: " + ", ".join(TIPOS))
+    if "conversa" in out:
+        c = str(out["conversa"] or "").strip()
+        c = re.sub(r"^(https?://)?t\.me/", "", c).lstrip("@")
+        if c and not re.fullmatch(r"[A-Za-z0-9_]{4,64}|-?\d{5,20}", c):
+            raise ValueError("conversa: @username ou id numérico (não listo suas conversas: você informa)")
+        out["conversa"] = c
+    if "formato" in out:
+        f = out["formato"] if isinstance(out["formato"], dict) else json.loads(out["formato"] or "{}")
+        for k, v in list(f.items()) + [(f"{k}.{kk}", vv) for k, v in f.items() if isinstance(v, dict) for kk, vv in v.items()]:
+            if isinstance(v, str) and k not in ("titulo_fixo",):
+                try:
+                    re.compile(v)
+                except re.error as e:
+                    raise ValueError(f"regra {k}: expressão inválida ({e})")
+        out["formato"] = f
+    for k in ("plataformas", "idiomas"):
+        if k in out and isinstance(out[k], str):
+            out[k] = [x.strip() for x in out[k].split(",") if x.strip()]
+    if "prioridade" in out:
+        out["prioridade"] = int(out["prioridade"] or 0)
+    if "ativa" in out:
+        out["ativa"] = bool(out["ativa"])
+    for k in ("nome", "icone", "link", "metodo", "comando_pesquisa", "comando_cover", "caminho", "url", "loja", "plataforma"):
+        if k in out:
+            out[k] = str(out[k] or "").strip()[:300]
+    return out
+
+
+def salvar(paths, dados: dict, bid: str | None = None) -> dict:
+    reg = ler(_arq(paths), {"bibliotecas": []})
+    libs = reg.setdefault("bibliotecas", [])
+    limpo = _limpar(dados)
+    atual = next((b for b in libs if b["id"] == bid), None) if bid else None
+    if atual is None:
+        if not limpo.get("nome") or not limpo.get("tipo"):
+            raise ValueError("informe nome e tipo da biblioteca")
+        atual = {"id": uuid.uuid4().hex[:10], "criada": time.time(), "ativa": True, "prioridade": 0,
+                 "estado": "não testada", "formato": dict(FORMATO_PADRAO) if limpo["tipo"] == "telegram" else {}}
+        libs.append(atual)
+    if limpo.get("plataforma"):
+        from . import plataformas as P
+        if not P.obter(paths, limpo["plataforma"]):
+            raise ValueError("plataforma não cadastrada: crie em ADICIONAR PLATAFORMA")
+    if "formato" in limpo:
+        limpo["formato"] = {**FORMATO_PADRAO, **limpo["formato"]} if (limpo.get("tipo") or atual.get("tipo")) == "telegram" \
+            else limpo["formato"]
+    atual.update(limpo, atualizada=time.time())
+    gravar(_arq(paths), reg)
+    _registrar(paths, atual["id"], "salva")
+    return obter(paths, atual["id"])
+
+
+def remover(paths, bid: str) -> bool:
+    reg = ler(_arq(paths), {"bibliotecas": []})
+    antes = len(reg["bibliotecas"])
+    reg["bibliotecas"] = [b for b in reg["bibliotecas"] if b["id"] != bid]
+    gravar(_arq(paths), reg)
+    if antes != len(reg["bibliotecas"]):
+        _registrar(paths, bid, "removida")
+    return antes != len(reg["bibliotecas"])
+
+
+def exportar(paths) -> dict:
+    """Sem credenciais: a sessão/API do Telegram ficam em secrets/ e nunca entram aqui."""
+    from . import plataformas as P
+    return {"versao": 1, "exportado": time.time(), "bibliotecas": [{k: b.get(k) for k in CAMPOS if k in b}
+                                                                    for b in listar(paths)],
+            "plataformas": ler(P._arq(paths), {})}
+
+
+def importar(paths, dados: dict) -> dict:
+    from . import plataformas as P
+    n_b = n_p = 0
+    for cid, p in (dados.get("plataformas") or {}).items():
+        if not p.get("removida"):
+            P.salvar(paths, cid, p)
+            n_p += 1
+    existentes = {(b.get("tipo"), b.get("conversa") or b.get("caminho") or b.get("url"), b.get("nome")) for b in listar(paths)}
+    for b in dados.get("bibliotecas") or []:
+        if (b.get("tipo"), b.get("conversa") or b.get("caminho") or b.get("url"), b.get("nome")) in existentes:
+            continue
+        salvar(paths, b)
+        n_b += 1
+    return {"bibliotecas": n_b, "plataformas": n_p}
+
+
+# ------------------------------------------------------------------------------- interpretação (determinista)
+def _texto_msg(m: dict) -> str:
+    return str(m.get("texto") or "")
+
+
+def interpretar(msgs: list[dict], formato: dict, plataforma: str | None = None) -> list[dict]:
+    """Mensagens da conversa (texto, botões, foto, id, editada) -> jogos. Mesmo resultado para a mesma entrada."""
+    f = {**FORMATO_PADRAO, **(formato or {})}
+    ign = re.compile(f["ignorar"]) if f.get("ignorar") else None
+    rt = re.compile(f["titulo"], re.M)
+    bd = re.compile(f["botao_download"]) if f.get("botao_download") else None
+    bc = re.compile(f["botao_cover"]) if f.get("botao_cover") else None
+    por_id = {}
+    for m in msgs:  # mensagem editada substitui a original (mesmo id)
+        por_id[m.get("id")] = m
+    out = []
+    for m in sorted(por_id.values(), key=lambda m: m.get("id") or 0):
+        texto = _texto_msg(m)
+        if not texto.strip() or (ign and ign.search(texto)):
+            continue
+        blocos = [texto] if f.get("um_por_mensagem", True) else [ln for ln in texto.splitlines() if ln.strip()]
+        for bloco in blocos:
+            mt = rt.search(bloco)
+            if not mt:
+                continue
+            titulo = (mt.groupdict().get("titulo") or mt.group(0)).strip(" *_`-•")
+            if not titulo:
+                continue
+            item = {"titulo": titulo[:200], "plataforma": plataforma, "msg_id": m.get("id"), "foto": bool(m.get("foto"))}
+            for campo, rx in (f.get("campos") or {}).items():
+                mc = re.search(rx, bloco)
+                if mc:
+                    item[campo] = (mc.groupdict().get("v") or mc.group(0)).strip()[:120]
+            botoes = m.get("botoes") or []
+            for i, b in enumerate(botoes):
+                rot = str(b.get("texto") or "")
+                if bd and bd.search(rot) and "botao_download" not in item:
+                    item["botao_download"] = i
+                if bc and bc.search(rot) and "botao_cover" not in item:
+                    item["botao_cover"] = i
+            for cmd in re.findall(r"(/\w+)", bloco):  # comandos textuais (/download_123, /cover_123)
+                if bd and bd.search(cmd) and "cmd_download" not in item:
+                    item["cmd_download"] = cmd
+                if bc and bc.search(cmd) and "cmd_cover" not in item:
+                    item["cmd_cover"] = cmd
+            out.append(item)
+    return out
+
+
+def interpretar_cover(msgs: list[dict], formato: dict) -> dict:
+    f = {**FORMATO_PADRAO, **(formato or {})}
+    texto = "\n".join(_texto_msg(m) for m in msgs)
+    out = {"texto_bruto": texto[:3000], "foto": next((m.get("foto") for m in msgs if m.get("foto")), None)}
+    for campo, rx in (f.get("cover_campos") or {}).items():
+        mc = re.search(rx, texto)
+        if mc:
+            out[campo] = (mc.groupdict().get("v") or mc.group(0)).strip()[:1500]
+    return out
+
+
+def interpretar_ranking(texto: str, formato: dict) -> list[dict]:
+    f = {**FORMATO_PADRAO, **(formato or {})}
+    if not re.search(f["ranking_mensagem"], texto or ""):
+        return []
+    rl = re.compile(f["ranking_linha"])
+    out = []
+    for ln in (texto or "").splitlines():
+        m = rl.match(ln)
+        if m:
+            out.append({"pos": int(m.group("pos")), "titulo": m.group("titulo").strip(" *_`")[:200]})
+    return sorted(out, key=lambda x: x["pos"])[:50]
+
+
+def previa(paths, dados: dict) -> dict:
+    """Assistente: testa o formato contra mensagens coladas/recebidas antes de salvar."""
+    f = {**FORMATO_PADRAO, **(dados.get("formato") or {})}
+    msgs = dados.get("mensagens")
+    if not msgs and dados.get("texto"):
+        msgs = [{"id": i + 1, "texto": t} for i, t in enumerate(re.split(r"\n-{3,}\n", dados["texto"]))]
+    return {"jogos": interpretar(msgs or [], f, dados.get("plataforma")),
+            "cover": interpretar_cover(msgs or [], f) if dados.get("cover") else None,
+            "ranking": interpretar_ranking("\n".join(_texto_msg(m) for m in msgs or []), f)}
+
+
+# ------------------------------------------------------------------------------- Telegram (processo separado)
+VENV_PY = Path.home() / ".local/share/deck-commander/venv/bin/python"
+
+
+def telegram(paths, op: str, dados: dict | None = None, timeout: int = 90) -> dict:
+    """Roda dc.telegram_fontes no venv (Telethon). JSON entra pelo stdin e sai pelo stdout; credenciais ficam em secrets."""
+    py = VENV_PY if VENV_PY.exists() else Path("python3")
+    try:
+        r = subprocess.run([str(py), "-m", "dc.telegram_fontes", op], input=json.dumps(dados or {}), text=True,
+                           capture_output=True, timeout=timeout, cwd=str(Path(__file__).resolve().parents[1]))
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "erro": "o Telegram não respondeu a tempo"}
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"ok": False, "erro": (r.stderr or "falha no módulo do Telegram").strip().splitlines()[-1][:300]}
+
+
+def _trava(chave: str) -> threading.Lock:
+    return _TRAVAS.setdefault(chave, threading.Lock())
+
+
+# ------------------------------------------------------------------------------- adaptadores
+def _norm(t: str) -> str:
+    from .vitrine import _norm as n
+    return n(t)
+
+
+def _pesq_pasta(paths, b: dict, termo: str) -> list[dict]:
+    raiz = Path(b.get("caminho") or "").expanduser()
+    home = Path.home().resolve()
+    if not raiz.is_dir() or not str(raiz.resolve()).startswith(str(home)):
+        raise ValueError("pasta inexistente ou fora de /home/deck")
+    q = [w for w in _norm(termo).split() if w]
+    out = []
+    for p in raiz.rglob("*"):
+        if len(out) >= 40:
+            break
+        if p.is_file() and all(w in _norm(p.stem) for w in q):
+            out.append({"titulo": p.stem, "plataforma": b.get("plataforma"), "caminho": str(p), "bytes": p.stat().st_size})
+    return out
+
+
+def _carregar_catalogo(b: dict) -> list[dict]:
+    fonte = b.get("url") or b.get("caminho") or ""
+    if fonte.startswith(("http://", "https://")):
+        from .vitrine import _get
+        bruto = _get(fonte).decode("utf-8", "replace")
+    else:
+        bruto = Path(fonte).expanduser().read_text("utf-8")
+    if fonte.lower().endswith(".csv") or (not bruto.lstrip().startswith(("{", "[", "<"))):
+        return list(csv.DictReader(io.StringIO(bruto)))
+    if bruto.lstrip().startswith("<"):
+        import xml.etree.ElementTree as ET
+        raiz = ET.fromstring(bruto)
+        return [{(c.tag or "").lower(): (c.text or "").strip() for c in g} | dict(g.attrib) for g in raiz.iter("game")]
+    d = json.loads(bruto)
+    return d if isinstance(d, list) else d.get("games") or d.get("jogos") or d.get("itens") or []
+
+
+def _pesq_catalogo(paths, b: dict, termo: str) -> list[dict]:
+    q = [w for w in _norm(termo).split() if w]
+    out = []
+    for g in _carregar_catalogo(b):
+        nome = str(g.get("titulo") or g.get("title") or g.get("name") or g.get("nome") or "")
+        apel = " ".join(map(str, g.get("aliases") or [])) if isinstance(g.get("aliases"), list) else ""
+        if nome and all(w in _norm(nome + " " + apel) for w in q):
+            out.append({"titulo": nome, "plataforma": g.get("console") or g.get("platform") or b.get("plataforma"),
+                        "ano": g.get("ano") or g.get("year"), "sinopse": g.get("sinopse") or g.get("description"),
+                        "capa": g.get("capa") or g.get("cover"), "idioma": g.get("idioma") or g.get("language"),
+                        "licenca": g.get("license") or g.get("licenca")})
+    return out[:40]
+
+
+def _pesq_homebrew(paths, b: dict, termo: str) -> list[dict]:
+    from . import catalogo_downloads as CD
+    return [{"titulo": x["titulo"], "plataforma": x["console"], "bytes": x.get("size"), "licenca": x.get("license"),
+             "autorizada": True, "catalogo_id": x["id"]} for x in CD.pesquisar(paths, termo)]
+
+
+def _pesq_loja(paths, b: dict, termo: str) -> list[dict]:
+    import urllib.parse
+    url = LOJAS.get(b.get("loja") or "", "").format(q=urllib.parse.quote_plus(termo))
+    return [{"titulo": termo, "plataforma": "pc", "link": url, "aviso": "abre a loja oficial; compra é com você"}] if url else []
+
+
+def _pesq_pc(paths, b: dict, termo: str) -> list[dict]:
+    from . import commander_web as W
+    fonte = "pc:" + (b.get("caminho") or "jogos_pc")
+    q = [w for w in _norm(termo).split() if w]
+    itens = W.arquivos_todos(paths, {"fonte": fonte, "caminho": ""}).get("itens", [])
+    return [{"titulo": x["nome"], "plataforma": b.get("plataforma"), "caminho": x.get("caminho"), "fonte": fonte,
+             "bytes": x.get("bytes")} for x in itens if all(w in _norm(x["nome"]) for w in q)][:40]
+
+
+def _pesq_equipamento(paths, b: dict, termo: str) -> list[dict]:
+    from . import commander_web as W
+    fonte = f"eq:{b.get('dispositivo')}:{b.get('caminho') or ''}"
+    q = [w for w in _norm(termo).split() if w]
+    itens = W.arquivos_todos(paths, {"fonte": fonte, "caminho": ""}).get("itens", [])
+    return [{"titulo": x["nome"], "plataforma": b.get("plataforma"), "caminho": x.get("caminho"), "fonte": fonte,
+             "bytes": x.get("bytes")} for x in itens if all(w in _norm(x["nome"]) for w in q)][:40]
+
+
+def _pesq_telegram(paths, b: dict, termo: str) -> list[dict]:
+    if not b.get("conversa"):
+        raise ValueError("conversa não informada")
+    with _trava("tg:" + b["conversa"]):
+        r = telegram(paths, "pesquisar", {"conversa": b["conversa"], "comando": b.get("comando_pesquisa") or "{q}",
+                                         "termo": termo, "espera_s": (b.get("formato") or {}).get("espera_s", 20),
+                                         "silencio_s": (b.get("formato") or {}).get("silencio_s", 4)})
+    if not r.get("ok"):
+        raise RuntimeError(r.get("erro") or "falha no Telegram")
+    return interpretar(r.get("mensagens", []), b.get("formato") or {}, b.get("plataforma"))
+
+
+ADAPTADORES = {"telegram": _pesq_telegram, "pasta": _pesq_pasta, "catalogo_json": _pesq_catalogo,
+               "homebrew": _pesq_homebrew, "loja": _pesq_loja, "pc": _pesq_pc, "equipamento": _pesq_equipamento}
+
+
+def _cache_arq(paths, chave: str) -> Path:
+    p = paths.state / "bibliotecas-cache"
+    p.mkdir(parents=True, exist_ok=True)
+    return p / (hashlib.sha1(chave.encode()).hexdigest()[:24] + ".json")
+
+
+def pesquisar_em(paths, b: dict, termo: str, usar_cache: bool = True, cache_s: int = 6 * 3600) -> dict:
+    arq = _cache_arq(paths, f"{b['id']}|{b.get('atualizada')}|{_norm(termo)}")
+    if usar_cache:
+        try:
+            c = json.loads(arq.read_text("utf-8"))
+            if time.time() - c["em"] < cache_s:
+                return {**c["r"], "cache": True}
+        except (OSError, ValueError, KeyError):
+            pass
+    ini = time.time()
+    try:
+        itens = ADAPTADORES[b["tipo"]](paths, b, termo)
+        for x in itens:
+            x.update(biblioteca=b["id"], biblioteca_nome=b.get("nome"), icone=b.get("icone") or "")
+        r = {"ok": True, "itens": itens, "ms": int((time.time() - ini) * 1000)}
+        arq.write_text(json.dumps({"em": time.time(), "r": r}, ensure_ascii=False), "utf-8")
+    except Exception as e:  # noqa: BLE001 — uma fonte nunca derruba a pesquisa das outras
+        r = {"ok": False, "erro": str(e)[:300], "itens": []}
+    _marcar_estado(paths, b["id"], "ok" if r["ok"] else "erro: " + r["erro"][:120])
+    _registrar(paths, b["id"], "pesquisa", termo=termo[:80], ok=r["ok"], n=len(r["itens"]), erro=r.get("erro"))
+    return r
+
+
+def _marcar_estado(paths, bid: str, estado: str) -> None:
+    reg = ler(_arq(paths), {"bibliotecas": []})
+    for b in reg["bibliotecas"]:
+        if b["id"] == bid:
+            b["estado"], b["estado_em"] = estado, time.time()
+    gravar(_arq(paths), reg)
+
+
+def pesquisar(paths, termo: str, plataformas: list[str] | None = None, bibliotecas: list[str] | None = None,
+              timeout: float = 30) -> dict:
+    """Uma consulta, todas as bibliotecas ativas em paralelo (fila própria por fonte); resultado consolidado."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    alvo = [b for b in listar(paths) if b.get("ativa", True) and TIPOS.get(b.get("tipo"), {}).get("pesquisa")
+            and (not bibliotecas or b["id"] in bibliotecas)
+            and (not plataformas or not b.get("plataforma") or b.get("plataforma") in plataformas)]
+    ex = ThreadPoolExecutor(max_workers=max(1, min(8, len(alvo))), thread_name_prefix="biblio")
+    fut = {ex.submit(pesquisar_em, paths, b, termo): b for b in alvo}
+    feito, _ = wait(fut, timeout=timeout)
+    ex.shutdown(wait=False)
+    fontes, itens = {}, []
+    for f, b in fut.items():
+        if f in feito:
+            r = f.result()
+            fontes[b["id"]] = {"nome": b.get("nome"), "ok": r["ok"], "n": len(r["itens"]), "erro": r.get("erro"),
+                               "cache": r.get("cache", False)}
+            itens += r["itens"]
+        else:
+            fontes[b["id"]] = {"nome": b.get("nome"), "ok": False, "n": 0, "erro": "sem resposta no tempo"}
+    return {"termo": termo, "fontes": fontes, "jogos": consolidar(itens)}
+
+
+def consolidar(itens: list[dict]) -> list[dict]:
+    """Mesmo jogo + mesma plataforma = um cartão com várias ofertas; mesmo nome em outra plataforma fica separado."""
+    from .vitrine import nome_bonito
+    grupos: dict[tuple, dict] = {}
+    for x in itens:
+        k = (_norm(nome_bonito(x["titulo"])), x.get("plataforma") or "")
+        g = grupos.setdefault(k, {"titulo": nome_bonito(x["titulo"]), "plataforma": x.get("plataforma"), "ofertas": []})
+        g["ofertas"].append(x)
+    return sorted(grupos.values(), key=lambda g: (-len(g["ofertas"]), g["titulo"]))
+
+
+# ------------------------------------------------------------------------------- cover e rankings
+def cover(paths, bid: str, item: dict) -> dict:
+    b = obter(paths, bid)
+    if not b or b.get("tipo") != "telegram":
+        return {"ok": False, "erro": "cover só existe em bibliotecas do Telegram"}
+    arq = _cache_arq(paths, f"cover|{bid}|{item.get('msg_id')}|{item.get('cmd_cover')}")
+    try:
+        return {**json.loads(arq.read_text("utf-8")), "cache": True}
+    except (OSError, ValueError):
+        pass
+    with _trava("tg:" + b["conversa"]):
+        r = telegram(paths, "cover", {"conversa": b["conversa"], "msg_id": item.get("msg_id"),
+                                     "botao": item.get("botao_cover"), "comando": item.get("cmd_cover") or (
+                                         (b.get("comando_cover") or "").format(q=item.get("titulo", "")) or None),
+                                     "pasta_fotos": str(paths.state / "bibliotecas-capas")})
+    if not r.get("ok"):
+        _registrar(paths, bid, "cover", ok=False, erro=r.get("erro"))
+        return r
+    out = {"ok": True, **interpretar_cover(r.get("mensagens", []), b.get("formato") or {})}
+    arq.write_text(json.dumps(out, ensure_ascii=False), "utf-8")
+    _registrar(paths, bid, "cover", ok=True)
+    return out
+
+
+def _rank_arq(paths) -> Path:
+    return paths.data / "rankings.jsonl"
+
+
+def coletar_rankings(paths) -> int:
+    """Lê as últimas mensagens das conversas cadastradas com ranking ligado (sem enviar nada)."""
+    n = 0
+    vistos = {(x["biblioteca"], x["msg_id"]) for x in _rankings_brutos(paths)}
+    for b in listar(paths):
+        if b.get("tipo") != "telegram" or not b.get("ativa", True) or not b.get("rankings"):
+            continue
+        r = telegram(paths, "recentes", {"conversa": b["conversa"], "limite": 40})
+        if not r.get("ok"):
+            _registrar(paths, b["id"], "ranking", ok=False, erro=r.get("erro"))
+            continue
+        for m in r.get("mensagens", []):
+            if (b["id"], m.get("id")) in vistos:
+                continue
+            lista = interpretar_ranking(m.get("texto") or "", b.get("formato") or {})
+            if lista:
+                with _rank_arq(paths).open("a", encoding="utf-8") as f:
+                    f.write(json.dumps({"biblioteca": b["id"], "plataforma": b.get("plataforma"), "msg_id": m.get("id"),
+                                        "data": m.get("data"), "coletado": time.time(), "itens": lista},
+                                       ensure_ascii=False) + "\n")
+                n += 1
+    return n
+
+
+def _rankings_brutos(paths) -> list[dict]:
+    try:
+        return [json.loads(x) for x in _rank_arq(paths).read_text("utf-8").splitlines() if x.strip()]
+    except OSError:
+        return []
+
+
+def rankings(paths, plataforma: str | None = None, biblioteca: str | None = None) -> dict:
+    """Downloads da comunidade (não é número de jogadores). Em alta = subiu ou entrou na última lista."""
+    from .vitrine import nome_bonito
+    listas = [x for x in _rankings_brutos(paths) if (not plataforma or x.get("plataforma") == plataforma)
+              and (not biblioteca or x["biblioteca"] == biblioteca)]
+    listas.sort(key=lambda x: x.get("data") or x["coletado"])
+    por_fonte: dict[str, list] = {}
+    for x in listas:
+        por_fonte.setdefault(x["biblioteca"], []).append(x)
+    atual, subindo, novos, recorrentes = {}, [], [], {}
+    for bid, hist in por_fonte.items():
+        ult = hist[-1]
+        ant = {_norm(i["titulo"]): i["pos"] for i in hist[-2]["itens"]} if len(hist) > 1 else {}
+        atual[bid] = ult
+        for i in ult["itens"]:
+            k = _norm(i["titulo"])
+            if ant and k not in ant:
+                novos.append({**i, "biblioteca": bid, "plataforma": ult.get("plataforma")})
+            elif k in ant and ant[k] > i["pos"]:
+                subindo.append({**i, "biblioteca": bid, "subiu": ant[k] - i["pos"], "plataforma": ult.get("plataforma")})
+        for h in hist[-8:]:
+            for i in h["itens"]:
+                recorrentes.setdefault(_norm(i["titulo"]), {"titulo": nome_bonito(i["titulo"]), "vezes": 0,
+                                                             "plataforma": h.get("plataforma")})["vezes"] += 1
+    rec = sorted((v for v in recorrentes.values() if v["vezes"] >= 3), key=lambda v: -v["vezes"])[:20]
+    return {"atual": atual, "em_alta": sorted(subindo, key=lambda x: -x["subiu"])[:20], "novidades": novos[:20],
+            "recorrentes": rec, "listas": len(listas), "aviso": "posição em downloads da fonte, não jogadores ativos"}
+
+
+# ------------------------------------------------------------------------------- aquisição (reaproveita o caminho existente)
+def _pasta_roms(paths, console: str | None) -> Path:
+    from . import syncer
+    from .emulators import CONSOLES
+    if not console or console not in CONSOLES or CONSOLES[console].get("remoto"):
+        raise ValueError("plataforma sem pasta de jogos no Deck: escolha a plataforma da biblioteca")
+    return Path(syncer._cfg(paths)["roms_root"]).expanduser() / console
+
+
+def _sincronizar() -> None:
+    """Mesmo passo de depois do qBittorrent: a biblioteca acha o arquivo novo, cria o atalho e dispara a tradução."""
+    subprocess.run(["python3", "-m", "dc", "library", "--apply"], cwd=str(Path(__file__).resolve().parents[1]),
+                   capture_output=True, timeout=900)
+
+
+def adquirir(paths, oferta: dict, aviso=None) -> str:
+    """Oferta de uma biblioteca -> arquivo na pasta de jogos do console no Deck. Só por pedido explícito do dono
+    (nunca fallback automático); procedência gravada em data/procedencia-bibliotecas.jsonl."""
+    b = obter(paths, oferta.get("biblioteca") or "")
+    if not b:
+        return "Biblioteca não encontrada (foi removida?)."
+    try:
+        destino = _pasta_roms(paths, oferta.get("plataforma") or b.get("plataforma"))
+    except ValueError as e:
+        return str(e)
+    nome = re.sub(r"[^\w .,()\[\]+&'-]", "_", oferta.get("titulo") or "jogo")[:120].strip() or "jogo"
+
+    def proc(evento: str, **extra):
+        with (paths.data / "procedencia-bibliotecas.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"ts": time.time(), "evento": evento, "biblioteca": b["id"], "biblioteca_nome": b.get("nome"),
+                                "tipo": b["tipo"], "titulo": oferta.get("titulo"), **extra}, ensure_ascii=False) + "\n")
+
+    def avisar(t: str):
+        try:  # mesmo histórico de avisos de Web/app/Telegram (Avisos)
+            with (Path(paths.state) / "fabrica_avisos.jsonl").open("a", encoding="utf-8") as f:
+                f.write(json.dumps({"ts": time.time(), "tipo": "biblioteca", "texto": t, "urgente": t.startswith("❌")},
+                                   ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+        if aviso:
+            aviso(t)
+
+    if b["tipo"] == "telegram":
+        alvo = destino / nome
+
+        def rodar():
+            with _trava("tg:" + b["conversa"]):
+                r = telegram(paths, "baixar", {"conversa": b["conversa"], "msg_id": oferta.get("msg_id"),
+                                              "botao": oferta.get("botao_download"), "comando": oferta.get("cmd_download"),
+                                              "destino": str(alvo)}, timeout=4 * 3600)
+            if not r.get("ok"):
+                proc("falha", erro=r.get("erro"))
+                _registrar(paths, b["id"], "download", ok=False, erro=r.get("erro"))
+                return avisar(f"❌ {oferta.get('titulo')} ({b.get('nome')}): {r.get('erro')}")
+            proc("baixado", arquivo=r.get("arquivo"), sha256=r.get("sha256"), bytes=r.get("bytes"))
+            _registrar(paths, b["id"], "download", ok=True, n=1)
+            _sincronizar()
+            avisar(f"✅ {oferta.get('titulo')} chegou de {b.get('nome')} e já está na biblioteca do Deck "
+                   f"(SHA-256 {str(r.get('sha256'))[:12]}…). A tradução PT-BR é procurada automaticamente.")
+        threading.Thread(target=rodar, daemon=True, name="tg-download").start()
+        proc("pedido")
+        return f"Pedido a {b.get('nome')}: baixo pelo Telegram para {destino.name}/ e aviso quando instalar."
+    if b["tipo"] == "pasta":
+        origem = Path(oferta["caminho"])
+        home = Path.home().resolve()
+        if not str(origem.resolve()).startswith(str(home)) or not origem.is_file():
+            return "Arquivo da pasta não encontrado."
+        alvo = destino / nome / origem.name
+        if alvo.exists():
+            return "Esse arquivo já está na pasta de jogos."
+
+        def copiar():
+            import shutil
+            alvo.parent.mkdir(parents=True, exist_ok=True)
+            tmp = alvo.with_name(alvo.name + ".dc-parcial")
+            shutil.copyfile(origem, tmp)
+            tmp.rename(alvo)
+            proc("copiado", origem=str(origem), arquivo=str(alvo))
+            _sincronizar()
+            avisar(f"✅ {oferta.get('titulo')} copiado de {b.get('nome')} e instalado no Deck.")
+        threading.Thread(target=copiar, daemon=True, name="biblio-copia").start()
+        return f"Copiando de {b.get('nome')} (o original fica onde está)."
+    if b["tipo"] in ("pc", "equipamento"):
+        from . import commander_web as W
+        fonte = oferta.get("fonte") or ""
+        if fonte.startswith("pc:"):
+            item = {"dispositivo": "pc", "fonte": fonte[3:], "caminho": oferta.get("caminho")}
+        else:
+            _, dev, raiz = (fonte.split(":", 2) + ["", ""])[:3]
+            item = {"dispositivo": dev, "fonte": raiz, "caminho": oferta.get("caminho")}
+        destino.mkdir(parents=True, exist_ok=True)
+        r = W._pc(paths, "POST", "/transferencias", {"itens": [item], "destino": {"dispositivo": "deck", "absoluto": str(destino)},
+                                                     "apos": None, "prioridade": 0, "pedido_por": "play"})
+        proc("transferencia", id=r.get("id"))
+        return f"Transferência criada ({b.get('nome')} → Deck). Acompanhe em Transferir; ao chegar, a biblioteca atualiza."
+    return "Essa biblioteca não oferece download."

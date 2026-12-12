@@ -33,8 +33,8 @@ import urllib.request
 from pathlib import Path
 
 USER_AGENT = "DeckCommander/0.11 (+https://github.com/guilherme-lacerda-tech/deck-commander)"
-PROVEDORES_PADRAO = ("biblioteca", "catalogo", "familia", "prowlarr")
-TIMEOUT = {"biblioteca": 5, "catalogo": 5, "familia": 10, "internet_archive": 20, "prowlarr": 30}
+PROVEDORES_PADRAO = ("biblioteca", "catalogo", "familia", "prowlarr", "bibliotecas")
+TIMEOUT = {"biblioteca": 5, "catalogo": 5, "familia": 10, "internet_archive": 20, "prowlarr": 30, "bibliotecas": 35}
 POR_PAGINA = 6
 TTL_SESSAO = 30 * 60
 MAX_SESSOES = 8
@@ -371,8 +371,28 @@ class _NaoConfigurado(Exception):
     pass
 
 
+def _p_bibliotecas(paths, q):
+    """Bibliotecas cadastradas pelo dono (dc/bibliotecas.py): Telegram, pastas, PC, equipamentos, catálogos."""
+    from . import bibliotecas as B
+    if not B.listar(paths):
+        return []
+    r = B.pesquisar(paths, q.get("busca") or q.get("termos") or "", timeout=TIMEOUT["bibliotecas"] - 3)
+    out = []
+    for g in r["jogos"]:
+        for o in g["ofertas"]:
+            if o.get("link"):  # loja oficial: só aponta, não baixa
+                continue
+            tipo = "telegram" if o.get("msg_id") is not None else "copia" if o.get("caminho") else None
+            if not tipo:
+                continue
+            out.append(resultado("bibliotecas", f"{o['biblioteca']}:{o.get('msg_id') or o.get('caminho')}", o["titulo"],
+                                 o.get("plataforma"), tamanho=o.get("bytes"), regiao=o.get("regiao"),
+                                 biblioteca_nome=o.get("biblioteca_nome"), acao={"tipo": tipo, "oferta": o}))
+    return out
+
+
 PROVEDORES = {"biblioteca": _p_biblioteca, "catalogo": _p_catalogo, "familia": _p_familia,
-              "internet_archive": _p_internet_archive, "prowlarr": _p_prowlarr}
+              "internet_archive": _p_internet_archive, "prowlarr": _p_prowlarr, "bibliotecas": _p_bibliotecas}
 
 
 def config(paths) -> dict:
@@ -380,7 +400,10 @@ def config(paths) -> dict:
     try:
         cfg = json.loads((paths.config / "busca.json").read_text("utf-8"))
         provs = [p for p in cfg.get("provedores", []) if p in PROVEDORES]
-        return {"provedores": provs or list(PROVEDORES_PADRAO)}
+        provs = provs or list(PROVEDORES_PADRAO)
+        if "bibliotecas" not in provs and "bibliotecas" not in cfg.get("desligados", []):
+            provs.append("bibliotecas")  # o que o dono cadastrou no painel sempre entra na pesquisa
+        return {"provedores": provs}
     except (OSError, ValueError, AttributeError):
         return {"provedores": list(PROVEDORES_PADRAO)}
 
@@ -545,7 +568,7 @@ def tamanho_txt(n) -> str:
 
 
 NOME_FONTE = {"biblioteca": "sua biblioteca", "catalogo": "catálogo verificado", "familia": "Deck da família",
-              "internet_archive": "Internet Archive", "prowlarr": "Prowlarr"}
+              "internet_archive": "Internet Archive", "prowlarr": "Prowlarr", "bibliotecas": "biblioteca cadastrada"}
 
 
 def linha(r: dict, rotulo) -> str:

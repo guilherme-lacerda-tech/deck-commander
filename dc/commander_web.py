@@ -238,6 +238,9 @@ def rotear(paths, metodo: str, rota: str, q: dict, corpo: dict) -> tuple[int, di
             return 409, {"erro": str(exc)}
     if rota == "/v1/web/vault" or rota.startswith("/v1/web/vault/"):
         return vault(paths, metodo, rota, corpo)
+    if rota in ("/v1/web/bibliotecas", "/v1/web/plataformas", "/v1/web/rankings", "/v1/web/pesquisa") \
+            or rota.startswith("/v1/web/telegram/"):
+        return bibliotecas_web(paths, metodo, rota, q, corpo or {})
     if rota.startswith("/v1/web/painel/") and metodo == "POST":
         return painel(paths, rota.rsplit("/", 1)[-1], corpo)
     return 404, {"erro": "rota web desconhecida"}
@@ -467,3 +470,77 @@ def arquivo_para_baixar(paths, q: dict) -> Path:
 
 def transferencias_celular(paths) -> list[dict]:
     return ler(Path(paths.state) / CELULAR, [])
+
+
+# ---------------- COMMANDER — BIBLIOTECAS E FONTES (dc/bibliotecas.py, dc/plataformas.py, dc/telegram_fontes.py) ----------------
+
+TELEGRAM_OPS = {"estado", "configurar", "enviar_codigo", "confirmar", "senha", "revogar"}
+
+
+def bibliotecas_web(paths, metodo: str, rota: str, q: dict, corpo: dict) -> tuple[int, dict]:
+    from . import bibliotecas as B
+    from . import plataformas as P
+    try:
+        if rota == "/v1/web/plataformas":
+            if metodo == "GET":
+                return 200, {"plataformas": P.todas(paths)}
+            a = corpo.get("acao", "salvar")
+            if a == "salvar":
+                return 200, {"ok": True, "plataforma": P.salvar(paths, corpo.get("id", ""), corpo.get("dados") or {})}
+            if a == "remover":
+                return 200, {"ok": P.remover(paths, str(corpo.get("id", "")))}
+            if a == "restaurar":
+                return 200, {"ok": P.restaurar(paths, str(corpo.get("id", "")))}
+        if rota == "/v1/web/rankings":
+            return 200, B.rankings(paths, q.get("plataforma") or None, q.get("biblioteca") or None)
+        if rota == "/v1/web/pesquisa":
+            termo = str(q.get("q") or corpo.get("q") or "").strip()
+            if len(termo) < 2:
+                return 400, {"erro": "digite pelo menos 2 letras"}
+            plats = [x for x in str(q.get("plataformas") or "").split(",") if x] or None
+            libs = [x for x in str(q.get("bibliotecas") or "").split(",") if x] or None
+            return 200, B.pesquisar(paths, termo, plats, libs)
+        if rota.startswith("/v1/web/telegram/"):
+            op = rota.rsplit("/", 1)[-1]
+            if op not in TELEGRAM_OPS or (op != "estado" and metodo != "POST"):
+                return 404, {"erro": "operação desconhecida"}
+            return 200, B.telegram(paths, op, corpo)
+        if metodo == "GET":
+            return 200, {"bibliotecas": B.listar(paths), "tipos": B.TIPOS, "formato_padrao": B.FORMATO_PADRAO,
+                         "lojas": list(B.LOJAS), "historico": B.historico(paths, q.get("id") or None)}
+        a = corpo.get("acao", "salvar")
+        bid = corpo.get("id") or None
+        if a == "salvar":
+            return 200, {"ok": True, "biblioteca": B.salvar(paths, corpo.get("dados") or {}, bid)}
+        if a in ("ativar", "desativar"):
+            return 200, {"ok": True, "biblioteca": B.salvar(paths, {"ativa": a == "ativar"}, bid)}
+        if a == "remover":
+            return 200, {"ok": B.remover(paths, str(bid))}
+        if a == "previa":
+            return 200, {"ok": True, **B.previa(paths, corpo)}
+        if a == "exportar":
+            return 200, {"ok": True, "config": B.exportar(paths)}
+        if a == "importar":
+            return 200, {"ok": True, **B.importar(paths, corpo.get("config") or {})}
+        b = B.obter(paths, str(bid))
+        if not b:
+            return 404, {"erro": "biblioteca não encontrada"}
+        if a == "testar_conexao":
+            if b["tipo"] == "telegram":
+                r = B.telegram(paths, "testar", {"conversa": b.get("conversa")})
+            else:
+                r = B.pesquisar_em(paths, b, "a", usar_cache=False)
+                r = {"ok": r["ok"], "erro": r.get("erro"), "texto": "fonte acessível" if r["ok"] else None}
+            B._marcar_estado(paths, b["id"], "conectada" if r.get("ok") else "erro: " + str(r.get("erro"))[:120])
+            B._registrar(paths, b["id"], "teste_conexao", ok=r.get("ok"), erro=r.get("erro"))
+            return 200, r
+        if a == "testar_pesquisa":
+            r = B.pesquisar_em(paths, b, str(corpo.get("termo") or "god"), usar_cache=False)
+            return 200, {**r, "jogos": B.consolidar(r.get("itens", []))}
+        if a == "testar_cover":
+            return 200, B.cover(paths, b["id"], corpo.get("item") or {})
+        if a == "coletar_rankings":
+            return 200, {"ok": True, "novas": B.coletar_rankings(paths)}
+    except ValueError as e:
+        return 400, {"erro": str(e)}
+    return 404, {"erro": "ação desconhecida"}

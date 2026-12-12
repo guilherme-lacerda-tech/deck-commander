@@ -1,0 +1,251 @@
+"""Cliente MTProto (Telethon) das bibliotecas do Telegram — roda no venv, chamado por dc.bibliotecas.telegram().
+
+Regras (pedido 12/12, itens 7 e 8):
+- O dono autentica pelo painel (API ID/Hash, código, senha de duas etapas). Nada disso passa pelo chat do Claude.
+- Sessão e credenciais em secrets/ (0600). Revogar = log_out no Telegram + apaga a sessão.
+- Só fala com conversas CADASTRADAS em data/bibliotecas.json (conferido aqui também). Nunca lista diálogos,
+  nunca lê outras conversas, nunca encaminha nada a IA externa.
+- Uma operação por chamada; FloodWait respeitado (espera curta ou devolve erro com o tempo pedido).
+
+    echo '{"conversa": "...", "termo": "god"}' | venv/bin/python -m dc.telegram_fontes pesquisar
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+from .arquivo_json import gravar, ler
+from .paths import get_paths
+
+
+def _arqs(paths):
+    return paths.secrets / "telegram-mtproto.json", paths.secrets / "telegram-mtproto"
+
+
+def _cfg(paths) -> dict:
+    return ler(_arqs(paths)[0], {})
+
+
+def _salvar_cfg(paths, c: dict) -> None:
+    arq = _arqs(paths)[0]
+    gravar(arq, c)
+    os.chmod(arq, 0o600)
+
+
+def _cadastradas(paths) -> set[str]:
+    return {str(b.get("conversa")).lower() for b in ler(paths.data / "bibliotecas.json", {}).get("bibliotecas", [])
+            if b.get("tipo") == "telegram" and b.get("conversa")}
+
+
+def _cliente(paths):
+    from telethon import TelegramClient
+    c = _cfg(paths)
+    if not c.get("api_id") or not c.get("api_hash"):
+        raise ValueError("informe API ID e API Hash (my.telegram.org) no painel")
+    sess = _arqs(paths)[1]
+    cli = TelegramClient(str(sess), int(c["api_id"]), c["api_hash"], device_model="Deck Commander",
+                         system_version="SteamOS", app_version="bibliotecas", flood_sleep_threshold=30)
+    return cli
+
+
+def _protege(paths):
+    for f in paths.secrets.glob("telegram-mtproto*"):
+        try:
+            os.chmod(f, 0o600)
+        except OSError:
+            pass
+
+
+def _peer(conversa: str):
+    c = str(conversa)
+    return int(c) if re.fullmatch(r"-?\d+", c) else c
+
+
+def _msg(m, pasta_fotos: Path | None = None) -> dict:
+    botoes = []
+    for linha in (m.buttons or []):
+        for b in linha:
+            botoes.append({"texto": b.text})
+    d = {"id": m.id, "texto": m.message or "", "botoes": botoes, "editada": bool(m.edit_date),
+         "data": m.date.timestamp() if m.date else None, "foto": None}
+    if m.photo and pasta_fotos is not None:
+        pasta_fotos.mkdir(parents=True, exist_ok=True)
+        d["foto"] = str(pasta_fotos / f"{m.chat_id}_{m.id}.jpg")
+    elif m.photo:
+        d["foto"] = True
+    return d
+
+
+async def _coletar(cli, peer, depois_de: int, espera_s: float, silencio_s: float, pasta=None) -> list:
+    """Respostas da conversa após a nossa mensagem; edições reaproveitam o id (a última versão vence)."""
+    fim, ultima_mudanca, vistos = time.monotonic() + espera_s, time.monotonic(), {}
+    while time.monotonic() < fim:
+        await asyncio.sleep(1.5)
+        novas = await cli.get_messages(peer, min_id=depois_de, limit=60)
+        mudou = False
+        for m in novas:
+            if m.out:
+                continue
+            assinatura = (m.message, m.edit_date)
+            if vistos.get(m.id, (None, None))[0] != assinatura:
+                vistos[m.id] = (assinatura, m)
+                mudou = True
+        if mudou:
+            ultima_mudanca = time.monotonic()
+        elif vistos and time.monotonic() - ultima_mudanca >= silencio_s:
+            break
+    out = []
+    for _, m in sorted(vistos.values(), key=lambda x: x[1].id):
+        d = _msg(m, pasta)
+        if pasta is not None and m.photo:
+            await cli.download_media(m, file=d["foto"])
+        out.append(d)
+    return out
+
+
+async def _executar(paths, op: str, d: dict) -> dict:
+    from telethon import errors
+    if op == "configurar":
+        if not re.fullmatch(r"\d{3,12}", str(d.get("api_id", ""))) or not re.fullmatch(r"[0-9a-f]{32}", str(d.get("api_hash", ""))):
+            return {"ok": False, "erro": "API ID (números) e API Hash (32 caracteres hexadecimais) de my.telegram.org"}
+        _salvar_cfg(paths, {**_cfg(paths), "api_id": int(d["api_id"]), "api_hash": d["api_hash"]})
+        return {"ok": True}
+    if op == "estado" and not _cfg(paths).get("api_id"):
+        return {"ok": True, "configurada": False, "autenticada": False}
+    cli = _cliente(paths)
+    await cli.connect()
+    try:
+        if op == "estado":
+            auth = await cli.is_user_authorized()
+            return {"ok": True, "configurada": True, "autenticada": auth,
+                    "aguardando_codigo": bool(_cfg(paths).get("phone_code_hash")) and not auth}
+        if op == "enviar_codigo":
+            tel = re.sub(r"[^\d+]", "", str(d.get("telefone", "")))
+            if len(tel) < 10:
+                return {"ok": False, "erro": "telefone com DDI, ex.: +55 11 9…"}
+            r = await cli.send_code_request(tel)
+            _salvar_cfg(paths, {**_cfg(paths), "telefone": tel, "phone_code_hash": r.phone_code_hash})
+            return {"ok": True, "texto": "Código enviado pelo Telegram. Digite no painel."}
+        if op == "confirmar":
+            c = _cfg(paths)
+            try:
+                await cli.sign_in(c.get("telefone"), str(d.get("codigo", "")).strip(), phone_code_hash=c.get("phone_code_hash"))
+            except errors.SessionPasswordNeededError:
+                return {"ok": True, "precisa_senha": True}
+            _salvar_cfg(paths, {k: v for k, v in c.items() if k != "phone_code_hash"})
+            return {"ok": True, "autenticada": True}
+        if op == "senha":
+            await cli.sign_in(password=str(d.get("senha", "")))
+            _salvar_cfg(paths, {k: v for k, v in _cfg(paths).items() if k != "phone_code_hash"})
+            return {"ok": True, "autenticada": True}
+        if op == "revogar":
+            if await cli.is_user_authorized():
+                await cli.log_out()
+            return {"ok": True, "texto": "Sessão revogada no Telegram e apagada daqui."}
+        if not await cli.is_user_authorized():
+            return {"ok": False, "erro": "Telegram não autenticado: faça a autenticação no painel"}
+        conversa = str(d.get("conversa") or "").lstrip("@")
+        if conversa.lower() not in _cadastradas(paths):
+            return {"ok": False, "erro": "conversa não cadastrada: só falo com as que você cadastrou"}
+        peer = _peer(conversa)
+        if op == "testar":
+            e = await cli.get_entity(peer)
+            return {"ok": True, "nome": getattr(e, "title", None) or getattr(e, "first_name", "") or conversa,
+                    "bot": bool(getattr(e, "bot", False))}
+        if op == "pesquisar":
+            texto = str(d.get("comando") or "{q}").replace("{q}", str(d.get("termo", "")).strip())[:200]
+            enviada = await cli.send_message(peer, texto)
+            msgs = await _coletar(cli, peer, enviada.id, float(d.get("espera_s", 20)), float(d.get("silencio_s", 4)))
+            return {"ok": True, "mensagens": msgs}
+        if op == "cover":
+            pasta = Path(d["pasta_fotos"]) if d.get("pasta_fotos") else None
+            if d.get("comando"):
+                enviada = await cli.send_message(peer, str(d["comando"])[:200])
+                ref = enviada.id
+            else:
+                m = await cli.get_messages(peer, ids=int(d.get("msg_id") or 0))
+                if not m or d.get("botao") is None:
+                    return {"ok": False, "erro": "mensagem/botão de cover não encontrado"}
+                ref = max(m.id, (await cli.get_messages(peer, limit=1))[0].id)
+                await m.click(int(d["botao"]))
+            msgs = await _coletar(cli, peer, ref, 25, 4, pasta)
+            return {"ok": True, "mensagens": msgs}
+        if op == "baixar":
+            alvo = Path(d["destino"]).expanduser()
+            if not str(alvo.resolve()).startswith(str(Path.home().resolve())):
+                return {"ok": False, "erro": "destino fora de /home/deck"}
+            if d.get("comando"):
+                ref = (await cli.send_message(peer, str(d["comando"])[:200])).id
+            else:
+                m = await cli.get_messages(peer, ids=int(d.get("msg_id") or 0))
+                if not m or d.get("botao") is None:
+                    return {"ok": False, "erro": "mensagem/botão de download não encontrado"}
+                ref = (await cli.get_messages(peer, limit=1))[0].id
+                await m.click(int(d["botao"]))
+            fim = time.monotonic() + float(d.get("espera_s", 180))
+            doc = None
+            while time.monotonic() < fim and doc is None:
+                await asyncio.sleep(3)
+                for m in await cli.get_messages(peer, min_id=ref, limit=30):
+                    if not m.out and m.document:
+                        doc = m
+                        break
+            if doc is None:
+                return {"ok": False, "erro": "a fonte não enviou arquivo (pode ter pedido outra etapa: veja a conversa)"}
+            alvo.mkdir(parents=True, exist_ok=True)
+            nome = re.sub(r"[/\\]", "_", doc.file.name or f"arquivo_{doc.id}{doc.file.ext or ''}")
+            tmp = alvo / (nome + ".dc-parcial")
+            await cli.download_media(doc, file=str(tmp))
+            import hashlib
+            h = hashlib.sha256()
+            with tmp.open("rb") as f:
+                for bloco in iter(lambda: f.read(1 << 20), b""):
+                    h.update(bloco)
+            final = alvo / nome
+            tmp.rename(final)
+            return {"ok": True, "arquivo": str(final), "bytes": final.stat().st_size, "sha256": h.hexdigest()}
+        if op == "recentes":
+            ms = await cli.get_messages(peer, limit=min(int(d.get("limite", 40)), 100))
+            return {"ok": True, "mensagens": [_msg(m) for m in ms if not m.out]}
+        return {"ok": False, "erro": "operação desconhecida"}
+    except errors.FloodWaitError as e:
+        return {"ok": False, "erro": f"o Telegram pediu para esperar {e.seconds} s (limite de uso)"}
+    except (errors.RPCError, ValueError) as e:
+        return {"ok": False, "erro": str(e)[:300]}
+    finally:
+        await cli.disconnect()
+        _protege(paths)
+
+
+def main(argv: list[str]) -> int:
+    paths = get_paths().ensure()
+    op = argv[0] if argv else "estado"
+    try:
+        d = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        d = {}
+    if op == "revogar":
+        r = asyncio.run(_executar(paths, op, d)) if _cfg(paths).get("api_id") else {"ok": True}
+        for f in paths.secrets.glob("telegram-mtproto*"):
+            if f.suffix != ".json":
+                f.unlink(missing_ok=True)
+        c = _cfg(paths)
+        _salvar_cfg(paths, {k: v for k, v in c.items() if k in ("api_id", "api_hash")}) if c else None
+    else:
+        try:
+            r = asyncio.run(_executar(paths, op, d))
+        except ModuleNotFoundError:
+            r = {"ok": False, "erro": "Telethon não instalado no venv do Commander"}
+        except ValueError as e:
+            r = {"ok": False, "erro": str(e)}
+    print(json.dumps(r, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

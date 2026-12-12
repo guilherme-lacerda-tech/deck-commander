@@ -1,0 +1,1 @@
+Função `reduzir_malha_deck(mesh, alvo_faces, erro_max)` deve reduzir malha com 32 faces para no máximo 8 faces válidas, respeitando erro máximo de 1.0. Entrada: malha com 32 faces e 25 vértices. Saída: nova malha com <= 8 faces, 3 índices por face, todos dentro do intervalo de vértices. Critério: redução deve ser significativa, mantendo estrutura vertices/faces.

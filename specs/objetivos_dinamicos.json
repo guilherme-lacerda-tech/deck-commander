@@ -471,6 +471,33 @@
     4,
     5
    ]
+  },
+  {
+   "id": "INT-GLTF-RESUMO",
+   "plataforma": "outros",
+   "marco": 16,
+   "modulo": "dc/acervo_carga_estatica.py",
+   "funcao": "inventario_gltf",
+   "contexto": [
+    "dc/gltf_resumo.py"
+   ],
+   "origem": {
+    "tipo": "integracao",
+    "orfao": "dc/gltf_resumo.py"
+   },
+   "consumidor": "dc/acervo_carga_estatica.py",
+   "descricao": "Integrar dc/gltf_resumo.py em dc/acervo_carga_estatica.py: Nova funcao publica inventario_gltf(caminho) em acervo_carga_estatica usa gltf_resumo.resumir para inventariar ativos .gltf/.glb na estimativa de carga estatica da fabrica de ports: devolve formato, malhas, materiais, texturas, buffers e total_bytes_buffers (soma dos byteLength) apenas dos metadados JSON/GLB, sem GPU ou rede, e propaga ValueError para arquivos invalidos.",
+   "criterios": [
+    "inventario_gltf de um .gltf valido retorna formato='gltf', malhas/materiais/texturas contados do JSON e buffers/total_bytes_buffers a partir dos byteLength",
+    "inventario_gltf de um .glb valido com chunks JSON e BIN retorna formato='glb' e as mesmas contagens, aceitando buffer sem uri compativel com o BIN",
+    "inventario_gltf rejeita com ValueError arquivo com asset.version diferente de '2.0', sem retornar inventario parcial"
+   ],
+   "ancoras": [
+    "import json\ntmp_path = __import__('pathlib').Path(__import__('tempfile').mkdtemp())\np = tmp_path / 'modelo.gltf'\np.write_text(json.dumps({'asset': {'version': '2.0'}, 'meshes': [{}, {}], 'materials': [{}], 'textures': [{}, {}], 'buffers': [{'byteLength': 100, 'uri': 'a.bin'}, {'byteLength': 50, 'uri': 'b.bin'}]}), encoding='utf-8')\nr = inventario_gltf(str(p))\nassert r['formato'] == 'gltf'\nassert r['malhas'] == 2\nassert r['materiais'] == 1\nassert r['texturas'] == 2\nassert r['buffers'] == [100, 50]\nassert r['total_bytes_buffers'] == 150",
+    "import json, struct\ntmp_path = __import__('pathlib').Path(__import__('tempfile').mkdtemp())\nobj = {'asset': {'version': '2.0'}, 'meshes': [{}], 'materials': [], 'textures': [{}], 'buffers': [{'byteLength': 4}]}\nraw = json.dumps(obj).encode('utf-8')\nraw += b' ' * ((4 - len(raw) % 4) % 4)\nbin_data = bytes([1, 2, 3, 4])\nkind_bin = b'BIN' + bytes([0])\ntotal = 12 + 8 + len(raw) + 8 + len(bin_data)\np = tmp_path / 'modelo.glb'\np.write_bytes(struct.pack('<4sII', b'glTF', 2, total) + struct.pack('<I4s', len(raw), b'JSON') + raw + struct.pack('<I4s', len(bin_data), kind_bin) + bin_data)\nr = inventario_gltf(str(p))\nassert r['formato'] == 'glb'\nassert r['malhas'] == 1\nassert r['materiais'] == 0\nassert r['texturas'] == 1\nassert r['buffers'] == [4]\nassert r['total_bytes_buffers'] == 4",
+    "import json\ntmp_path = __import__('pathlib').Path(__import__('tempfile').mkdtemp())\np = tmp_path / 'invalido.gltf'\np.write_text(json.dumps({'asset': {'version': '1.0'}, 'meshes': []}), encoding='utf-8')\ntry:\n    inventario_gltf(str(p))\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError('deveria rejeitar glTF invalido')"
+   ],
+   "sem_import": []
   }
  ]
 }

@@ -366,7 +366,32 @@ def jogo(paths, ref: str, titulo: str, console: str | None = None, abrir=None, f
             "estados": ESTADOS_PLAY, "avaliacoes": AVALIACOES, "motivos": MOTIVOS,
             "horas": None, "completo": com_rede or bool(d.get("sobre")),
             "plataformas": [{"console": c, "nome": _rotulo(c)} for c in (ident or {}).get("consoles", [])],
+            "traducao": traducao(paths, gid, x),
             "ano": (ident or {}).get("ano")}
+
+
+ESTADO_COMUNIDADE = {"procurar": "Procurando tradução PT-BR da comunidade", "aplicado": "Tradução PT-BR da comunidade instalada",
+                     "precisa_voce": "Tradução da comunidade achada, mas precisa de você (veja Avisos)",
+                     "nao_existe": "Sem tradução da comunidade: tradução própria (IA) na fila COMMANDER TRADUÇÃO",
+                     "sem_resposta": "Tradução própria (IA) na fila COMMANDER TRADUÇÃO"}
+
+
+def traducao(paths, gid: str | None, x: dict | None) -> dict:
+    """Estado do PT-BR com o que a infraestrutura de tradução já registra (dc/traducao): nada inventado."""
+    from .traducao import comunidade, portugues
+    if gid:
+        e = _launch_map(paths).get(gid, {})
+        st = portugues.status(gid, e, portugues.load_idiomas(paths.data))
+        if st:
+            return {"estado": st, "texto": {"oficial": "PT-BR oficial", "mod": "Tradução PT-BR instalada (mod do Commander)",
+                                            "traduzido": "Versão em PT-BR instalada"}[st]}
+        c = comunidade.carregar(paths).get(gid)
+        if c:
+            return {"estado": c["situacao"], "texto": ESTADO_COMUNIDADE.get(c["situacao"], c["situacao"])}
+        return {"estado": "original", "texto": "Instalado no idioma original; a busca de PT-BR roda na próxima sincronização"}
+    if x and any(b["chave"].startswith(x["chave"].split("+")[0] + "+tr") for b in U.biblioteca(paths) if b["chave"] != x["chave"]):
+        return {"estado": "acervo", "texto": "Há versão traduzida no seu acervo"}
+    return {"estado": "automatica", "texto": "Ao instalar: PT-BR oficial → tradução da comunidade → tradução própria por IA (automático)"}
 
 
 def _vai_pro_celular(x: dict | None) -> bool:

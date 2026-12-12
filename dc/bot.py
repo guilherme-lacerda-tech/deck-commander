@@ -1735,6 +1735,9 @@ class Bot:
             resposta = self._adicionar_torrent_prowlarr(acao.get("download_url", ""), r["titulo"], console)
         elif acao["tipo"] == "ia_torrent":
             resposta = self._adicionar_torrent_ia(acao["id"], r["titulo"], console)
+        elif acao["tipo"] in ("telegram", "copia"):
+            from . import bibliotecas as B
+            resposta = B.adquirir(self.paths, acao["oferta"], aviso=lambda t: self.send(chat, t) if chat else None)
         elif acao["tipo"] == "familia":
             from . import familia_servico
             try:
