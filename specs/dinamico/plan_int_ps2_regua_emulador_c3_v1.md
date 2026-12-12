@@ -1,0 +1,1 @@
+Função `comparar_cena(port, emulador)` deve retornar dict com 'veredito' ('aprovado', 'reprovado', 'invalido') e 'motivos' (lista de strings). Deve validar identidade cena/hardware/config_base. Cenas diferentes ou duracao < 60s invalidam. FPS medio deve estar dentro de 0.5 do emulador (min 59.5), low 1pct dentro de 2.0. Caso contrário, reprovado com motivo específico.

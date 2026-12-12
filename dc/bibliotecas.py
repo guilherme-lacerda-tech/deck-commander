@@ -66,12 +66,20 @@ FORMATO_PADRAO = {  # o assistente mostra a prévia com isto; o dono ajusta
     "espera_s": 20, "silencio_s": 4,
     # Formato "lista com comandos" (bibliotecas Torrent Library, 12/12): várias entradas por mensagem,
     #   "Título, edição [7.95 GB]\n/download1728 /cover1728". Quando a entrada casa, vale ela (sem IA, sem chute).
-    "entrada": r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n\[]+?)\s*\[(?P<tamanho>[\d.,]+\s*[KMGT]?B)\]\s*\n"
+    "entrada": r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n]+?)\s*\[(?P<tamanho>[\d.,]+\s*[KMGT]?B)\]\s*\n"
                r"\s*(?P<cmd_download>/download\d+)\s+(?P<cmd_cover>/cover\d+)",
     "total": r"(?i)(?:encontrados|found)\D{0,4}(?P<v>\d+)",
     "cover_idiomas": r"(?i)(?:idiomas?|languages?|tradu[cç][aãõo]+e?s?)\s*[:\-]\s*(?P<v>[^\n]+)",
     "cover_avaliacao": r"(?i)(?:avalia[cç][aã]o|rating|nota)\s*[:\-]?\s*(?P<v>[\d.,]+(?:\s*/\s*\d+)?)",
 }
+def _formato_efetivo(formato: dict | None) -> dict:
+    f = {**FORMATO_PADRAO, **(formato or {})}
+    anterior = FORMATO_PADRAO["entrada"].replace(r"(?P<titulo>[^\n]+?)", r"(?P<titulo>[^\n\[]+?)", 1)
+    if f.get("entrada") == anterior:
+        f["entrada"] = FORMATO_PADRAO["entrada"]
+    return f
+
+
 _TRAVAS: dict[str, threading.Lock] = {}  # uma pesquisa por conversa por vez: respostas não se misturam
 
 
@@ -206,7 +214,7 @@ def _texto_msg(m: dict) -> str:
 
 def interpretar(msgs: list[dict], formato: dict, plataforma: str | None = None) -> list[dict]:
     """Mensagens da conversa (texto, botões, foto, id, editada) -> jogos. Mesmo resultado para a mesma entrada."""
-    f = {**FORMATO_PADRAO, **(formato or {})}
+    f = _formato_efetivo(formato)
     ign = re.compile(f["ignorar"]) if f.get("ignorar") else None
     rt = re.compile(f["titulo"], re.M)
     bd = re.compile(f["botao_download"]) if f.get("botao_download") else None
@@ -231,6 +239,8 @@ def interpretar(msgs: list[dict], formato: dict, plataforma: str | None = None) 
                             "id_fonte": re.sub(r"\D", "", g.get("cmd_download") or "") or None,
                             "plataforma": plataforma, "msg_id": m.get("id"), "foto": False}.items() if v is not None or k == "plataforma"})
             continue
+        if ent and re.search(r"(?i)(?:torrents?\s+encontrados|torrents?\s+found)", texto):
+            continue  # cabeçalho sem entradas reconhecidas não é um jogo
         blocos = [texto] if f.get("um_por_mensagem", True) else [ln for ln in texto.splitlines() if ln.strip()]
         for bloco in blocos:
             mt = rt.search(bloco)
@@ -261,7 +271,7 @@ def interpretar(msgs: list[dict], formato: dict, plataforma: str | None = None) 
 
 
 def interpretar_cover(msgs: list[dict], formato: dict) -> dict:
-    f = {**FORMATO_PADRAO, **(formato or {})}
+    f = _formato_efetivo(formato)
     texto = "\n".join(_texto_msg(m) for m in msgs)
     out = {"texto_bruto": texto[:3000], "foto": next((m.get("foto") for m in msgs if m.get("foto")), None)}
     for campo, rx in list((f.get("cover_campos") or {}).items()) + [("idiomas", f.get("cover_idiomas")), ("avaliacao", f.get("cover_avaliacao"))]:
@@ -276,7 +286,7 @@ def interpretar_cover(msgs: list[dict], formato: dict) -> dict:
 
 
 def interpretar_ranking(texto: str, formato: dict) -> list[dict]:
-    f = {**FORMATO_PADRAO, **(formato or {})}
+    f = _formato_efetivo(formato)
     if not re.search(f["ranking_mensagem"], texto or ""):
         return []
     if f.get("entrada"):
@@ -424,7 +434,7 @@ def _pesq_telegram(paths, b: dict, termo: str) -> list[dict]:
 # Separação descoberta x aquisição (pedido 12/12, item 9): estar numa conversa ou num ranking NÃO comprova direito
 # ao arquivo. Bibliotecas do Telegram servem para descobrir (pesquisa, Cover, idiomas, rankings); arquivo só vem de
 # fonte com procedência: suas pastas/PC/equipamentos, catálogo verificado com hash e homebrew.
-AQUISICAO_AUTORIZADA = {"pasta", "pc", "equipamento", "homebrew", "catalogo_json"}
+AQUISICAO_AUTORIZADA = {"pasta", "pc", "equipamento", "homebrew"}
 MOTIVO_SEM_AQUISICAO = ("Esta biblioteca é de descoberta: o Commander mostra informações, idiomas e popularidade, "
                         "mas não baixa arquivos dela, porque estar na conversa não comprova o direito ao jogo. "
                         "Para baixar, use uma fonte sua (pasta, PC, equipamento) ou o catálogo verificado.")
@@ -439,12 +449,60 @@ def _cache_arq(paths, chave: str) -> Path:
     return p / (hashlib.sha1(chave.encode()).hexdigest()[:24] + ".json")
 
 
+def _ofertas_verificadas(paths, item: dict) -> list[dict]:
+    """Alternativas independentes do catálogo já verificado; nunca usa comandos/URLs da conversa."""
+    from . import catalogo_downloads as CD
+    titulo, plataforma = item.get("titulo"), item.get("plataforma")
+    if not isinstance(titulo, str) or not isinstance(plataforma, str) or not plataforma:
+        return []
+    try:
+        return [{"id": c["id"], "titulo": c["titulo"], "plataforma": c["console"],
+                 "licenca": c["license"], "bytes": c["size"]}
+                for c in CD.pesquisar(paths, titulo, plataforma)]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def _atualizar_disponibilidade(paths, b: dict, itens: list[dict]) -> None:
+    for x in itens:
+        x["aquisicao"] = b["tipo"] in AQUISICAO_AUTORIZADA and b.get("ativa", True)
+        if b["tipo"] == "telegram":
+            x["catalogo_verificado"] = _ofertas_verificadas(paths, x)
+        else:
+            x.pop("catalogo_verificado", None)
+
+
+def agendar_catalogo_verificado(paths, catalogo_id: str, titulo: str, plataforma: str) -> dict:
+    """Resolve ID, título e plataforma exclusivamente no catálogo local confiável.
+    A oferta enviada pelo cliente não fornece URL, hash, licença nem caminho.
+    """
+    from . import catalogo_downloads as CD
+    from .store import Store
+    if not all(isinstance(v, str) and v.strip() for v in (catalogo_id, titulo, plataforma)):
+        return {"ok": False, "erro": "Selecione uma edição do catálogo verificado."}
+    try:
+        item = next((c for c in CD.pesquisar(paths, titulo, plataforma) if c["id"] == catalogo_id), None)
+        if item is None:
+            return {"ok": False, "erro": "Edição não encontrada no catálogo verificado."}
+        store = Store(paths.db)
+        try:
+            op_id = CD.agendar(paths, store, item)
+            estado = store.get(op_id).state
+        finally:
+            store.close()
+        return {"ok": True, "operacao": op_id, "estado": estado,
+                "texto": f"{item['titulo']}: operação {op_id} ({estado}). Acompanhe a fila do catálogo."}
+    except (OSError, ValueError, RuntimeError):
+        return {"ok": False, "erro": "Não foi possível agendar o catálogo. Consulte os diagnósticos."}
+
+
 def pesquisar_em(paths, b: dict, termo: str, usar_cache: bool = True, cache_s: int = 6 * 3600) -> dict:
     arq = _cache_arq(paths, f"{b['id']}|{b.get('atualizada')}|{_norm(termo)}")
     if usar_cache:
         try:
             c = json.loads(arq.read_text("utf-8"))
             if time.time() - c["em"] < cache_s:
+                _atualizar_disponibilidade(paths, b, c["r"]["itens"])
                 return {**c["r"], "cache": True}
         except (OSError, ValueError, KeyError):
             pass
@@ -454,6 +512,7 @@ def pesquisar_em(paths, b: dict, termo: str, usar_cache: bool = True, cache_s: i
         for x in itens:
             x.update(biblioteca=b["id"], biblioteca_nome=b.get("nome"), icone=b.get("icone") or "",
                      aquisicao=b["tipo"] in AQUISICAO_AUTORIZADA)
+        _atualizar_disponibilidade(paths, b, itens)
         r = {"ok": True, "itens": itens, "ms": int((time.time() - ini) * 1000)}
         arq.write_text(json.dumps({"em": time.time(), "r": r}, ensure_ascii=False), "utf-8")
     except Exception as e:  # noqa: BLE001 — uma fonte nunca derruba a pesquisa das outras
@@ -655,8 +714,14 @@ def adquirir(paths, oferta: dict, aviso=None) -> str:
     b = obter(paths, oferta.get("biblioteca") or "")
     if not b:
         return "Biblioteca não encontrada (foi removida?)."
+    if not b.get("ativa", True):
+        return "Biblioteca desativada."
     if b["tipo"] not in AQUISICAO_AUTORIZADA:
         return MOTIVO_SEM_AQUISICAO
+    if b["tipo"] == "homebrew":
+        r = agendar_catalogo_verificado(paths, oferta.get("catalogo_id"), oferta.get("titulo"),
+                                      oferta.get("plataforma") or b.get("plataforma"))
+        return r.get("texto") if r["ok"] else r["erro"]
     try:
         destino = _pasta_roms(paths, oferta.get("plataforma") or b.get("plataforma"))
     except ValueError as e:

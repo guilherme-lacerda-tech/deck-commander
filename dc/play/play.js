@@ -420,6 +420,9 @@ function renderPagina(j) {
       el("div", null, o.titulo), el("div", { class: "sub" }, [o.biblioteca_nome, (o.plataforma || "").toUpperCase(), o.tamanho, o.regiao, o.versao].filter(Boolean).join(" · ")),
       el("div", { class: "botoes" },
         o.aquisicao ? el("button", { class: "btn f principal", onclick: () => fazer({ acao: "baixar_biblioteca", oferta: o }) }, "Baixar no Deck") : null,
+        ...(o.catalogo_verificado || []).map((c) => el("button", { class: "btn f principal",
+          onclick: () => fazer({ acao: "baixar_catalogo_verificado", catalogo_id: c.id, titulo: c.titulo, console: c.plataforma }) },
+          "Baixar do catálogo verificado: " + c.titulo)),
         (o.botao_cover != null || o.cmd_cover) ? el("button", { class: "btn f", onclick: async (ev) => {
           ev.currentTarget.disabled = true;
           const c = await api("/v1/play/acao", { acao: "cover_biblioteca", oferta: o, ref: j.ref, titulo: j.titulo });

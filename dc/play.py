@@ -665,6 +665,9 @@ def acao(paths, corpo: dict) -> dict:
         return painel.buscar(SimpleNamespace(paths=paths), {"texto": termo})
     if a == "maratona":
         return maratona(paths, titulo)
+    if a == "baixar_catalogo_verificado":
+        from . import bibliotecas as B
+        return B.agendar_catalogo_verificado(paths, corpo.get("catalogo_id"), titulo, console)
     if a in ("baixar_biblioteca", "cover_biblioteca"):
         from . import bibliotecas as B
         oferta = corpo.get("oferta") or {}
@@ -674,7 +677,17 @@ def acao(paths, corpo: dict) -> dict:
             return B.cover(paths, oferta["biblioteca"], oferta)
         if corpo.get("console") and not oferta.get("plataforma"):
             oferta["plataforma"] = corpo["console"]
-        return {"ok": True, "texto": _garantir_emulador(oferta.get("plataforma")) + B.adquirir(paths, oferta)}
+        b = B.obter(paths, oferta["biblioteca"])
+        if b and (not b.get("ativa", True) or b["tipo"] not in B.AQUISICAO_AUTORIZADA):
+            return {"ok": False, "erro": "Biblioteca desativada." if not b.get("ativa", True) else B.MOTIVO_SEM_AQUISICAO}
+        if b and b["tipo"] == "homebrew":
+            return B.agendar_catalogo_verificado(paths, oferta.get("catalogo_id"), oferta.get("titulo"),
+                                               oferta.get("plataforma") or b.get("plataforma"))
+        texto = B.adquirir(paths, oferta)
+        if texto in (B.MOTIVO_SEM_AQUISICAO, "Biblioteca desativada.", "Biblioteca não encontrada (foi removida?).",
+                     "Essa biblioteca não oferece download."):
+            return {"ok": False, "erro": texto}
+        return {"ok": True, "texto": _garantir_emulador(oferta.get("plataforma")) + texto}
     if a == "baixar_em":
         return baixar_em(paths, corpo)
     if a == "baixar_fonte":

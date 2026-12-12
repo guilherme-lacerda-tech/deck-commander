@@ -1,0 +1,1 @@
+Função `comparar_cena(port, emulador)` deve retornar dicionário com `veredito` ('aprovado', 'reprovado', 'invalido') e `motivos` (lista de strings). Critérios: escala igual, FPS médio dentro de 0.5 do emulador (máx 60), low 1pct dentro de 2.0 do emulador; cenas diferentes ou duração <60s invalidam. Caso contrário, verifica se port pode substituir emulador.

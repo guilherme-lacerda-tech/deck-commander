@@ -1,0 +1,1 @@
+Função inspecionar_tangentes(mesh, uvs) deve analisar tangentes de malha triangular com UV ortogonal. Retorna dict com total, validas, degeneradas, handedness_negativa e tangents. Caso UV ortogonal, deve retornar total=3, validas=3, degeneradas=0, handedness_negativa=0, tangents=[(1,0,0,1)]*3. Deve ser chamada em dc/fabrica_inspecao.py.

@@ -1,0 +1,1 @@
+Função `avaliar(stats, metadados)` deve retornar `regressao=True`, `aprovado=False`, `veredito='reprovado'` quando deltas excedem 2% (média/low1 <98% ou p99_ms >102% da baseline). Deve manter critérios anteriores de aprovação. Testes: 1) regressão 2%+, 2) dentro da tolerância, 3) critérios antigos mantidos.
