@@ -13,10 +13,20 @@ def test_arquivo_web_fica_confinado_no_frontend():
     assert api.arquivo_web("/web/%2e%2e/api.py") is None
 
 
-def test_formulario_web_aceita_exatamente_seis_digitos():
+def test_frontend_web_abre_sem_formulario_de_pareamento():
     js = (api.WEB_DIR / "app.js").read_text("utf-8")
-    assert "/^\\d{6}$/" in js
-    assert "/^\\\\d{6}$/" not in js
+    html = (api.WEB_DIR / "index.html").read_text("utf-8")
+    assert "id=\"parear\"" not in html and "id=\"login\"" not in html
+    assert js.rstrip().endswith("render()")
+
+
+def test_bypass_web_e_opcional_e_nunca_libera_outras_rotas(tmp_path):
+    paths = get_paths(tmp_path / "dc").ensure()
+    assert api.dispositivo_web_privado(paths, "/v1/web/resumo", "100.4.5.6") is None
+    (paths.config / "commander-web.json").write_text('{"rede_privada_sem_pareamento": true}', "utf-8")
+    assert api.dispositivo_web_privado(paths, "/v1/web/resumo", "100.4.5.6") == "web-rede-privada"
+    assert api.dispositivo_web_privado(paths, "/v1/biblioteca", "100.4.5.6") is None
+    assert api.dispositivo_web_privado(paths, "/v1/web/resumo", "192.168.1.4") is None
 
 
 def test_pasta_nunca_escapa_da_fonte(tmp_path):

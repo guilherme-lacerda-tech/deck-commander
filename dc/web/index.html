@@ -5,9 +5,8 @@
   <title>Commander Web</title><link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header><a class="brand" href="#inicio">COMMANDER <b>WEB</b></a><span id="conexao" class="pill">Desconectado</span><button id="sair" class="ghost">Sair</button></header>
-  <div id="login" class="login"><main><span class="eyebrow">ACESSO PRIVADO • TAILSCALE</span><h1>Central de administração.</h1><p>Use um código temporário gerado por <code>/parear navegador</code> no Telegram. O token fica somente nesta sessão do navegador.</p><form id="parear"><label>Código de pareamento<input name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button>Entrar com segurança</button></form><small>O Commander Web não abre porta pública: utiliza apenas localhost e Tailscale.</small></main></div>
-  <div id="app" hidden>
+  <header><a class="brand" href="#inicio">COMMANDER <b>WEB</b></a><span id="conexao" class="pill">Rede privada</span></header>
+  <div id="app">
     <nav id="nav"><button data-tab="inicio">Início</button><button data-tab="play">Play</button><button data-tab="vault">Vault</button><button data-tab="downloads">Download</button><button data-tab="transferir">Transferir</button><button data-tab="port">Port</button><button data-tab="remaster">Remaster</button><button data-tab="ia">IA</button><button data-tab="dispositivos">Dispositivos</button><button data-tab="backup">Backup</button><button data-tab="terminal">Diagnóstico</button><button data-tab="config">Configurações</button></nav>
     <main id="conteudo"></main>
   </div><div id="toast"></div><script src="app.js"></script>

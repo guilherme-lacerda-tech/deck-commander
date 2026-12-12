@@ -13,6 +13,15 @@ from pathlib import Path
 from .arquivo_json import ler
 
 
+def rede_privada_sem_pareamento(paths) -> bool:
+    """Opção local do dono: elimina só o pareamento do Commander Web.
+
+    A API móvel, envio de arquivos e as demais rotas continuam com token. O
+    servidor ainda escuta exclusivamente em localhost e no IP Tailscale.
+    """
+    return bool(ler(paths.config / "commander-web.json", {}).get("rede_privada_sem_pareamento"))
+
+
 def _pkg(paths):
     from . import pkg_processor as pp
     from . import syncer

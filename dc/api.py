@@ -93,6 +93,17 @@ def autenticar(paths, cabecalho: str | None) -> str | None:
     return e["dispositivo"] if e else None
 
 
+def dispositivo_web_privado(paths, caminho: str, endereco: str) -> str | None:
+    """Bypass opcional e estreito para o Commander Web na própria tailnet."""
+    rota = urllib.parse.urlparse(caminho).path.rstrip("/")
+    if not (rota == "/v1/web" or rota.startswith("/v1/web/")):
+        return None
+    if endereco != "127.0.0.1" and not re.fullmatch(r"100\.\d+\.\d+\.\d+", endereco or ""):
+        return None
+    from . import commander_web
+    return "web-rede-privada" if commander_web.rede_privada_sem_pareamento(paths) else None
+
+
 # ---------------- respostas (regras de negócio vêm de dc.universal: as mesmas do bot) ---------------------------
 
 def _jogo_publico(x: dict, aparelhos: list[dict]) -> dict:
@@ -421,7 +432,8 @@ def servir(paths, porta: int = PORTA) -> None:
                         raise TypeError
                 except (TypeError, ValueError):
                     return self._responder(400, {"erro": "JSON inválido"})
-            disp = autenticar(paths, self.headers.get("Authorization")) or self._local()
+            disp = (autenticar(paths, self.headers.get("Authorization")) or self._local()
+                    or dispositivo_web_privado(paths, self.path, self.client_address[0]))
             if len(idem) > 2000:
                 idem.clear()
             try:
