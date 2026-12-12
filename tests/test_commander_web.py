@@ -13,6 +13,12 @@ def test_arquivo_web_fica_confinado_no_frontend():
     assert api.arquivo_web("/web/%2e%2e/api.py") is None
 
 
+def test_formulario_web_aceita_exatamente_seis_digitos():
+    js = (api.WEB_DIR / "app.js").read_text("utf-8")
+    assert "/^\\d{6}$/" in js
+    assert "/^\\\\d{6}$/" not in js
+
+
 def test_pasta_nunca_escapa_da_fonte(tmp_path):
     raiz = tmp_path / "autorizada"
     raiz.mkdir()
