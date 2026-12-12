@@ -195,12 +195,28 @@ def aplicar(paths, sha: str | None = None, home: Path | None = None, baixar=_bai
         (nova_pasta / "VERSAO.txt").write_text(f"{sha[:7]} {time.strftime('%d/%m %H:%M')}\n", "utf-8")
         anterior = atual.with_name("deck-commander.anterior")
         staging = atual.with_name("deck-commander.nova")
-        shutil.rmtree(staging, ignore_errors=True)
-        shutil.copytree(nova_pasta, staging, symlinks=True)
+        trava = paths.state / "atualizar.lock"
+        try:
+            import fcntl
+        except ImportError:  # testes no Windows; no Deck sempre existe
+            fcntl = None
+        trava.parent.mkdir(parents=True, exist_ok=True)
+        with open(trava, "w") as tf:  # uma troca por vez (12/12: automática + manual juntas apagaram ~/deck-commander)
+            if fcntl:
+                fcntl.flock(tf, fcntl.LOCK_EX)
+            try:
+                if (atual / "VERSAO.txt").is_file() and (atual / "VERSAO.txt").read_text("utf-8").startswith(sha[:7]):
+                    return "O Deck Commander já está nesta versão."
+            except OSError:
+                pass
+            shutil.rmtree(staging, ignore_errors=True)
+            shutil.copytree(nova_pasta, staging, symlinks=True)
         # O script roda depois que este processo sai. Quote todos os caminhos: embora os nomes
         # normais sejam ~/deck-commander, não deixe uma casa ou diretório com apóstrofo virar shell.
+        # Mesma trava + "staging existe?": um segundo script que chegue atrasado não troca nada.
         q = shlex.quote
-        script = (f"set -e; sleep 2; rm -rf {q(str(anterior))}; mv {q(str(atual))} {q(str(anterior))}; "
+        script = (f"set -e; exec 9>{q(str(trava))}; flock 9; sleep 2; [ -d {q(str(staging))} ] || exit 0; "
+                  f"rm -rf {q(str(anterior))}; mv {q(str(atual))} {q(str(anterior))}; "
                   f"mv {q(str(staging))} {q(str(atual))}; cd {q(str(atual))}; chmod +x ./*.sh; "
                   f"python3 -m dc.atualizar depois >> {q(str(paths.logs / 'atualizacao.log'))} 2>&1; "
                   "systemctl --user restart deck-commander-bot deck-commander-power")

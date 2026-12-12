@@ -217,3 +217,10 @@ def test_commit_local_desconhecido_do_github_nao_vira_oferta_de_rebaixamento():
         raise OSError("HTTP Error 404: Not Found")
     assert atualizar._a_frente("72092f8", "61158ce" + "0" * 33, get_json=nao_conhece) is False
     assert atualizar._a_frente("", "61158ce" + "0" * 33, get_json=nao_conhece) is True  # sem registro: oferece
+
+
+def test_script_de_troca_usa_trava_e_confere_staging():
+    import inspect
+    from dc import atualizar
+    fonte = inspect.getsource(atualizar)
+    assert "flock 9" in fonte and "|| exit 0" in fonte and "já está nesta versão" in fonte

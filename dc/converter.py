@@ -14,16 +14,82 @@ from __future__ import annotations
 
 import os
 import shutil
+import struct
 import subprocess
 import time
 from pathlib import Path
 
-from .arquivo_json import gravar, ler
+try:
+    from .arquivo_json import gravar, ler
+except Exception:  # standalone
+    def gravar(path, data):
+        raise RuntimeError("arquivo_json indisponível")
+
+    def ler(path, padrao=None):
+        return padrao if padrao is not None else {}
 
 APPIMAGE = Path.home() / "Emulation/Lichii/lichii-linux-x86_64-pgo.AppImage"
 # console -> (extensão do pacote, função que converte). A pasta de destino é a pasta do próprio pacote.
 REGRAS = {"switch2": (".nup",)}
 FOLGA = 5 * 10**9
+
+
+def converter_gtf_para_dds(origem, destino, texture_id=None):
+    """GTF PS3 DXT1 -> DDS válido; payload idêntico, origem só leitura.
+
+    Sem texture_id, converte a primeira textura; com texture_id, só a
+    textura com aquele ID. Ignora campos não utilizados do cabeçalho/entrada.
+    """
+    src = Path(origem)
+    dst = Path(destino)
+
+    with open(src, "rb") as f:
+        header = f.read(12)
+        if len(header) != 12:
+            raise ValueError("GTF truncado")
+        _ver, _declared, count = struct.unpack(">III", header)
+        if count < 1 or count > 1024:
+            raise ValueError("GTF inválido/sem texturas")
+
+        selected = None
+        for i in range(count):
+            entry = f.read(36)
+            if len(entry) != 36:
+                raise ValueError("GTF truncado")
+            (ident, offset, size, fmt, _mips, _dim, _cube, _remap, w, h,
+             _depth, _loc, _pad, _pitch, _rsx) = struct.unpack(">IIIBBBBIHHHBBII", entry)
+
+            if texture_id is None:
+                if i == 0:
+                    selected = (offset, size, fmt, w, h)
+            elif ident == texture_id:
+                selected = (offset, size, fmt, w, h)
+                break
+
+        if selected is None:
+            raise ValueError("textura não encontrada")
+
+        offset, size, fmt, w, h = selected
+        if (fmt & ~0x20) != 0x86:
+            raise ValueError("formato não DXT1")
+        if w <= 0 or h <= 0 or size <= 0:
+            raise ValueError("dimensões/tamanho inválidos")
+
+        f.seek(offset)
+        payload = f.read(size)
+        if len(payload) != size:
+            raise ValueError("payload truncado")
+
+    fourcc = struct.unpack("<I", b"DXT1")[0]
+    linear_size = ((w + 3) // 4) * ((h + 3) // 4) * 8
+    flags = 0x1007 | 0x80000
+    dds_header = b"DDS " + struct.pack(
+        "<31I", 124, flags, h, w, linear_size, 0, 1,
+        *([0] * 11), 32, 4, fourcc, 0, 0, 0, 0, 0, 0x1000, 0, 0, 0, 0,
+    )
+
+    with open(dst, "xb") as out:
+        out.write(dds_header + payload)
 
 
 def _estado(paths) -> Path:

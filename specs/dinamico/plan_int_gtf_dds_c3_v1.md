@@ -1,0 +1,1 @@
+converter_gtf_para_dds deve aceitar GTF PS3 e gerar DDS válido com DXT1. Deve suportar texture_id para selecionar textura. Não deve sobrescrever destino existente nem criar arquivo se origem inválida. Preserva arquivo sentinela em erro.
