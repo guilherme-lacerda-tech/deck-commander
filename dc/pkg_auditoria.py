@@ -2,6 +2,7 @@
 dc.pkg_auditoria
 """
 
+
 def veredito(item: dict) -> dict:
     """
     Determina a decisão sobre um item de acervo PS3/PS4.
@@ -18,7 +19,7 @@ def veredito(item: dict) -> dict:
     if not completo:
         return {
             'reaproveitavel': False,
-            'recuperacao': 'baixar_de_novo',
+            'recuperacao': 'completar_download',
             'novo_dump': False,
             'motivo': 'arquivo_incompleto'
         }
@@ -69,21 +70,37 @@ def veredito(item: dict) -> dict:
 
     # Regra 6: Executável ausente
     if executavel == 'ausente':
-        return {
-            'reaproveitavel': False,
-            'recuperacao': 'sem_caminho_autorizado',
-            'novo_dump': False,
-            'motivo': 'executavel_ausente'
-        }
+        if plataforma == 'ps4':
+            return {
+                'reaproveitavel': False,
+                'recuperacao': 'dump_pelo_console',
+                'novo_dump': True,
+                'motivo': 'executavel_ausente'
+            }
+        else:
+            return {
+                'reaproveitavel': False,
+                'recuperacao': 'sem_caminho_autorizado',
+                'novo_dump': False,
+                'motivo': 'executavel_ausente'
+            }
 
     # Regra 7: Executável cifrado
     if executavel == 'cifrado':
-        return {
-            'reaproveitavel': False,
-            'recuperacao': 'sem_caminho_autorizado',
-            'novo_dump': False,
-            'motivo': 'executavel_cifrado'
-        }
+        if plataforma == 'ps4':
+            return {
+                'reaproveitavel': False,
+                'recuperacao': 'dump_pelo_console',
+                'novo_dump': True,
+                'motivo': 'executavel_cifrado'
+            }
+        else:
+            return {
+                'reaproveitavel': False,
+                'recuperacao': 'sem_caminho_autorizado',
+                'novo_dump': False,
+                'motivo': 'executavel_cifrado'
+            }
 
     # Regra 8: Executável indeterminado
     if executavel != 'claro':
@@ -117,7 +134,7 @@ def resumo(linhas: list[dict]) -> dict:
             reaproveitaveis += 1
         if item.get('novo_dump'):
             novo_dump += 1
-        
+
         motivo = item.get('motivo', 'desconhecido')
         por_motivo[motivo] = por_motivo.get(motivo, 0) + 1
 

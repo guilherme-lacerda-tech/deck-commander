@@ -13,13 +13,24 @@ def _falhar(paths, etapa, recurso="ps4", erro="E boom"):
     return t
 
 
+def _metricas(base, linhas):
+    import time
+    with (base / "metricas.jsonl").open("w", encoding="utf-8") as f:
+        for modelo, n, ok in linhas:
+            for i in range(n):
+                f.write(json.dumps({"tipo": "ia_local", "ts": time.time(), "modelo": modelo, "etapa": "A-r2",
+                                    "passou": i < ok, "inferencia_s": 120}) + "\n")
+
+
 def test_cria_r2_herdando_erro_e_codigo_e_respeita_rotacao(tmp_path):
+    """Reparo vai para o braço de maior aprovação/hora medida (roteador), não para uma rotação fixa."""
     paths = SimpleNamespace(state=tmp_path / "estado")
+    _metricas(tmp_path, [("nuvem:auto", 20, 18), ("ps4-27b", 40, 0)])
     slot = tmp_path / "slot_ps4"
     (slot / "dc").mkdir(parents=True)
     (slot / "dc" / "x.py").write_text("def f():\n    return 2\n")
     _falhar(paths, "M09-01-x")
-    rel = rf.recuperar(tmp_path, {"ps4": slot}, fila)
+    rel = rf.recuperar(tmp_path, {"ps4": slot, "nuvem": slot}, fila)
     assert rel["criadas"] == ["M09-01-x-r2"]
     novo = [t for t in fila.listar(paths) if t["etapa"] == "M09-01-x-r2"][0]
     assert novo["recurso_preferido"] == "nuvem" and novo["orcamento"]["modelo"] == "nuvem:auto"
@@ -29,12 +40,19 @@ def test_cria_r2_herdando_erro_e_codigo_e_respeita_rotacao(tmp_path):
 
 
 def test_r3_vai_para_ollama_e_apos_r4_vai_para_revisao(tmp_path):
+    """Sem braço com chance medida (todos ≥ 30 reparos e < 3%), a etapa vai direto à revisão do oráculo."""
     paths = SimpleNamespace(state=tmp_path / "estado")
-    _falhar(paths, "M09-02-y-r2", recurso="ollama")
-    assert rf.recuperar(tmp_path, {}, fila)["criadas"] == ["M09-02-y-r3"]
-    t3 = [t for t in fila.listar(paths) if t["etapa"] == "M09-02-y-r3"][0]
-    assert t3["recurso_preferido"] == "ollama" and t3["orcamento"]["modelo"] == "ollama:qwen3-coder:30b"
+    _metricas(tmp_path, [("ollama:qwen3-coder:30b", 300, 3), ("ps4-27b", 40, 0)])
     _falhar(paths, "M09-03-z-r4", recurso="ps4")
-    rel = rf.recuperar(tmp_path, {}, fila)
+    rel = rf.recuperar(tmp_path, {"ollama": tmp_path, "ps4": tmp_path}, fila)
     assert "M09-03-z" in rel["revisao"] and "M09-03-z-r5" not in rel["criadas"]
     assert "M09-03-z" in json.loads((tmp_path / "revisao_oraculo.json").read_text())
+    _falhar(paths, "M09-02-y-r2", recurso="ollama")
+    rel = rf.recuperar(tmp_path, {"ollama": tmp_path, "ps4": tmp_path}, fila)
+    assert rel["criadas"] == [] and "M09-02-y" in rel["revisao"]
+    _metricas(tmp_path, [("ps4-27b", 40, 20)])
+    _falhar(paths, "M09-04-w-r2", recurso="ollama")
+    assert rf.recuperar(tmp_path, {"ollama": tmp_path, "ps4": tmp_path}, fila)["criadas"] == ["M09-04-w-r3"]
+    t3 = [t for t in fila.listar(paths) if t["etapa"] == "M09-04-w-r3"][0]
+    assert t3["recurso_preferido"] == "ps4" and t3["orcamento"]["modelo"] == "ps4-27b"
+

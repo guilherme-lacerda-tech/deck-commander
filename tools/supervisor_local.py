@@ -14,6 +14,35 @@ import time
 import urllib.request
 from pathlib import Path
 
+# DC_SUPERVISOR_SILENCIOSO_V1
+if os.name == "nt":
+    import inspect
+    import copy
+
+    _OriginalPopen = subprocess.Popen
+    _PopenSignature = inspect.signature(_OriginalPopen)
+
+    class _SilentPopen(_OriginalPopen):
+        def __init__(self, *args, **kwargs):
+            bound = _PopenSignature.bind(*args, **kwargs)
+            flags = bound.arguments.get("creationflags", 0)
+
+            if not flags & (0x00000008 | 0x00000010):
+                flags |= subprocess.CREATE_NO_WINDOW
+
+            bound.arguments["creationflags"] = flags
+
+            info = bound.arguments.get("startupinfo")
+            info = copy.copy(info) if info else subprocess.STARTUPINFO()
+            info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            info.wShowWindow = subprocess.SW_HIDE
+            bound.arguments["startupinfo"] = info
+
+            super().__init__(*bound.args, **bound.kwargs)
+
+    subprocess.Popen = _SilentPopen
+
+
 REPO = Path(__file__).resolve().parents[1]
 BASE = Path(os.environ.get("DC_RETOMADA_DIR", r"C:\dev\dc-consolida\work\retomada-local"))
 LOG = BASE / "supervisor.log"

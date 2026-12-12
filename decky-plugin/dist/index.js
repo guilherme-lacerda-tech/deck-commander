@@ -546,13 +546,13 @@ function TelaInicio({ ir }) {
     const NOMES = { retro: "Retrô", cheats: "Cheats", saves: "Saves", detonado: "Detonado", qualidade: "Qualidade",
         musica: "Música", buscar: "Buscar jogos", downloads: "Downloads", atalhos: "Biblioteca", transferir: "Transferir",
         desinstalar: "Desinstalar", pc: "Jogos do PC", traducao: "Tradução", conquistas: "Conquistas", telegram: "Telegram",
-        familia: "Família", saude: "Aparelhos", resumo: "Resumo", desejos: "Desejos", rg505: "Do RG505", explorar: "Explorar", viagem: "Viagem" };
+        familia: "Família", saude: "Aparelhos", resumo: "Resumo", desejos: "Desejos", rg505: "Do RG505", explorar: "Explorar", viagem: "Viagem", vault: "Vault" };
     const ICONE = { retro: "retro", cheats: "cheats", saves: "saves", detonado: "detonado", qualidade: "qualidade",
         musica: "musica", buscar: "buscar", downloads: "download", atalhos: "biblioteca", transferir: "transferir",
         desinstalar: "desinstalar", pc: "pc", traducao: "traducao", conquistas: "conquistas", telegram: "telegram",
-        familia: "familia", saude: "saude", resumo: "resumo", desejos: "desejos", rg505: "aparelhos", explorar: "explorar", viagem: "viagem" };
+        familia: "familia", saude: "saude", resumo: "resumo", desejos: "desejos", rg505: "aparelhos", explorar: "explorar", viagem: "viagem", vault: "biblioteca" };
     const GRUPOS = [["Jogar", ["retro", "cheats", "saves", "detonado", "qualidade", "musica"]],
-        ["Biblioteca", ["explorar", "buscar", "downloads", "atalhos", "rg505", "transferir", "desinstalar", "pc"]],
+        ["Biblioteca", ["explorar", "buscar", "downloads", "vault", "atalhos", "rg505", "transferir", "desinstalar", "pc"]],
         ["Ecossistema", ["saude", "resumo", "desejos", "viagem", "traducao", "conquistas", "telegram", "familia"]]];
     const perguntas = d && d.ok && d.perguntas ? d.perguntas : 0;
     const doJogo = UTEIS[modo];
@@ -1342,6 +1342,27 @@ function TelaSaves() {
 }
 
 // ---- Detonado por capítulo (fonte licenciada, traduzido) ----------------------------------------------------------
+function TelaVault() {
+    const [d, recarregar] = useDados("vault", {}, 15000);
+    const [caminhos, setCaminhos] = SP_REACT.useState("");
+    const [procedencia, setProcedencia] = SP_REACT.useState("");
+    const [msg, ocupado, fazer] = useAcao(recarregar);
+    const confirmarVault = (x) => confirmar("Confirmar procedência?", "Esta declaração não ignora integridade, DRM ou compatibilidade técnica.", "Confirmar",
+        () => fazer("vault", { confirmar: x.id, procedencia }));
+    return h("div", null,
+        Sec("Commander Vault", Txt("Registre seus dumps autorizados. A confirmação administrativa e a validação técnica ficam separadas; somente itens aptos são encaminhados ao Commander Port.", { color: COR.apoio, fontSize: "12px" }),
+            Campo("Arquivo ou pasta (separe vários por ;)", caminhos, setCaminhos),
+            Bt("Registrar e validar", () => fazer("vault", { caminhos }), { disabled: ocupado || !caminhos.trim() }),
+            Msg(msg)),
+        d && d.ok && d.itens.length ? Sec("Registros", d.itens.slice().reverse().map((x) => {
+            const t = x.tecnico || {}, a = x.administrativo || {}, e = x.encaminhamento || {};
+            return h("div", { key: x.id }, Txt((a.confirmado ? "Confirmado" : "Aguardando confirmação") + " · " + x.nome + "\n" +
+                x.id + " · hash " + (x.identidade || "").slice(0, 12) + " · técnico: " + (t.apto ? "apto" : (t.motivo || "pendente")) + " · " + (e.estado || "não encaminhado")),
+                !a.confirmado ? h("div", null, Campo("Procedência de " + x.nome, procedencia, setProcedencia), Bt("Confirmar e encaminhar", () => confirmarVault(x), { disabled: ocupado || !procedencia.trim() })) : null,
+                Bt("Revalidar", () => fazer("vault", { revalidar: x.id }), { disabled: ocupado }));
+        })) : (d && d.ok ? Txt("Nenhum dump registrado.", { color: COR.apoio }) : Carregando(d)));
+}
+
 function TelaDetonado() {
     const [d, setD] = SP_REACT.useState(null);
     const [cap, setCap] = SP_REACT.useState(null);
@@ -1380,7 +1401,7 @@ function TelaDetonado() {
             Txt("Fonte: " + (d.fonte_nome || "StrategyWiki") + " (" + d.jogo + "), licença " + (d.licenca || "CC BY-SA") + " — traduzido pela IA do Deck Commander.", { opacity: 0.6 }, "fonte")) : null);
 }
 
-const TELAS = { cheats: TelaCheats, saude: TelaSaude, resumo: TelaResumo, desejos: TelaDesejos, rg505: TelaRG505, explorar: TelaExplorar, viagem: TelaViagem, buscar: TelaBuscar, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
+const TELAS = { cheats: TelaCheats, saude: TelaSaude, resumo: TelaResumo, desejos: TelaDesejos, rg505: TelaRG505, explorar: TelaExplorar, viagem: TelaViagem, buscar: TelaBuscar, vault: TelaVault, detonado: TelaDetonado, telegram: TelaTelegram, downloads: TelaDownloads, traducao: TelaTraducao, pc: TelaPC, musica: TelaMusica, familia: TelaFamilia,
     transferir: TelaTransferir, qualidade: TelaQualidade, desinstalar: TelaDesinstalar, atalhos: AtalhosPanel, retro: TelaRetro, saves: TelaSaves,
     conquistas: TelaConquistas };
 
@@ -1388,7 +1409,7 @@ const TITULOS = { buscar: "Buscar jogos", cheats: "Cheats", saude: "Aparelhos", 
     desejos: "Lista de desejos", rg505: "Só no RG505", explorar: "Explorar jogos", viagem: "Modo viagem", detonado: "Detonado", telegram: "Telegram", downloads: "Downloads",
     traducao: "Tradução", pc: "Jogos do PC", musica: "Música", familia: "Família", transferir: "Transferir",
     qualidade: "Qualidade e controles", desinstalar: "Desinstalar", atalhos: "Biblioteca e desempenho", retro: "Retrô",
-    saves: "Saves", conquistas: "Conquistas" };
+    saves: "Saves", conquistas: "Conquistas", vault: "Commander Vault" };
 
 function Panel() {
     const [tela, setTela] = SP_REACT.useState(null);

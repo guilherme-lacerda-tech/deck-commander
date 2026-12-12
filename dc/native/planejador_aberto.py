@@ -29,6 +29,18 @@ from dc.native import fila
 
 REPO = Path(__file__).resolve().parents[2]
 OBJETIVOS = REPO / "specs" / "objetivos_produto.json"
+DINAMICOS = REPO / "specs" / "objetivos_dinamicos.json"  # gerados por dc.native.necessidades (validados)
+
+
+def _objetivos() -> dict:
+    obj = json.loads(OBJETIVOS.read_text(encoding="utf-8"))
+    try:
+        din = json.loads(DINAMICOS.read_text(encoding="utf-8"))
+        ids = {o["id"] for o in obj["objetivos"]}
+        obj["objetivos"] += [o for o in din.get("objetivos", []) if o["id"] not in ids]
+    except (OSError, ValueError, KeyError):
+        pass
+    return obj
 MODELOS = {"ollama": "ollama:qwen3-coder:30b", "ps4": "ps4-27b", "nuvem": "nuvem:auto"}
 PLANOS_POR_CRITERIO = 2
 PROJETO = "operacao-autonoma"
@@ -79,7 +91,7 @@ def _eventos(base: Path) -> list[dict]:
 
 def situacao(base: Path, rows: list[dict] | None = None) -> dict:
     """Estado de cada critério, derivado da fila + revisao_oraculo + eventos (sem estado próprio mutável)."""
-    obj = json.loads(OBJETIVOS.read_text(encoding="utf-8"))
+    obj = _objetivos()
     rows = rows if rows is not None else fila.listar(SimpleNamespace(state=base / "estado"))
     revisao_p = base / "revisao_oraculo.json"
     revisao = json.loads(revisao_p.read_text(encoding="utf-8")) if revisao_p.is_file() else {}
@@ -113,7 +125,7 @@ def situacao(base: Path, rows: list[dict] | None = None) -> dict:
 
 def escolher(base: Path, rows: list[dict]) -> tuple[dict, int, str] | None:
     """Critério com maior déficit de peso da plataforma; dentro dela, ordem do arquivo."""
-    obj = json.loads(OBJETIVOS.read_text(encoding="utf-8"))
+    obj = _objetivos()
     sit = situacao(base, rows)
     pesos = obj["pesos"]
     feitos = {p: 0 for p in pesos}
@@ -128,6 +140,8 @@ def escolher(base: Path, rows: list[dict]) -> tuple[dict, int, str] | None:
             if sit[et]["estado"] == "concluido":
                 continue
             if sit[et]["estado"] in ("pendente", "replanejar"):
+                if _de_outro_agente(base, o):
+                    break  # o Codex reivindicou esse arquivo: não disputar
                 deficit = pesos.get(o["plataforma"], 0) / 100 - feitos.get(o["plataforma"], 0) / total
                 candidatos.append((-deficit, o, k, et))
             break  # incrementos em ordem: só o primeiro critério não concluído de cada objetivo
@@ -136,6 +150,14 @@ def escolher(base: Path, rows: list[dict]) -> tuple[dict, int, str] | None:
     candidatos.sort(key=lambda c: c[0])
     _, o, k, et = candidatos[0]
     return o, k, et
+
+
+def _de_outro_agente(base: Path, o: dict) -> bool:
+    try:
+        from dc.native import coordenacao
+        return bool(coordenacao.conflitos(base, "claude-worker", [o["modulo"]]))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def montar_prompt(o: dict, k: int, codigo_atual: str | None, erro_anterior: str | None) -> str:
@@ -242,8 +264,8 @@ def ancoras(o: dict, k: int) -> str:
     out = ["\n\n# --- âncoras dos objetivos (specs/objetivos_produto.json); não editáveis pelo modelo ---\n"]
     for j, codigo in enumerate(o.get("ancoras", [])[:k], 1):
         corpo = "\n".join("    " + linha if linha else "" for linha in codigo.splitlines())
-        out.append(f"\ndef test_ancora_c{j}():\n    import pytest  # noqa: F401\n"
-                   f"    from {mod} import {o['funcao']}\n{corpo}\n")
+        imp = "" if j in o.get("sem_import", []) else f"    from {mod} import {o['funcao']}\n"
+        out.append(f"\ndef test_ancora_c{j}():\n    import pytest  # noqa: F401\n{imp}{corpo}\n")
     return "".join(out) if o.get("ancoras") else ""
 
 
@@ -267,14 +289,23 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
         return None
     esc = escolher(base, rows)
     if esc is None:
+        try:  # objetivos escritos acabaram: necessidades reais do produto viram objetivos novos
+            from dc.native import necessidades
+            nec = necessidades.ciclo(base, slots)
+            if nec is not None and nec.get("tipo") != "necessidade_nenhuma":
+                return nec
+        except Exception as e:  # noqa: BLE001
+            _registro(base, {"tipo": "erro_necessidades", "motivo": f"{type(e).__name__}: {e}"[:1500]})
         ev = {"tipo": "sem_trabalho_viavel", "motivo": "todos os critérios concluídos, em andamento ou bloqueados;"
-              " editar specs/objetivos_produto.json para abrir novas frentes"}
+              " e nenhuma necessidade real (CI, integração) gerou objetivo novo"}
         ult = _eventos(base)[-1:] or [{}]
         if ult[0].get("tipo") != "sem_trabalho_viavel":  # impedimento explícito, registrado uma vez
             _registro(base, ev)
         return ev
     o, k, et = esc
-    implementador = "ps4" if (o["plataforma"] == "ps4" and "ps4" in livres) else livres[0]
+    from dc.native import roteador  # slot/modelo por aprovações medidas por hora, não por parâmetros
+    esc_r = roteador.escolher(base, [s for s in livres if s in MODELOS], "inicial")
+    implementador, modelo_impl = esc_r if esc_r else (livres[0], MODELOS[livres[0]])
     # a nuvem escreve as melhores especificações e é rápida; senão, outro slot local
     ordem = ["nuvem", "ollama", "ps4"]
     planejador = next((s for s in ordem if s != implementador and s in slots and s in MODELOS), implementador)
@@ -308,7 +339,14 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
     prompt = montar_prompt(o, k, codigo_atual, erro_ant)
     t0 = time.time()
     try:
-        r = chamar(MODELOS[planejador], prompt, papel="raciocinio", timeout=2400)
+        try:
+            r = chamar(MODELOS[planejador], prompt, papel="raciocinio", timeout=2400)
+        except PermissionError:  # guarda de privacidade da nuvem: o prompt fica no equipamento local
+            local = next((s for s in ("ps4", "ollama") if s != implementador and s in slots), None)
+            if local is None:
+                raise
+            planejador = local
+            r = chamar(MODELOS[planejador], prompt, papel="raciocinio", timeout=2400)
         if oraculo_ancoras:
             # Oráculo = só âncoras revisadas (o 30B escreveu testes contraditórios/quebrados em 2 de 2 planos).
             # O teste do modelo vira proposta para revisão, sem bloquear a tarefa.
@@ -357,7 +395,7 @@ def planejar_um(base: Path, slots: dict[str, Path], *, chamar=None, oraculo=None
                      criterios_aceite=[o["criterios"][k - 1], "oráculo congelado no planejamento (âncoras revisadas quando existem)",
                                        "não declarar execução de jogo"],
                      orcamento={"tipo": "ia_codigo", "spec": spec_rel, "oraculo": teste_rel, "saida": o["modulo"],
-                                "modelo": MODELOS[implementador], "contexto": contexto, "timeout_s": 2400,
+                                "modelo": modelo_impl, "contexto": contexto, "timeout_s": 2400,
                                 "objetivo": o["id"], "marco": o.get("marco")})
     ev = {"tipo": "plano_enfileirado", "etapa": et, "versao": etapa_v, "tarefa": row["id"],
           "planejador": MODELOS[planejador], "implementador": implementador,

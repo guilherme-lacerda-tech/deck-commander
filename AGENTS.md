@@ -1,5 +1,12 @@
 # Continuidade do Deck Commander
 
+> **Coordenação Codex ↔ Claude (12/12/2026, ordem do proprietário):** o Codex
+> cuida de ports, runtimes, compilação e primeiros builds; o Claude cuida da
+> Empresa Virtual, CI, Commander Remaster e UX. Antes de editar arquivo
+> compartilhado use `python -m dc.native.coordenacao reivindicar codex <caminhos>`;
+> entregue cada build executável em `coordenacao/handoff/entrada/`. Protocolo:
+> `docs/COORDENACAO_CODEX_CLAUDE.md`. Esta ordem substitui a pausa global abaixo.
+
 > **PAUSA GLOBAL — EMPRESA VIRTUAL (03/12/2026):** por ordem explícita do
 > proprietário, toda fila de produto (incluindo Native Engine, GoW, remaster,
 > Commander Play e P0-NOME) está suspensa. A única fila autorizada é a
