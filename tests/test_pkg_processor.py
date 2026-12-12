@@ -361,3 +361,22 @@ def test_modulo_das_ias_incompleto_nao_entra_em_producao(monkeypatch):
     with pytest.raises(ImportError):
         modulos_ia.carregar("dc.pkg_auditoria")
     modulos_ia._verificar.cache_clear()
+
+
+def test_versao_curta_de_homebrew_e_normalizada(tmp_path, cfg):
+    # OpenOrbis grava APP_VER '1.00' (achado com o homebrew real do dono, 11/12)
+    [j] = pp.processar(ps4_dump(tmp_path / "hb", tid="AMPL00001", ver="1.00", titulo="Ampliador"), cfg)
+    assert j["fase"] == "concluido", j
+    assert j["destino"].replace("\\", "/").endswith("AMPL00001/Ampliador/01.00")
+
+
+def test_pkg_extra_dentro_do_disco_ps3_nao_vira_outro_jogo(tmp_path, cfg):
+    d = ps3_disco(tmp_path / "GoW")
+    (d / "PS3_EXTRA" / "D000").mkdir(parents=True)
+    b = bytearray(256); b[:4] = b"\x7fPKG"
+    struct.pack_into(">HHIIIIQQQ", b, 4, 0x8000, 1, 128, 1, 144, 28, 256, 192, 64)
+    b[48:84] = b"UP9000-NPUA70098_00-EXTRA0000000000"
+    struct.pack_into(">III", b, 128, 2, 4, 5)
+    (d / "PS3_EXTRA" / "D000" / "DATA000.PKG").write_bytes(b)
+    dets = pp.detectar(d, pp.listar(d))
+    assert [x.formato for x in dets] == ["ps3_pasta"]
