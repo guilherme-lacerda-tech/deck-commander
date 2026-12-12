@@ -1,0 +1,1 @@
+Integrar dc/acervo_carga_estatica.py em dc/intake.py. O novo resumir_entradas deve agrupar por categoria (texturas, áudio, vídeo, malhas, desconhecido, cifrado) somando bytes e entradas. Entradas cifradas contam apenas no grupo cifrado, independentemente da extensão. Resultado deve ter certificado=False e método com aviso de não medir VRAM/FPS.

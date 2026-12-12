@@ -252,3 +252,56 @@ def main(argv=None):
         print(json.dumps({'error':f'{type(e).__name__}: {e}'},ensure_ascii=True)); return 1
 
 if __name__=='__main__': raise SystemExit(main())
+
+
+# Resumo de entradas por tipo (Empresa Virtual, PLAN-INT-ACERVO-CARGA-ESTATICA C3-C5). Restaurado junto do intake
+# universal em 12/12: a versão da IA tinha apagado process/parse_sfo/batch e quebrado tests/test_intake.py.
+def resumir_entradas(entradas):
+    grupos = {
+        'texturas': {'entradas': 0, 'bytes': 0},
+        'audio': {'entradas': 0, 'bytes': 0},
+        'video': {'entradas': 0, 'bytes': 0},
+        'malhas': {'entradas': 0, 'bytes': 0},
+        'desconhecido': {'entradas': 0, 'bytes': 0},
+        'cifrado': {'entradas': 0, 'bytes': 0}
+    }
+    total_entradas = 0
+    total_bytes = 0
+
+    for entrada in entradas:
+        nome = entrada['nome'].lower()
+        tamanho = entrada['tamanho']
+        cifrado = entrada.get('cifrada', False)
+
+        if not isinstance(tamanho, int) or tamanho < 0:
+            raise ValueError("Tamanho deve ser um número não negativo")
+
+        if cifrado:
+            grupos['cifrado']['entradas'] += 1
+            grupos['cifrado']['bytes'] += tamanho
+        elif nome.endswith(('.dds', '.png', '.jpg', '.jpeg', '.tga', '.bmp', '.tif', '.tiff', '.ktx', '.ktx2', '.gtf', '.gxt', '.tim', '.tm2', '.tex')):
+            grupos['texturas']['entradas'] += 1
+            grupos['texturas']['bytes'] += tamanho
+        elif nome.endswith(('.wav', '.ogg', '.flac', '.mp3', '.wem', '.at9', '.vag', '.adx', '.ac3')):
+            grupos['audio']['entradas'] += 1
+            grupos['audio']['bytes'] += tamanho
+        elif nome.endswith(('.mp4', '.webm', '.bik', '.bk2', '.pss', '.m2v', '.pam', '.psmf')):
+            grupos['video']['entradas'] += 1
+            grupos['video']['bytes'] += tamanho
+        elif nome.endswith(('.obj', '.fbx', '.gltf', '.glb', '.dae', '.stl', '.mdl', '.mesh')):
+            grupos['malhas']['entradas'] += 1
+            grupos['malhas']['bytes'] += tamanho
+        else:
+            grupos['desconhecido']['entradas'] += 1
+            grupos['desconhecido']['bytes'] += tamanho
+
+        total_entradas += 1
+        total_bytes += tamanho
+
+    return {
+        'total_entradas': total_entradas,
+        'total_bytes': total_bytes,
+        'grupos': grupos,
+        'certificado': False,
+        'metodo': 'Não mede VRAM/FPS'
+    }

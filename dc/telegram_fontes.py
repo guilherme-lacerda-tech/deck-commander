@@ -162,6 +162,17 @@ async def _executar(paths, op: str, d: dict) -> dict:
                 out.append({"id": str(dg.id), "username": getattr(e, "username", None) or "",
                             "titulo": dg.name or "", "tipo": "bot" if bot else "canal"})
             return {"ok": True, "conversas": out}
+        if op == "amostras":  # só as conversas que o dono vai aprovar (bots/canais com nome de plataforma)
+            out = {}
+            for c in [str(x) for x in (d.get("conversas") or [])][:40]:
+                try:
+                    e = await cli.get_entity(_peer(c))
+                    if not (getattr(e, "bot", False) or getattr(e, "broadcast", False)):
+                        continue
+                    out[c] = [_msg(m) for m in await cli.get_messages(e, limit=15) if not m.out]
+                except (errors.RPCError, ValueError):
+                    out[c] = []
+            return {"ok": True, "amostras": out}
         conversa = str(d.get("conversa") or "").lstrip("@")
         if op == "sugerir":
             e = await cli.get_entity(_peer(conversa))

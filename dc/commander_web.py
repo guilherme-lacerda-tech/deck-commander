@@ -502,6 +502,10 @@ def bibliotecas_web(paths, metodo: str, rota: str, q: dict, corpo: dict) -> tupl
             return 200, B.pesquisar(paths, termo, plats, libs)
         if rota.startswith("/v1/web/telegram/"):
             op = rota.rsplit("/", 1)[-1]
+            if op == "descobrir" and metodo == "POST":
+                return 200, B.descobrir(paths)
+            if op == "aprovar" and metodo == "POST":
+                return 200, B.aprovar(paths, list(corpo.get("bibliotecas") or []))
             if op == "sugerir" and metodo == "POST":
                 return 200, B.sugerir(paths, str(corpo.get("conversa") or ""))
             if op not in TELEGRAM_OPS or (op != "estado" and metodo != "POST"):

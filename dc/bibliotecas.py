@@ -694,3 +694,36 @@ def sugerir(paths, conversa: str) -> dict:
                 None if jogos else "Não achei jogos nas últimas mensagens: faça uma pesquisa de teste depois de salvar.",
                 "Ranking (top 15) encontrado nas mensagens." if tem_rank else None,
                 f"Comandos vistos: {', '.join(sorted(set(cmds))[:6])}" if cmds else None) if x]}
+
+
+def descobrir(paths) -> dict:
+    """Busca automática (pedido 12/12): bots e canais cujo nome indica uma plataforma viram candidatos já preenchidos.
+    Nada é salvo: o dono marca e aprova. Pessoas e grupos nunca entram; só as candidatas têm mensagens lidas."""
+    r = telegram(paths, "conversas", {})
+    if not r.get("ok"):
+        return r
+    ja = {str(b.get("conversa") or "").lower() for b in listar(paths) if b.get("tipo") == "telegram"}
+    cands, outras = [], []
+    for c in r["conversas"]:
+        ident = c.get("username") or c["id"]
+        plat = adivinhar_plataforma(paths, c.get("titulo") or "")
+        item = {"conversa": ident, "titulo": c.get("titulo"), "tipo": c.get("tipo"), "plataforma": plat or "",
+                "cadastrada": ident.lower() in ja}
+        (cands if plat else outras).append(item)
+    am = telegram(paths, "amostras", {"conversas": [c["conversa"] for c in cands if not c["cadastrada"]]}).get("amostras", {})
+    for c in cands:
+        msgs = am.get(c["conversa"], [])
+        c["rankings"] = any(interpretar_ranking(m.get("texto") or "", {}) for m in msgs)
+        c["dados"] = {"nome": c["titulo"], "tipo": "telegram", "conversa": c["conversa"], "plataforma": c["plataforma"],
+                      "comando_pesquisa": "{q}", "rankings": c["rankings"], "icone": "🎮",
+                      "link": f"https://t.me/{c['conversa']}" if not c["conversa"].lstrip("-").isdigit() else ""}
+    return {"ok": True, "candidatas": cands, "outras": outras}
+
+
+def aprovar(paths, lista: list[dict]) -> dict:
+    feitas = []
+    for d in lista:
+        if any(str(b.get("conversa") or "").lower() == str(d.get("conversa") or "").lower() for b in listar(paths)):
+            continue
+        feitas.append(salvar(paths, d)["id"])
+    return {"ok": True, "salvas": len(feitas), "ids": feitas}

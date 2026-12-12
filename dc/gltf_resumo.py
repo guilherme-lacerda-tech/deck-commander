@@ -130,6 +130,7 @@ def reduzir_malha_deck(mesh, alvo_faces, erro_max):
     if len(faces) <= alvo_faces:
         return {'vertices': [list(v) for v in vertices], 'faces': [list(f) for f in faces]}
     # Edge collapse: cheapest edge first, preferring cost <= erro_max
+    total = 0
     while len(faces) > alvo_faces:
         edges = {}
         for a, b, c in faces:
@@ -159,37 +160,33 @@ def reduzir_malha_deck(mesh, alvo_faces, erro_max):
         _, cost, u, v = chosen
         pu = vertices[u]
         pv = vertices[v]
-        mid = [(float(pu[0]) + float(pv[0])) / 2.0, (float(pu[1]) + float(pv[1])) / 2.0, (float(pu[2]) + float(pv[2])) / 2.0]
-        vertices[u] = mid
+        mid = ((pu[0] + pv[0]) / 2.0, (pu[1] + pv[1]) / 2.0, (pu[2] + pv[2]) / 2.0)
+    
+        new_vertices = list(vertices)
+        new_vertices[u] = mid
+        del new_vertices[v]
+    
         new_faces = []
         seen = set()
-        for f in faces:
-            nf = tuple(u if x == v else x for x in f)
-            if len(set(nf)) != 3:
+        for a, b, c in faces:
+            na = u if a == v else (a - 1 if a > v else a)
+            nb = u if b == v else (b - 1 if b > v else b)
+            nc = u if c == v else (c - 1 if c > v else c)
+            if na == nb or nb == nc or na == nc:
                 continue
-            key = tuple(sorted(nf))
+            key = tuple(sorted((na, nb, nc)))
             if key in seen:
                 continue
             seen.add(key)
-            new_faces.append(nf)
-        if len(new_faces) >= len(faces):
+            new_faces.append((na, nb, nc))
+    
+            if len(new_faces) >= len(faces):
+                break
+            vertices = new_vertices
             faces = new_faces
-            break
-        faces = new_faces
-        if not faces:
-            break
-    if not faces:
-        return {'vertices': [list(v) for v in vertices], 'faces': []}
-    # Compact used vertices
-    used = sorted({i for f in faces for i in f})
-    remap = {old: new for new, old in enumerate(used)}
-    new_vertices = [list(vertices[i]) for i in used]
-    new_faces = [[remap[i] for i in f] for f in faces]
-    # Final guarantee for target (valid faces only)
-    if len(new_faces) > alvo_faces:
-        new_faces = new_faces[:alvo_faces]
-        used2 = sorted({i for f in new_faces for i in f})
-        remap2 = {old: new for new, old in enumerate(used2)}
-        new_vertices = [new_vertices[i] for i in used2]
-        new_faces = [[remap2[i] for i in f] for f in new_faces]
-    return {'vertices': new_vertices, 'faces': new_faces}
+            total += cost
+
+    return {
+        "vertices": [list(v) for v in vertices],
+        "faces": [list(f) for f in faces]
+    }

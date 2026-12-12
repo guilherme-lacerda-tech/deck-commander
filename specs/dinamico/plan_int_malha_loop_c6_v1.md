@@ -1,0 +1,1 @@
+Função `malha_subdividida(mesh)` deve receber um dicionário com 'vertices' e 'faces' de um tetraedro fechado. Retorna malha subdividida por Loop com 1 nível, 10 vértices e 16 faces triangulares. Não deve mutar a entrada. Critério: 10 vértices, 16 faces, caixa original [-0.001, 1.001] em cada coordenada.

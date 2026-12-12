@@ -141,3 +141,22 @@ def test_escolher_conversa_preenche_tudo(paths, monkeypatch):
     assert "God of War" in [j["titulo"] for j in r["previa"]["jogos"]] and r["previa"]["ranking"]
     salvo = B.salvar(paths, r["dados"])  # aprovar = salvar o rascunho revisado
     assert salvo["plataforma"] == "ps2" and salvo["estado"] == "não testada"
+
+
+def test_descobrir_propoe_com_plataforma_e_aprovar_em_lote(paths, monkeypatch):
+    conversas = [{"id": "1", "username": "PS5TorrentBot", "titulo": "PS5 Torrent Library", "tipo": "bot"},
+                 {"id": "2", "username": "N3DSLibBot", "titulo": "3DS Library", "tipo": "bot"},
+                 {"id": "3", "username": "noticias", "titulo": "Canal de notícias", "tipo": "canal"}]
+    def tg(p, op, d=None, timeout=90):
+        if op == "conversas":
+            return {"ok": True, "conversas": conversas}
+        assert op == "amostras" and set(d["conversas"]) == {"PS5TorrentBot", "N3DSLibBot"}
+        return {"ok": True, "amostras": {"PS5TorrentBot": [{"id": 1, "texto": RANK}]}}
+    monkeypatch.setattr(B, "telegram", tg)
+    r = W.bibliotecas_web(paths, "POST", "/v1/web/telegram/descobrir", {}, {})[1]
+    assert {(c["titulo"], c["plataforma"], c["rankings"]) for c in r["candidatas"]} == {
+        ("PS5 Torrent Library", "ps5", True), ("3DS Library", "3ds", False)}
+    assert [c["titulo"] for c in r["outras"]] == ["Canal de notícias"]
+    ok = W.bibliotecas_web(paths, "POST", "/v1/web/telegram/aprovar", {}, {"bibliotecas": [c["dados"] for c in r["candidatas"]]})[1]
+    assert ok["salvas"] == 2 and len(B.listar(paths)) == 2
+    assert W.bibliotecas_web(paths, "POST", "/v1/web/telegram/aprovar", {}, {"bibliotecas": [r["candidatas"][0]["dados"]]})[1]["salvas"] == 0

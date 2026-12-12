@@ -12,3 +12,12 @@ pre.prev{background:#0A0D12;border:1px solid #2a3442;border-radius:8px;padding:.
 details summary{cursor:pointer;color:#4CC2FF;margin:.4em 0}
 .lista-conv{display:flex;flex-direction:column;gap:.35em;max-height:60vh;overflow:auto;margin:.6em 0}
 .lista-conv .item{text-align:left;padding:.7em .8em;min-height:48px}
+.grid2{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.bibl input,.bibl select,.bibl textarea{min-width:0;width:100%}
+.cartao-b{display:flex;flex-direction:column;gap:.35em;padding:.8em;border:1px solid var(--line);border-radius:10px;margin:.5em 0;background:#0d1420}
+.cartao-b small{color:var(--muted)}
+.cartao-b .row-actions{margin-top:.3em}
+.item-b{display:block;width:100%;text-align:left;margin:.3em 0;min-height:48px}
+label.linha{display:flex;align-items:center;gap:.5em;grid-template-columns:none}
+label.linha input{width:auto;min-width:0}
+@media(max-width:720px){.view{overflow-x:hidden}.bibl{max-width:100%}}
