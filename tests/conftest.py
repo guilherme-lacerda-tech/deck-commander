@@ -48,8 +48,12 @@ def _backup_e_quarentena_por_teste(monkeypatch, tmp_path):
 
 
 def _oraculos_pendentes() -> set[str]:
+    return _lista("oraculos_pendentes.txt")
+
+
+def _lista(nome: str) -> set[str]:
     from pathlib import Path
-    p = Path(__file__).with_name("oraculos_pendentes.txt")
+    p = Path(__file__).with_name(nome)
     if not p.is_file():
         return set()
     return {l.strip() for l in p.read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")}
@@ -58,5 +62,7 @@ def _oraculos_pendentes() -> set[str]:
 def pytest_ignore_collect(collection_path, config):
     """No teste de atualização do Deck, oráculos de trabalho ainda não concluído pelas IAs não contam (ver a lista)."""
     if os.environ.get("DC_TEST_SANDBOX") == "1" and collection_path.name in _oraculos_pendentes():
+        return True
+    if os.name != "nt" and collection_path.name in _lista("so_windows.txt"):
         return True
     return None
