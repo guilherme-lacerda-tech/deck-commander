@@ -1,0 +1,1 @@
+/ps4 sem argumentos deve listar jogos PS4 em roms_root/ps4 com título e CUSA, indicando build pronto se marcador ps4_bb_build existir. Deve manter comportamento de qualidade e status. Testes devem falhar com código atual e passar após implementação.

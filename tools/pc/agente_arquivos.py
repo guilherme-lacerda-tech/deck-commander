@@ -363,10 +363,17 @@ def laco_tunel(parar: threading.Event, c: dict) -> None:
 
 
 def instalar() -> int:
+    """Tarefa do usuário (sem admin): no logon e a cada 10 min; se já está rodando, a nova instância sai sozinha."""
     py = Path(sys.executable).with_name("pythonw.exe")
-    cmd = f'"{py if py.is_file() else sys.executable}" "{Path(__file__).resolve()}"'
-    r = subprocess.run(["schtasks", "/Create", "/F", "/SC", "ONLOGON", "/TN", "DeckCommander Agente Arquivos", "/TR", cmd],
-                       capture_output=True, text=True)
+    exe = str(py if py.is_file() else Path(sys.executable))
+    ps = ("$a=New-ScheduledTaskAction -Execute '{exe}' -Argument '\"{arq}\"';"
+          "$g=@((New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME),"
+          "(New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)));"
+          "$c=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -DontStopIfGoingOnBatteries "
+          "-AllowStartIfOnBatteries -ExecutionTimeLimit (New-TimeSpan -Days 0);"
+          "Register-ScheduledTask -TaskName 'DeckCommander Agente Arquivos' -Action $a -Trigger $g -Settings $c -Force | Out-Null;"
+          "'instalada'").format(exe=exe, arq=Path(__file__).resolve())
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
     print(r.stdout or r.stderr)
     return r.returncode
 
@@ -376,11 +383,15 @@ def main(argv=None) -> int:
     if "--instalar" in argv:
         return instalar()
     c = config()
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", PORTA), app(c))
+    except OSError:
+        return 0  # já existe um agente rodando (a tarefa repete a cada 10 min)
     parar = threading.Event()
     threading.Thread(target=laco_transferencias, args=(parar,), daemon=True).start()
     if _host():
         threading.Thread(target=laco_tunel, args=(parar, c), daemon=True).start()
-    ThreadingHTTPServer(("127.0.0.1", PORTA), app(c)).serve_forever()
+    srv.serve_forever()
     return 0
 
 

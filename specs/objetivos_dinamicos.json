@@ -100,6 +100,40 @@
     1,
     2
    ]
+  },
+  {
+   "id": "INT-CONSOLES-ESTADO",
+   "plataforma": "outros",
+   "marco": 16,
+   "modulo": "dc/bot_consoles.py",
+   "funcao": "responder_comando_console",
+   "contexto": [
+    "dc/consoles_estado.py"
+   ],
+   "origem": {
+    "tipo": "integracao",
+    "orfao": "dc/consoles_estado.py"
+   },
+   "consumidor": "dc/bot_consoles.py",
+   "descricao": "Integrar dc/consoles_estado.py em dc/bot_consoles.py: Comandos /ps4 e /ps3 do bot passam a responder com dados reais do Deck (jogos PS4 instalados, build pronto/compilando/falhou, cobertura PS3) e /ps4 qualidade <nível> grava o nível pedido para o rodar_port_ps4.sh aplicar na próxima abertura do jogo.",
+   "criterios": [
+    "regressão: test_consoles_estado.py::test_estado_e_qualidade continua passando",
+    "regressão: test_consoles_estado.py::test_build_falhou_mostra_erro continua passando",
+    "/ps4 sem argumentos lista jogos PS4 de roms_root/ps4 (eboot.bin + sce_sys/param.sfo) com título e CUSA e indica build pronto quando existe marcador ps4_bb_build em exp/estado",
+    "/ps3 sem argumentos informa a cobertura PS3 lida de exp/ps3_cobertura.json (fração 0.42 exibida como 42%)",
+    "/ps4 qualidade alta grava exp/ps4_nivel com 'alta' via aplicar() de consoles_estado e confirma o nível na resposta"
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = 'from dc import bot_consoles, consoles_estado as ce\\n\\n\\ndef _dump(raiz, nome):\\n    d = raiz / \"ps4\" / nome\\n    (d / \"sce_sys\").mkdir(parents=True)\\n    (d / \"eboot.bin\").write_bytes(b\"x\")\\n    (d / \"sce_sys\" / \"param.sfo\").write_bytes(b\"x\")\\n\\n\\ndef test_estado_e_qualidade(tmp_path):\\n    exp, roms = tmp_path / \"exp\", tmp_path / \"roms\"\\n    (exp / \"estado\").mkdir(parents=True)\\n    (exp / \"estado\" / \"ps4_bb_build\").touch()\\n    _dump(roms, \"Bloodborne [CUSA03173]\")\\n    (roms / \"ps4\" / \"lixo\").mkdir()\\n    e = ce.estado(roms, exp)\\n    assert e[\"ps4_build\"] == \"pronto\" and e[\"jogos_ps4\"] == [{\"titulo\": \"Bloodborne\", \"id\": \"CUSA03173\"}]\\n    r = bot_consoles.responder(\"ps4\", [\"qualidade\", \"minimo\"], e)\\n    ce.aplicar(r[\"acao\"], exp)\\n    assert ce.estado(roms, exp)[\"ps4_nivel\"] == \"minimo\"\\n\\n\\ndef test_build_falhou_mostra_erro(tmp_path):\\n    exp = tmp_path / \"exp\"\\n    exp.mkdir()\\n    (exp / \"preparar.log\").write_text(\"=== x início\\\\nfoo.cpp:1: fatal error: xbyak.h: No such file\\\\n\"\\n                                      \"FALHA ps4_bb_build (ver log)\\\\n\", encoding=\"utf-8\")\\n    e = ce.estado(tmp_path / \"roms\", exp)\\n    assert e[\"ps4_build\"] == \"falhou\" and \"xbyak\" in e[\"ps4_erro\"]\\n    assert \"falhou\" in bot_consoles.responder(\"ps4\", [], e)[\"texto\"]\\n'\n_ns = {}\nexec(compile(_src, '<teste existente tests/test_consoles_estado.py>', 'exec'), _ns)\n_f = _ns['test_estado_e_qualidade']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "import inspect, pathlib, tempfile\n_src = 'from dc import bot_consoles, consoles_estado as ce\\n\\n\\ndef _dump(raiz, nome):\\n    d = raiz / \"ps4\" / nome\\n    (d / \"sce_sys\").mkdir(parents=True)\\n    (d / \"eboot.bin\").write_bytes(b\"x\")\\n    (d / \"sce_sys\" / \"param.sfo\").write_bytes(b\"x\")\\n\\n\\ndef test_estado_e_qualidade(tmp_path):\\n    exp, roms = tmp_path / \"exp\", tmp_path / \"roms\"\\n    (exp / \"estado\").mkdir(parents=True)\\n    (exp / \"estado\" / \"ps4_bb_build\").touch()\\n    _dump(roms, \"Bloodborne [CUSA03173]\")\\n    (roms / \"ps4\" / \"lixo\").mkdir()\\n    e = ce.estado(roms, exp)\\n    assert e[\"ps4_build\"] == \"pronto\" and e[\"jogos_ps4\"] == [{\"titulo\": \"Bloodborne\", \"id\": \"CUSA03173\"}]\\n    r = bot_consoles.responder(\"ps4\", [\"qualidade\", \"minimo\"], e)\\n    ce.aplicar(r[\"acao\"], exp)\\n    assert ce.estado(roms, exp)[\"ps4_nivel\"] == \"minimo\"\\n\\n\\ndef test_build_falhou_mostra_erro(tmp_path):\\n    exp = tmp_path / \"exp\"\\n    exp.mkdir()\\n    (exp / \"preparar.log\").write_text(\"=== x início\\\\nfoo.cpp:1: fatal error: xbyak.h: No such file\\\\n\"\\n                                      \"FALHA ps4_bb_build (ver log)\\\\n\", encoding=\"utf-8\")\\n    e = ce.estado(tmp_path / \"roms\", exp)\\n    assert e[\"ps4_build\"] == \"falhou\" and \"xbyak\" in e[\"ps4_erro\"]\\n    assert \"falhou\" in bot_consoles.responder(\"ps4\", [], e)[\"texto\"]\\n'\n_ns = {}\nexec(compile(_src, '<teste existente tests/test_consoles_estado.py>', 'exec'), _ns)\n_f = _ns['test_build_falhou_mostra_erro']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "tmp_path = __import__('pathlib').Path(__import__('tempfile').mkdtemp())\nroms = tmp_path / 'roms'\njogo = roms / 'ps4' / 'Jogo Teste [CUSA12345]'\n(jogo / 'sce_sys').mkdir(parents=True)\n(jogo / 'eboot.bin').write_text('', encoding='utf-8')\n(jogo / 'sce_sys' / 'param.sfo').write_text('', encoding='utf-8')\nexp = tmp_path / 'exp'\n(exp / 'estado').mkdir(parents=True)\n(exp / 'estado' / 'ps4_bb_build').write_text('', encoding='utf-8')\nresposta = responder_comando_console('ps4', [], roms_root=roms, exp=exp)\ntexto = str(resposta)\nassert 'Jogo Teste' in texto\nassert 'CUSA12345' in texto\nassert 'pronto' in texto.lower()\n",
+    "tmp_path = __import__('pathlib').Path(__import__('tempfile').mkdtemp())\nroms = tmp_path / 'roms'\nroms.mkdir(parents=True, exist_ok=True)\nexp = tmp_path / 'exp'\nexp.mkdir(parents=True, exist_ok=True)\n(exp / 'ps3_cobertura.json').write_text(__import__('json').dumps({'fracao': 0.42}), encoding='utf-8')\nresposta = responder_comando_console('ps3', [], roms_root=roms, exp=exp)\ntexto = str(resposta)\nassert '42' in texto\n",
+    "tmp_path = __import__('pathlib').Path(__import__('tempfile').mkdtemp())\nroms = tmp_path / 'roms'\nroms.mkdir(parents=True, exist_ok=True)\nexp = tmp_path / 'exp'\nexp.mkdir(parents=True, exist_ok=True)\nresposta = responder_comando_console('ps4', ['qualidade', 'alta'], roms_root=roms, exp=exp)\nassert (exp / 'ps4_nivel').exists()\nassert (exp / 'ps4_nivel').read_text(encoding='utf-8').strip() == 'alta'\nassert 'alta' in str(resposta).lower()\n"
+   ],
+   "sem_import": [
+    1,
+    2
+   ]
   }
  ]
 }
