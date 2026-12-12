@@ -458,6 +458,34 @@ def _publicar_token(c: dict) -> None:
     ssh("python3 -c " + _sh(script), entrada=c["token"].encode(), timeout=30)
 
 
+def preparar_android_usb() -> list[str]:
+    """Celular/RG505 ligado no USB (depuração já autorizada pelo dono): liga o ADB sem fio na porta 5555 para o
+    agente alcançar o aparelho pelo Tailscale depois de desplugar. Não pede nada na tela; só o que já é permitido."""
+    adb = _equip().ADB("x", "", {})._adb()
+    try:
+        out = subprocess.run([adb, "devices"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    feitos = []
+    for ln in out.splitlines()[1:]:
+        serial, _, estado = ln.partition("\t")
+        if estado.strip() == "device" and ":" not in serial:
+            r = subprocess.run([adb, "-s", serial, "tcpip", "5555"], capture_output=True, text=True, timeout=30)
+            if r.returncode == 0:
+                feitos.append(serial)
+    return feitos
+
+
+def laco_equipamentos(parar: threading.Event) -> None:
+    ja = set()
+    while not parar.is_set():
+        for s in preparar_android_usb():
+            if s not in ja:
+                ja.add(s)
+                _aviso(f"📱 Aparelho Android {s} preparado para transferências sem fio (ADB pelo Tailscale)")
+        parar.wait(300)
+
+
 def laco_tunel(parar: threading.Event, c: dict) -> None:
     while not parar.is_set():
         try:
@@ -497,6 +525,7 @@ def main(argv=None) -> int:
         return 0  # já existe um agente rodando (a tarefa repete a cada 10 min)
     parar = threading.Event()
     threading.Thread(target=laco_transferencias, args=(parar,), daemon=True).start()
+    threading.Thread(target=laco_equipamentos, args=(parar,), daemon=True).start()
     if _host():
         threading.Thread(target=laco_tunel, args=(parar, c), daemon=True).start()
     srv.serve_forever()
