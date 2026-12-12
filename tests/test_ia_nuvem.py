@@ -7,7 +7,7 @@ from dc.native import ia_nuvem as n
 
 
 def test_guarda_privacidade_e_custo():
-    for p in ("ver C:\\Users\\guilh\\saves", "contato lacerdarock156", "fone 94775-0607"):
+    for p in ("ver C:\\Users\\fulano\\saves", "contato fulano.teste@exemplo.com", "fone (11) 91234-5678"):
         with pytest.raises(PermissionError):
             n.chamar("nuvem:auto", p)
     with pytest.raises(PermissionError):

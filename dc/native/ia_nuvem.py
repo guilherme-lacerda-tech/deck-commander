@@ -17,7 +17,19 @@ import urllib.request
 
 CADEIA = ["gemini:gemini-3.5-flash", "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
           "openrouter:google/gemma-4-31b-it:free", "openrouter:openrouter/free"]
-_PROIBIDO = re.compile(r"[A-Za-z]:\\+Users\\+|lacerdarock|94775-?0607|\\x00", re.I)
+# Genérico (o repositório é público: nada de dado real aqui). Termos do dono ficam só no PC, um por linha, em
+# ~/.config/deck-commander/termos_privados.txt.
+_PROIBIDO = re.compile(r"[A-Za-z]:\\+Users\\+|/home/[a-z_][\w-]*/|[\w.+-]+@[\w-]+\.[\w.]+|"
+                       r"\(?\b\d{2}\)?\s?9\d{4}-?\d{4}\b|\\x00", re.I)
+
+
+def _termos_privados() -> list[str]:
+    from pathlib import Path
+    f = Path.home() / ".config" / "deck-commander" / "termos_privados.txt"
+    try:
+        return [t.strip().lower() for t in f.read_text(encoding="utf-8").splitlines() if t.strip()]
+    except OSError:
+        return []
 _pausa: dict[str, float] = {}  # provedor:modelo -> até quando evitar (após 429)
 
 
@@ -63,7 +75,7 @@ def _openrouter(modelo: str, prompt: str, timeout: float) -> dict:
 def verificar_prompt(prompt: str) -> None:
     if len(prompt) > 400_000:
         raise ValueError("prompt grande demais para enviar à nuvem")
-    if _PROIBIDO.search(prompt):
+    if _PROIBIDO.search(prompt) or any(t in prompt.lower() for t in _termos_privados()):
         raise PermissionError("prompt contém dado pessoal/caminho local; não enviado à nuvem")
 
 
