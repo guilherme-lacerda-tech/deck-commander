@@ -1,0 +1,1 @@
+Função `deswizzle(bytes, int, int, str)` que recebe dados swizzled e parâmetros de dimensão e formato. Formatos suportados: 'PSMCT32', 'PSMT8', 'PSMT4'. Deve retornar bytes deswizzled com layout correto. Validação de entrada: largura e altura múltiplos de blocos (32, 8, 4). Erros: ValueError para entradas inválidas.
