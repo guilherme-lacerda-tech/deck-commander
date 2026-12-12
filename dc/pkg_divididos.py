@@ -1,68 +1,51 @@
-import re
-
-
 def agrupar(nomes: list[str]) -> list[dict]:
-    # Padrão 1: sufixo '.666' + 2 dígitos (ex: 'a.66600')
-    # Padrão 2: sufixo '.' + 3 dígitos (ex: 'b.001')
-    # Testar padrão 1 antes do padrão 2.
-    
-    # Dicionário para armazenar as partes por base
-    bases = {}
-    
+    groups = {}
+
     for nome in nomes:
-        # Tentar padrão 1: '.666' + 2 dígitos
-        m1 = re.match(r'^(.*)\.666(\d{2})$', nome)
-        if m1:
-            base = m1.group(1)
-            indice = int(m1.group(2))
-            if base not in bases:
-                bases[base] = {'indices': {}, 'indices_inicial': 0}
-            bases[base]['indices'][indice] = nome
+        # Padrão 1: sufixo '.666' + 2 dígitos
+        if len(nome) >= 6 and nome[-6:-2] == ".666" and nome[-2:].isdigit():
+            base = nome[:-6]
+            idx = int(nome[-2:])
+            inicial = 0
+        # Padrão 2: sufixo '.' + 3 dígitos
+        elif len(nome) >= 4 and nome[-4] == "." and nome[-3:].isdigit():
+            base = nome[:-4]
+            idx = int(nome[-3:])
+            inicial = 1
+        else:
             continue
-        
-        # Tentar padrão 2: '.' + 3 dígitos
-        m2 = re.match(r'^(.*)\.(\d{3})$', nome)
-        if m2:
-            base = m2.group(1)
-            indice = int(m2.group(2))
-            if base not in bases:
-                bases[base] = {'indices': {}, 'indices_inicial': 1}
-            bases[base]['indices'][indice] = nome
-            continue
-    
-    # Processar cada base
+
+        if base not in groups:
+            groups[base] = {"partes": {}, "inicial": inicial}
+        else:
+            groups[base]["inicial"] = min(groups[base]["inicial"], inicial)
+
+        groups[base]["partes"][idx] = nome
+
     resultado = []
-    for base in sorted(bases.keys()):
-        dados = bases[base]
-        indices = dados['indices']
-        indices_inicial = dados['indices_inicial']
-        
-        if not indices:
-            continue
-        
-        # Ordenar partes pelo índice numérico crescente
-        partes = [indices[i] for i in sorted(indices.keys())]
-        
-        # Determinar o maior índice encontrado
-        maior_indice = max(indices.keys())
-        
-        # Encontrar índices ausentes no intervalo [indices_inicial .. maior_indice]
-        faltando = []
-        for i in range(indices_inicial, maior_indice + 1):
-            if i not in indices:
-                faltando.append(i)
-        
+    nomes_set = set(nomes)
+
+    for base in sorted(groups.keys()):
+        partes_dict = groups[base]["partes"]
+        inicial = groups[base]["inicial"]
+
+        indices_ordenados = sorted(partes_dict.keys())
+        partes = [partes_dict[i] for i in indices_ordenados]
+
+        maior_indice = max(indices_ordenados) if indices_ordenados else inicial - 1
+
+        faltando = [i for i in range(inicial, maior_indice + 1) if i not in partes_dict]
         completo = len(faltando) == 0
-        
-        # Verificar conflito: se a string 'base' está presente na lista 'nomes'
-        conflito = base in nomes
-        
-        resultado.append({
-            'base': base,
-            'partes': partes,
-            'faltando': faltando,
-            'completo': completo,
-            'conflito': conflito
-        })
-    
+        conflito = base in nomes_set
+
+        resultado.append(
+            {
+                "base": base,
+                "partes": partes,
+                "completo": completo,
+                "faltando": faltando,
+                "conflito": conflito,
+            }
+        )
+
     return resultado
