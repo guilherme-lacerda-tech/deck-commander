@@ -1,0 +1,72 @@
+{
+  "id": "npdrm_pkg",
+  "minimum": 96,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "7f504b47"
+    }
+  ],
+  "fields": [
+    {
+      "name": "revision",
+      "offset": 4,
+      "length": 2,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "pkg_type",
+      "offset": 6,
+      "length": 2,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "metadata_offset",
+      "offset": 8,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "metadata_count",
+      "offset": 12,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "metadata_size",
+      "offset": 16,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "item_count",
+      "offset": 20,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "total_size",
+      "offset": 24,
+      "length": 8,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "data_offset",
+      "offset": 32,
+      "length": 8,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "data_size",
+      "offset": 40,
+      "length": 8,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "content_id",
+      "offset": 48,
+      "length": 36,
+      "encoding": "ascii"
+    }
+  ]
+}

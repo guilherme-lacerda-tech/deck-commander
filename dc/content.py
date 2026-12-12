@@ -26,7 +26,7 @@ _HACK = re.compile(r"\[(br|pt-?br|t[-+]?por?)\]|\((br|pt-?br|translated|traduzid
 # "PlayStation Portable" antes de "PlayStation"). GoD só entre parênteses/colchetes: "God of War" não é Xbox 360.
 NAME_HINTS = [(re.compile(p, re.IGNORECASE), c) for p, c in (
     (r"\bps2\b|playstation 2", "ps2"), (r"\bpsp\b|playstation portable", "psp"),
-    (r"\bps3\b|playstation 3", "ps3"), (r"\bpsx\b|\bps1\b|playstation(?! [2-9])", "psx"),
+    (r"\bps4\b|playstation 4|\bcusa\d{5}", "ps4"), (r"\bps3\b|playstation 3", "ps3"), (r"\bpsx\b|\bps1\b|playstation(?! [2-9])", "psx"),
     (r"gamecube|\bngc\b", "gc"), (r"\bwii ?u\b", "wiiu"), (r"\bwii\b", "wii"),
     (r"switch ?2\b|\bns2\b", "switch2"), (r"\bswitch\b|\bnsw\b", "switch"),
     (r"\bsnes\b|super nintendo", "snes"), (r"\bn64\b|nintendo 64", "n64"), (r"\bgba\b|game boy advance", "gba"),
@@ -112,6 +112,9 @@ def _structure(files: list[Path]) -> str | None:
         up = [x.upper() for x in f.parts[-3:-1]]
         if f.name.upper() == "EBOOT.BIN" and up == ["PS3_GAME", "USRDIR"]:
             return "ps3"
+        if f.name.lower() == "eboot.bin" and any(g.name.lower() == "param.sfo" and g.parent.name.lower() == "sce_sys"
+                                                  and g.parent.parent == f.parent for g in files):
+            return "ps4"
         if not f.suffix and f.parent.name == "00007000":
             return "x360"
         if f.name == "main" and up == ["BASE", "EXEFS"]:
@@ -169,6 +172,8 @@ def playable(files: list[Path], console: str) -> list[Path]:
         out += [f for f in files if not f.suffix and f.parent.name == "00007000"]
     if CONSOLES[console].get("eboot"):  # PS3 em pasta
         out += [f for f in files if f.name == "EBOOT.BIN" and f.parent.name == "USRDIR" and f.parent.parent.name == "PS3_GAME"]
+    if CONSOLES[console].get("ps4dump"):  # PS4 em pasta: <jogo>/eboot.bin com <jogo>/sce_sys/param.sfo
+        out += [f for f in files if f.name.lower() == "eboot.bin" and (f.parent / "sce_sys" / "param.sfo").exists()]
     if CONSOLES[console].get("dump"):  # Switch 2: <jogo>/base/exefs/main
         out += [f for f in files if f.name == "main" and [x.lower() for x in f.parts[-3:-1]] == ["base", "exefs"]]
     if console == "switch":
@@ -215,6 +220,7 @@ class SyncItem:
     files: list[str] = field(default_factory=list)
     note: str = ""
     integrity: str = "unverified"
+    destino: str = ""              # pasta final no acervo/biblioteca (PS3/PS4: vai para a fila do Commander Port)
 
 
 _VOLUME = re.compile(r"\.(r\d{2,3}|s\d{2})$|\.part(?!0*1\.rar$)\d+\.rar$", re.IGNORECASE)
@@ -377,6 +383,17 @@ def ingest(content: Path, console: str | None, roms_root: Path, quarantine_root:
             shutil.move(str(staging), str(dest))
             return SyncItem(name, console, "added", files=[],
                             note="atualização/DLC: o Ryujinx carrega sozinho junto do jogo (sem atalho novo)")
+        if not games and console in ("ps3", "ps4"):
+            # Acervo particular: guardado mesmo sem jogo executável (PKG, ISO a extrair...). Transferência não depende
+            # de execução; o Commander não abre nem decifra PKG — o item espera componentes na fila do port.
+            dest, n = roms_root.parent / "acervo" / console / title, 1
+            while dest.exists():
+                dest = roms_root.parent / "acervo" / console / f"{title} ({n})"
+                n += 1
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(staging), str(dest))
+            return SyncItem(name, console, "added", files=[], destino=str(dest),
+                            note="guardado no acervo; aguardando componentes para o Commander Port")
         if not games:
             return SyncItem(name, console, "skipped",
                             note="nenhum arquivo jogável para " + CONSOLES[console].get("label", console))
@@ -394,8 +411,9 @@ def ingest(content: Path, console: str | None, roms_root: Path, quarantine_root:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(staging), str(dest))
         moved = [str(dest / g.relative_to(staging)) for g in games]
+        destino = str(dest)
         note = "parece tradução/ROM hack — adicionado separado, original intacto" if is_translation(name) else ""
         note = "; ".join(filter(None, [nota_disco, note]))
-        return SyncItem(name, console, "added", files=moved, note=note)
+        return SyncItem(name, console, "added", files=moved, note=note, destino=destino)
     finally:
         shutil.rmtree(staging, ignore_errors=True)

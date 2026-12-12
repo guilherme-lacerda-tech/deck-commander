@@ -1,0 +1,60 @@
+{
+  "id": "three_dsx",
+  "minimum": 32,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "33445358"
+    }
+  ],
+  "fields": [
+    {
+      "name": "header_size",
+      "offset": 4,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "relocation_header_size",
+      "offset": 6,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "version",
+      "offset": 8,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "flags",
+      "offset": 12,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "code_size",
+      "offset": 16,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "rodata_size",
+      "offset": 20,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "data_size",
+      "offset": 24,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "bss_size",
+      "offset": 28,
+      "length": 4,
+      "encoding": "uintle"
+    }
+  ]
+}

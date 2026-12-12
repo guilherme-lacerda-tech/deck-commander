@@ -1,0 +1,34 @@
+{
+  "id": "god_live_candidate",
+  "minimum": 941,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "4c495645"
+    },
+    {
+      "offset": 836,
+      "hex": "00007000"
+    }
+  ],
+  "fields": [
+    {
+      "name": "content_type",
+      "offset": 836,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "title_id",
+      "offset": 864,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "descriptor_type",
+      "offset": 937,
+      "length": 4,
+      "encoding": "uintbe"
+    }
+  ]
+}

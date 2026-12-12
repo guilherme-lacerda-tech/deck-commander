@@ -34,7 +34,7 @@ _PH = re.compile(r"⟦(\d+)⟧")
 
 DEFAULT_CFG = {
     "provider": "index_translate",   # testado 2026-11-09: rápido, grátis, mantém os marcadores
-    "fallback": ["ollama_pc", "ollama", "github_models"],
+    "fallback": ["ollama_pc", "no_ps4", "ollama", "github_models"],
     "modelo": "translategemma:4b",
     "idioma": "pt-BR",
     "idioma_origem": "en",
@@ -49,6 +49,10 @@ DEFAULT_CFG = {
         # IA do seu PC (placa de vídeo) chegando pelo túnel SSH que o PC abre (tools/pc/tunel-ia.ps1)
         "ollama_pc": {"tipo": "ollama", "url": "http://127.0.0.1:11435", "modelo": "qwen2.5:7b", "gratis": True,
                       "lote": 12},
+        # nó PS4 (Garlic LLM) pelo gateway do PC (dc/no_ps4.py): só entra se o gateway responder; ele mesmo
+        # decide PS4 ou Ollama e respeita uma inferência por vez
+        "no_ps4": {"tipo": "openai", "url": "http://127.0.0.1:8091/v1", "modelo": "auto:traducao", "gratis": True,
+                   "lote": 12, "gateway": True},
         "index_translate": {"tipo": "openai", "url": "https://index-translate.bilibili.com/v1",
                             "modelo": "Index-Translate-9B", "chave": "", "gratis": True, "lote": 8},
         "github_models": {"tipo": "openai", "url": "https://models.github.ai/inference",
@@ -252,8 +256,18 @@ def build_chain(paths: Paths, cfg: dict, http: HttpFn = _http) -> list[Provider]
             continue  # provedor que precisa de chave e você não configurou: pula
         if spec.get("tipo") == "ollama" and http is _http and not _ollama_up(spec):
             continue  # PC desligado / IA local não instalada: pula na hora, sem esperar
+        if spec.get("gateway") and http is _http and not _gateway_up(spec):
+            continue  # gateway do nó PS4 não está rodando nesta máquina: pula
         out.append(Provider(name, spec, key, http))
     return out
+
+
+def _gateway_up(spec: dict) -> bool:
+    try:
+        with urllib.request.urlopen(spec["url"].rstrip("/").removesuffix("/v1") + "/health", timeout=2) as r:
+            return r.status == 200
+    except (OSError, ValueError):
+        return False
 
 
 def _ollama_up(spec: dict) -> bool:

@@ -13,6 +13,8 @@ import dc
 def test_module_imports(name):
     if name == "dc.__main__":
         pytest.skip("executa a CLI")
+    if name == "dc.texverif":
+        pytest.importorskip("PIL", reason="verificacao de PNG requer Pillow")
     importlib.import_module(name)
 
 

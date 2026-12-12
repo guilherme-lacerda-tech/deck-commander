@@ -1,0 +1,42 @@
+{
+  "fields": [
+    {
+      "encoding": "ascii",
+      "length": 15,
+      "name": "title_raw",
+      "offset": 308
+    },
+    {
+      "encoding": "uintle",
+      "length": 1,
+      "name": "cgb_flag",
+      "offset": 323
+    },
+    {
+      "encoding": "uintle",
+      "length": 1,
+      "name": "cart_type",
+      "offset": 327
+    },
+    {
+      "encoding": "uintle",
+      "length": 1,
+      "name": "rom_size_code",
+      "offset": 328
+    },
+    {
+      "encoding": "uintle",
+      "length": 1,
+      "name": "ram_size_code",
+      "offset": 329
+    }
+  ],
+  "id": "gb",
+  "minimum": 336,
+  "signatures": [
+    {
+      "hex": "ceed6666cc0d000b",
+      "offset": 260
+    }
+  ]
+}

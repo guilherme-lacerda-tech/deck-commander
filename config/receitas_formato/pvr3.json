@@ -1,0 +1,36 @@
+{
+  "fields": [
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "height",
+      "offset": 24
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "width",
+      "offset": 28
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "depth",
+      "offset": 32
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "mipmap_count",
+      "offset": 44
+    }
+  ],
+  "id": "pvr3",
+  "minimum": 52,
+  "signatures": [
+    {
+      "hex": "50565203",
+      "offset": 0
+    }
+  ]
+}

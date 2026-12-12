@@ -1,0 +1,60 @@
+{
+  "id": "cia_candidate",
+  "minimum": 8224,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "20200000"
+    }
+  ],
+  "fields": [
+    {
+      "name": "header_size",
+      "offset": 0,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "type",
+      "offset": 4,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "version",
+      "offset": 6,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "certificate_chain_size",
+      "offset": 8,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "ticket_size",
+      "offset": 12,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "tmd_size",
+      "offset": 16,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "meta_size",
+      "offset": 20,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "content_size",
+      "offset": 24,
+      "length": 8,
+      "encoding": "uintle"
+    }
+  ]
+}

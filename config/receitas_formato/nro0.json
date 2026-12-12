@@ -1,0 +1,72 @@
+{
+  "id": "nro0",
+  "minimum": 64,
+  "signatures": [
+    {
+      "offset": 16,
+      "hex": "4e524f30"
+    }
+  ],
+  "fields": [
+    {
+      "name": "version",
+      "offset": 20,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "file_size",
+      "offset": 24,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "flags",
+      "offset": 28,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "text_offset",
+      "offset": 32,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "text_size",
+      "offset": 36,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "ro_offset",
+      "offset": 40,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "ro_size",
+      "offset": 44,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "data_offset",
+      "offset": 48,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "data_size",
+      "offset": 52,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "bss_size",
+      "offset": 56,
+      "length": 4,
+      "encoding": "uintle"
+    }
+  ]
+}

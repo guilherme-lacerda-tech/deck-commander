@@ -191,6 +191,14 @@ def run_sync(paths: Paths, store: Store, qbt: Qbt | None, confirm_many: bool = F
                                  f"A cópia nova ficou na quarentena ({q.name}); /duplicados mostra como limpar.")
                     _save_state(paths, st)
                     continue
+                if item.status == "added" and item.console in ("ps3", "ps4") and item.destino:
+                    try:  # acervo particular -> fila do Commander Port (integridade + formato)
+                        from . import acervo_port
+                        reg = acervo_port.registrar(Path(t["content_path"]), Path(item.destino), item.console,
+                                                    Path(cfg["roms_root"]), t["name"])
+                        lines.append(f"🗄️ {t['name']}: {reg['estado'].replace('_', ' ')} (acervo {item.console.upper()})")
+                    except Exception as e:  # noqa: BLE001 — o jogo já está guardado; a fila do port tenta no próximo /sync
+                        lines.append(f"⚠️ {t['name']}: guardado, mas não entrou na fila do port ({e})")
                 if item.status == "added":
                     st["ingested"][t["hash"]] = {"name": t["name"], "files": item.files}
                     st["pending"].pop(t["hash"], None)

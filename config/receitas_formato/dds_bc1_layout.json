@@ -1,0 +1,8 @@
+{
+  "expressions": {
+    "blocks_x": "max(1,(u32le(16)+3)//4)",
+    "blocks_y": "max(1,(u32le(12)+3)//4)",
+    "top_mip_bytes": "8*max(1,(u32le(16)+3)//4)*max(1,(u32le(12)+3)//4)"
+  },
+  "id": "dds_bc1_layout"
+}

@@ -1,0 +1,48 @@
+{
+  "id": "stfs_pirs",
+  "minimum": 1297,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "50495253"
+    }
+  ],
+  "fields": [
+    {
+      "name": "header_size",
+      "offset": 832,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "content_type",
+      "offset": 836,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "metadata_version",
+      "offset": 840,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "content_size",
+      "offset": 844,
+      "length": 8,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "title_id",
+      "offset": 864,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "display_name_first_locale",
+      "offset": 1041,
+      "length": 256,
+      "encoding": "utf16be"
+    }
+  ]
+}

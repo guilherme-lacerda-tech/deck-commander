@@ -1,0 +1,24 @@
+{
+  "id": "vag",
+  "minimum": 48,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "56414770"
+    }
+  ],
+  "fields": [
+    {
+      "name": "tamanho",
+      "offset": 12,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "taxa",
+      "offset": 16,
+      "length": 4,
+      "encoding": "uintbe"
+    }
+  ]
+}

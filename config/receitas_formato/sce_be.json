@@ -1,0 +1,42 @@
+{
+  "id": "sce_be",
+  "minimum": 32,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "53434500"
+    }
+  ],
+  "fields": [
+    {
+      "name": "version",
+      "offset": 4,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "category",
+      "offset": 10,
+      "length": 2,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "extended_header_size",
+      "offset": 12,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "header_length",
+      "offset": 16,
+      "length": 8,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "data_length",
+      "offset": 24,
+      "length": 8,
+      "encoding": "uintbe"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "id": "ogg_page",
+  "minimum": 27,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "4f676753"
+    },
+    {
+      "offset": 4,
+      "hex": "00"
+    }
+  ],
+  "fields": [
+    {
+      "name": "header_type",
+      "offset": 5,
+      "length": 1,
+      "encoding": "uintle"
+    },
+    {
+      "name": "granule_position_raw",
+      "offset": 6,
+      "length": 8,
+      "encoding": "uintle"
+    },
+    {
+      "name": "serial_number",
+      "offset": 14,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "sequence",
+      "offset": 18,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "page_segments",
+      "offset": 26,
+      "length": 1,
+      "encoding": "uintle"
+    }
+  ]
+}

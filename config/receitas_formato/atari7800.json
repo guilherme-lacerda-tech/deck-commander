@@ -1,0 +1,36 @@
+{
+  "id": "atari7800",
+  "minimum": 128,
+  "signatures": [
+    {
+      "offset": 1,
+      "hex": "415441524937383030"
+    }
+  ],
+  "fields": [
+    {
+      "name": "version",
+      "offset": 0,
+      "length": 1,
+      "encoding": "uintle"
+    },
+    {
+      "name": "title",
+      "offset": 17,
+      "length": 32,
+      "encoding": "ascii"
+    },
+    {
+      "name": "rom_size",
+      "offset": 49,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "cart_type",
+      "offset": 53,
+      "length": 2,
+      "encoding": "uintbe"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "param_sfo",
+  "minimum": 20,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "00505346"
+    }
+  ],
+  "fields": [
+    {
+      "name": "version",
+      "offset": 4,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "key_table_offset",
+      "offset": 8,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "data_table_offset",
+      "offset": 12,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "entry_count",
+      "offset": 16,
+      "length": 4,
+      "encoding": "uintle"
+    }
+  ]
+}

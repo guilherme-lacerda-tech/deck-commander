@@ -1,0 +1,239 @@
+diff --git a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
+index 28f2ff2..efcccde 100644
+--- a/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
++++ b/pcsx2/GS/Renderers/HW/GSTextureCache.cpp
+@@ -47,6 +47,10 @@ __fi static constexpr bool PreferReusedLabelledTexture()
+ }
+ #endif
+ 
++// Deck Commander: textura com paleta feita pela placa (gpu_clut) nunca troca por HD: o PCSX2 aplicaria a paleta
++// de novo sobre a imagem HD já colorida.
++static bool s_dc_no_replace = false;
++
+ GSTextureCache::GSTextureCache()
+ {
+ 	// In theory 4MB is enough but 9MB is safer for overflow (8MB
+@@ -6648,6 +6652,7 @@ GSTextureCache::Source* GSTextureCache::CreateSource(const GIFRegTEX0& TEX0, con
+ 		src->m_scale = 1.0f;
+ 
+ 		// try the hash cache
++		s_dc_no_replace = (gpu_clut != nullptr);
+ 		if ((src->m_from_hash_cache = LookupHashCache(TEX0, TEXA, paltex, clut, lod, region)) != nullptr)
+ 		{
+ 			src->m_texture = src->m_from_hash_cache->texture;
+@@ -7031,7 +7036,7 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
+ 	// don't bother hashing if we're not dumping or replacing.
+ 	const bool dump = GSConfig.DumpReplaceableTextures && (!FMVstarted || GSConfig.DumpTexturesWithFMVActive) &&
+ 	                  (clut ? GSConfig.DumpPaletteTextures : GSConfig.DumpDirectTextures);
+-	const bool replace = GSConfig.LoadTextureReplacements && GSTextureReplacements::HasAnyReplacementTextures();
++	const bool replace = !s_dc_no_replace && GSConfig.LoadTextureReplacements && GSTextureReplacements::HasAnyReplacementTextures();
+ 	bool can_cache = (TEX0.PSM >= PSMT8H && TEX0.PSM <= PSMT4HH) ? CanPreloadTextureSize(TEX0.TW, TEX0.TH) : CanCacheTextureSize(TEX0.TW, TEX0.TH);
+ 	if (!dump && !replace && !can_cache)
+ 		return nullptr;
+@@ -7084,6 +7089,7 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
+ 	// check for a replacement texture with the full clut key
+ 	if (replace)
+ 	{
++		GSTextureReplacements::DCMapEngineKey(key, TEX0, clut, g_gs_renderer->m_mem);
+ 		bool replacement_texture_pending = false;
+ 		std::pair<u8, u8> alpha_minmax;
+ 		GSTexture* replacement_tex = GSTextureReplacements::LookupReplacementTexture(key, lod != nullptr,
+diff --git a/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp b/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
+index 41c98ca..f39ed6e 100644
+--- a/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
++++ b/pcsx2/GS/Renderers/HW/GSTextureReplacements.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
+ // SPDX-License-Identifier: GPL-3.0+
+ 
++#include <set>
+ #include "common/AlignedMalloc.h"
+ #include "common/Console.h"
+ #include "common/HashCombine.h"
+@@ -17,6 +18,7 @@
+ #include "GS/GSLocalMemory.h"
+ #include "GS/Renderers/HW/GSTextureReplacements.h"
+ #include "VMManager.h"
++#include "GS/Renderers/HW/DCEngineKey.h"
+ 
+ #include <cinttypes>
+ #include <condition_variable>
+@@ -151,6 +153,15 @@ namespace GSTextureReplacements
+ 	static bool s_worker_thread_running = false;
+ }; // namespace GSTextureReplacements
+ 
++namespace GSTextureReplacements
++{
++	struct DCEntry { u32 w; u32 h; std::string path; u64 verify; };
++	static std::unordered_map<u64, DCEntry> s_dc_index;
++	static std::unordered_set<TextureName> s_dc_checked;
++	static u32 s_dc_hits = 0;
++	static std::string s_dc_dir; // pacote do motor: PNG com alfa 255 = opaco
++} // namespace GSTextureReplacements
++
+ TextureName GSTextureReplacements::CreateTextureName(const GSTextureCache::HashCacheKey& hash, u32 miplevel)
+ {
+ 	TextureName name;
+@@ -381,6 +392,7 @@ void GSTextureReplacements::ReloadReplacementMap()
+ 	{
+ 		s_replacement_texture_filenames.clear();
+ 		s_replacement_textures_without_clut_hash.clear();
++		s_dc_checked.clear();
+ 
+ 		std::unique_lock<std::mutex> lock(s_replacement_texture_cache_mutex);
+ 		s_replacement_texture_cache.clear();
+@@ -493,7 +505,7 @@ u32 GSTextureReplacements::CalcMipmapLevelsForReplacement(u32 width, u32 height)
+ 
+ bool GSTextureReplacements::HasAnyReplacementTextures()
+ {
+-	return !s_replacement_texture_filenames.empty();
++	return !s_replacement_texture_filenames.empty() || !s_dc_index.empty();
+ }
+ 
+ bool GSTextureReplacements::HasReplacementTextureWithOtherPalette(const GSTextureCache::HashCacheKey& hash)
+@@ -644,6 +656,19 @@ std::optional<GSTextureReplacements::ReplacementTexture> GSTextureReplacements::
+ 
+ 	SetReplacementTextureAlphaMinMax(rtex);
+ 
++	// Deck Commander: no pacote do motor o alfa vai de 0 a 255; no GS, 128 já é opaco. PNG sem canal alfa já vem em 128.
++	if (!s_dc_dir.empty() && filename.rfind(s_dc_dir, 0) == 0 && rtex.format == GSTexture::Format::Color &&
++		!(rtex.alpha_minmax.first == 0x80 && rtex.alpha_minmax.second == 0x80))
++	{
++		for (u32 y = 0; y < rtex.height; y++)
++		{
++			u8* px = rtex.data.data() + static_cast<size_t>(y) * rtex.pitch;
++			for (u32 x = 0; x < rtex.width; x++)
++				px[x * 4 + 3] = static_cast<u8>((px[x * 4 + 3] + 1u) >> 1);
++		}
++		SetReplacementTextureAlphaMinMax(rtex);
++	}
++
+ 	return rtex;
+ }
+ 
+@@ -977,3 +1002,110 @@ void GSTextureReplacements::CancelPendingLoadsAndDumps()
+ 	s_async_loaded_textures.clear();
+ 	s_pending_async_load_textures.clear();
+ }
++
++void GSTextureReplacements::DCLoadEngineIndex(const std::string& dir)
++{
++	s_dc_index.clear();
++	s_dc_checked.clear();
++	s_dc_dir = dir + "/";
++	std::FILE* f = std::fopen((dir + "/textures_index.tsv").c_str(), "r");
++	if (!f)
++		return;
++	char line[1024];
++	while (std::fgets(line, sizeof(line), f))
++	{
++		if (line[0] == '#')
++			continue;
++		char* p = line;
++		const u64 key = std::strtoull(p, &p, 16);
++		const u32 w = static_cast<u32>(std::strtoul(p, &p, 10));
++		const u32 h = static_cast<u32>(std::strtoul(p, &p, 10));
++		std::strtoull(p, &p, 10); // mtime
++		std::strtoull(p, &p, 10); // tamanho
++		while (*p == '\t' || *p == ' ')
++			p++;
++		std::string rel(p);
++		while (!rel.empty() && (rel.back() == '\n' || rel.back() == '\r'))
++			rel.pop_back();
++		u64 verify = 0; // 7a coluna (dc/texverif.py): conteudo inteiro da textura original
++		if (const size_t tab = rel.find('\t'); tab != std::string::npos)
++		{
++			verify = std::strtoull(rel.c_str() + tab + 1, nullptr, 16);
++			rel.resize(tab);
++		}
++		if (!key || rel.empty())
++			continue;
++		s_dc_index.emplace(key, DCEntry{w, h, dir + "/" + rel, verify}); // a primeira linha vence
++	}
++	std::fclose(f);
++	std::fprintf(stderr, "[pcsx2-gs] HD: %zu chaves do motor em %s\n", s_dc_index.size(), dir.c_str());
++}
++
++bool GSTextureReplacements::DCMapEngineKey(const GSTextureCache::HashCacheKey& key, const GIFRegTEX0& TEX0, const u32* clut, const GSLocalMemory& mem)
++{
++	if (s_dc_index.empty() || key.region_width != 0 || key.region_height != 0)
++		return false;
++	const TextureName name(CreateTextureName(key, 0));
++	if (s_replacement_texture_filenames.find(name) != s_replacement_texture_filenames.end())
++		return true;
++	if (!s_dc_checked.insert(name).second)
++		return false;
++	const u64 base = DCEngineKey::BaseKey(mem, TEX0);
++	if (base <= 1)
++		return false;
++	const u64 pal = DCEngineKey::PalKey(base, clut, TEX0);
++	auto it = s_dc_index.find(pal);
++	// Só pelo desenho (sem a paleta): para jogos que trocam as cores da paleta em tempo real (SotC). Desligado por padrão:
++	// no GoW1 a barra de vida usa o mesmo desenho com outra paleta e pegava o PNG errado.
++	static const bool base_fallback = [] { const char* e = std::getenv("PS2_PCSX2GS_TEX_BASE"); return e && *e == '1'; }();
++	if (it == s_dc_index.end() && pal != base && base_fallback)
++		it = s_dc_index.find(base);
++	u32 hh_real = 0;
++	std::string path;
++	if (it != s_dc_index.end() && it->second.w == (1u << TEX0.TW) && it->second.h == (1u << TEX0.TH))
++		path = it->second.path;
++	else
++	{
++		// O motor usa só as linhas desenhadas (HUD do GoW1: 256x96 numa textura declarada 256x128). Tenta essas alturas;
++		// a troca é o PNG preenchido até a potência de 2 (<nome>.pot.png, gerado por dc/texhd.py).
++		const u32 w = 1u << TEX0.TW, full = 1u << TEX0.TH;
++		std::set<u32> alturas;
++		for (const auto& [k, e] : s_dc_index)
++			if (e.w == w && e.h < full && e.h * 2 > full)
++				alturas.insert(e.h);
++		for (const u32 h : alturas)
++		{
++			const u64 b2 = DCEngineKey::BaseKey(mem, TEX0, h);
++			if (b2 <= 1)
++				continue;
++			it = s_dc_index.find(DCEngineKey::PalKey(b2, clut, TEX0));
++			if (it != s_dc_index.end() && it->second.w == w && it->second.h == h)
++			{
++				hh_real = h;
++				path = it->second.path.substr(0, it->second.path.size() - 4) + ".pot.png";
++				break;
++			}
++		}
++		if (!hh_real || !FileSystem::FileExists(path.c_str()))
++			return false;
++	}
++	// A chave só amostra ~64 pontos: confere a textura inteira quando o pacote tem a conferência (evita trocar a barra de vida pelo céu).
++	u64 rgba = 0;
++	if (it->second.verify && DCEngineKey::RgbaHash(mem, TEX0, clut, rgba, hh_real) && rgba != it->second.verify)
++	{
++		static u32 s_dc_rejected = 0;
++		if ((++s_dc_rejected % 25) == 1)
++			std::fprintf(stderr, "[pcsx2-gs] HD: %u recusadas (chave igual, textura diferente)\n", s_dc_rejected);
++		return false;
++	}
++	s_replacement_texture_filenames.emplace(name, path);
++	TextureName without_clut = name;
++	without_clut.CLUTHash = 0;
++	s_replacement_textures_without_clut_hash.insert(without_clut);
++	static const bool dc_log = std::getenv("PS2_PCSX2GS_TEX_LOG") != nullptr;
++	if (dc_log)
++		std::fprintf(stderr, "[pcsx2-gs] HD troca psm=%u %ux%u tbp=%u %s\n", TEX0.PSM, it->second.w, it->second.h, TEX0.TBP0, path.c_str());
++	if ((++s_dc_hits % 25) == 1)
++		std::fprintf(stderr, "[pcsx2-gs] HD: %u texturas trocadas\n", s_dc_hits);
++	return true;
++}
+diff --git a/pcsx2/GS/Renderers/HW/GSTextureReplacements.h b/pcsx2/GS/Renderers/HW/GSTextureReplacements.h
+index ef176ed..77d540c 100644
+--- a/pcsx2/GS/Renderers/HW/GSTextureReplacements.h
++++ b/pcsx2/GS/Renderers/HW/GSTextureReplacements.h
+@@ -43,6 +43,10 @@ namespace GSTextureReplacements
+ 	GSTexture* CreateReplacementTexture(const ReplacementTexture& rtex, bool mipmap);
+ 	void ProcessAsyncLoadedTextures();
+ 
++	// Deck Commander: pacotes HD do motor nativo (textures_index.tsv, chave = conteúdo da textura + paleta).
++	void DCLoadEngineIndex(const std::string& dir);
++	bool DCMapEngineKey(const GSTextureCache::HashCacheKey& key, const GIFRegTEX0& TEX0, const u32* clut, const GSLocalMemory& mem);
++
+ 	void DumpTexture(const GSTextureCache::HashCacheKey& hash, const GIFRegTEX0& TEX0, const GIFRegTEXA& TEXA,
+ 		GSTextureCache::SourceRegion region, GSLocalMemory& mem, u32 level);
+ 	void ClearDumpedTextureList();

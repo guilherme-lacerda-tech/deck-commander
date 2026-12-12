@@ -1,0 +1,1 @@
+Evolua dc/ps4_vm_guard_local.py preservando a API e validações existentes. Recuse quaisquer segmentos sobrepostos, mesmo com permissões iguais, para evitar ambiguidade de mapeamento; intervalos adjacentes são permitidos. Mantenha proteção W^X, limites 64-bit e recusa de dados inválidos. Não acesse SO ou arquivos.

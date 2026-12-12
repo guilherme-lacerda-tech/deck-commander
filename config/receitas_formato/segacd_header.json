@@ -1,0 +1,36 @@
+{
+  "id": "segacd_header",
+  "minimum": 512,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "534547414449534353595354454d"
+    }
+  ],
+  "fields": [
+    {
+      "name": "domestic_title",
+      "offset": 288,
+      "length": 48,
+      "encoding": "ascii"
+    },
+    {
+      "name": "overseas_title",
+      "offset": 336,
+      "length": 48,
+      "encoding": "ascii"
+    },
+    {
+      "name": "product_number_version",
+      "offset": 384,
+      "length": 14,
+      "encoding": "ascii"
+    },
+    {
+      "name": "region",
+      "offset": 496,
+      "length": 3,
+      "encoding": "ascii"
+    }
+  ]
+}

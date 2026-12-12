@@ -1,0 +1,167 @@
+{
+  "origem": "baseline ChatGPT; nenhuma inferencia realizada",
+  "receitas": [
+    {
+      "arquivo": "ines.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "ines",
+      "origem": "referencia_deterministica",
+      "sha256": "3fbac0310ebc784c1378a6ffcc1abbba132cd52827c4b438b308f5deaae831e4",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "gba.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "gba",
+      "origem": "referencia_deterministica",
+      "sha256": "d17f17caf1b53c36cfd142e7007c6a29659fe18da47373e498fff3b2e312de02",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "gb.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "gb",
+      "origem": "referencia_deterministica",
+      "sha256": "2a8d19434af74121b500bc4a79bbad5b50d084c6239d8d3cbfea4e9c52de5998",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "nds.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "nds",
+      "origem": "referencia_deterministica",
+      "sha256": "13d532deacdb8122426ad2887c87836d4d4b245ba1b13a083fb5975ceb4d8faf",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "n64_z64.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "n64_z64",
+      "origem": "referencia_deterministica",
+      "sha256": "b062f51f4e540c3a24244c4417d7fa38b2ba188017c72885c51140b9aec14c05",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "megadrive.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "megadrive",
+      "origem": "referencia_deterministica",
+      "sha256": "5e6ef8775e5c30eb736e162cefad643dd1184aba67caf63ceb90763c971f3cb2",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "dds.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "dds",
+      "origem": "referencia_deterministica",
+      "sha256": "cb7c3d5f9daf714fdd607a7c6e5099065c4dbe5d36f13347c4f9bc854f07eaed",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "ktx2.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "ktx2",
+      "origem": "referencia_deterministica",
+      "sha256": "6ae7432624430a9bf04f2ee48f584295f41e8ee904d71cc5211f018931a0c96a",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "glb.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "glb",
+      "origem": "referencia_deterministica",
+      "sha256": "3f242330b4a0d6bcb921c5c9d9b52453651d376506bca5ea6fb124de55db266a",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "wav.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "wav",
+      "origem": "referencia_deterministica",
+      "sha256": "200ff7bed5b74178cb65e252bfc92fe0081256fbbd41b007d9269f14ee486267",
+      "verificacoes_sinteticas": 16
+    },
+    {
+      "arquivo": "pvr3.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "pvr3",
+      "origem": "referencia_deterministica",
+      "sha256": "91210ff0935c3dca7a2f8e50f9fc2bcfd3232b80f0cc5200bf9eeb785e20b3a9",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "xex2.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "xex2",
+      "origem": "referencia_deterministica",
+      "sha256": "4df404dabdf488552a28aa29eac17a3995daa47d741791f69ea8ffbc9dd280b1",
+      "verificacoes_sinteticas": 12
+    },
+    {
+      "arquivo": "nes_layout.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "nes_layout",
+      "origem": "referencia_deterministica",
+      "sha256": "b6e296cb2a0c9322a500dc187731bcbc0938dc1b20e76c69ca20c404ccdbdb04",
+      "verificacoes_sinteticas": 24
+    },
+    {
+      "arquivo": "gba_checksum.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "gba_checksum",
+      "origem": "referencia_deterministica",
+      "sha256": "d4a06c1c12a556b255fa6c141eccac75b84bdabb0212ac9dc632d24c0ed6e4be",
+      "verificacoes_sinteticas": 24
+    },
+    {
+      "arquivo": "nds_arm_layout.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "nds_arm_layout",
+      "origem": "referencia_deterministica",
+      "sha256": "76a3a958796008013181afcb08c4c2b2870d01bec7b495c9c907c78f24f8a54d",
+      "verificacoes_sinteticas": 24
+    },
+    {
+      "arquivo": "dds_bc1_layout.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "dds_bc1_layout",
+      "origem": "referencia_deterministica",
+      "sha256": "b24b9ce3d136bb6f43727c5bee10610db2b432bfea32aad8f9ce3266f72fa3c6",
+      "verificacoes_sinteticas": 24
+    },
+    {
+      "arquivo": "ktx2_level0.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "ktx2_level0",
+      "origem": "referencia_deterministica",
+      "sha256": "f313ee2801afc9d379abf115fe2e5c75fdc5cfd6d996e482d14245faf16423b8",
+      "verificacoes_sinteticas": 24
+    },
+    {
+      "arquivo": "glb_chunk0.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "glb_chunk0",
+      "origem": "referencia_deterministica",
+      "sha256": "e523bd41f12d1a78e535caba5d4201b013f5bdcdfb5bf18257c725ddf3059b2e",
+      "verificacoes_sinteticas": 24
+    },
+    {
+      "arquivo": "pvr3_payload.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "pvr3_payload",
+      "origem": "referencia_deterministica",
+      "sha256": "715fb77b9eceefc924b74b36ba44b8850d2b2da0ef022c6c85304542e32fc5e6",
+      "verificacoes_sinteticas": 24
+    },
+    {
+      "arquivo": "xex2_table.json",
+      "escopo": "cabecalho ou calculo; nao comprova extracao integral",
+      "id": "xex2_table",
+      "origem": "referencia_deterministica",
+      "sha256": "ab26c2b3172193b7fae559afdec0abcf7cb80ad100f51a35606c7b6104a1eb7b",
+      "verificacoes_sinteticas": 24
+    }
+  ],
+  "total": 20,
+  "verificacoes": 340
+}

@@ -1,0 +1,36 @@
+{
+  "fields": [
+    {
+      "encoding": "ascii",
+      "length": 12,
+      "name": "title",
+      "offset": 0
+    },
+    {
+      "encoding": "ascii",
+      "length": 4,
+      "name": "game_code",
+      "offset": 12
+    },
+    {
+      "encoding": "ascii",
+      "length": 2,
+      "name": "maker_code",
+      "offset": 16
+    },
+    {
+      "encoding": "uintle",
+      "length": 1,
+      "name": "unit_code",
+      "offset": 18
+    }
+  ],
+  "id": "nds",
+  "minimum": 196,
+  "signatures": [
+    {
+      "hex": "24ffae51",
+      "offset": 192
+    }
+  ]
+}

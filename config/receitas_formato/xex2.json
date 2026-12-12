@@ -1,0 +1,36 @@
+{
+  "fields": [
+    {
+      "encoding": "uintbe",
+      "length": 4,
+      "name": "module_flags",
+      "offset": 4
+    },
+    {
+      "encoding": "uintbe",
+      "length": 4,
+      "name": "pe_offset",
+      "offset": 8
+    },
+    {
+      "encoding": "uintbe",
+      "length": 4,
+      "name": "security_offset",
+      "offset": 16
+    },
+    {
+      "encoding": "uintbe",
+      "length": 4,
+      "name": "optional_header_count",
+      "offset": 20
+    }
+  ],
+  "id": "xex2",
+  "minimum": 24,
+  "signatures": [
+    {
+      "hex": "58455832",
+      "offset": 0
+    }
+  ]
+}

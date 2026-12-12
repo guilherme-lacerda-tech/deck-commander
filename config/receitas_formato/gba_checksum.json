@@ -1,0 +1,6 @@
+{
+  "expressions": {
+    "calculated_checksum": "(-sum_range(160,189)-25)%256"
+  },
+  "id": "gba_checksum"
+}

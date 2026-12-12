@@ -1,0 +1,42 @@
+{
+  "id": "ncch",
+  "minimum": 288,
+  "signatures": [
+    {
+      "offset": 256,
+      "hex": "4e434348"
+    }
+  ],
+  "fields": [
+    {
+      "name": "content_size_units",
+      "offset": 260,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "partition_id",
+      "offset": 264,
+      "length": 8,
+      "encoding": "uintle"
+    },
+    {
+      "name": "maker_code",
+      "offset": 272,
+      "length": 2,
+      "encoding": "ascii"
+    },
+    {
+      "name": "version",
+      "offset": 274,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "program_id",
+      "offset": 280,
+      "length": 8,
+      "encoding": "uintle"
+    }
+  ]
+}

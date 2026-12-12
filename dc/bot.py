@@ -34,6 +34,7 @@ ALIASES = [
     (r"doom\s*pc", "doom"),
     (r"3ds|n3ds|nintendo\s*3ds|new\s*3ds", "n3ds"),
     (r"wii\s*u|wiiu", "wiiu"),
+    (r"ps\s*4|playstation\s*4|play\s*4", "ps4"),
     (r"ps\s*3|playstation\s*3|play\s*3", "ps3"),
     (r"xbox\s*360|x\s*360|\b360\b", "x360"),
     (r"xbox(?!\s*(?:one|series|s\b|x\b))(\s*cl[aá]ssico|\s*original)?", "xbox"),
@@ -59,7 +60,7 @@ ALIASES = [
 ]
 
 
-CURTO = {"psx": "PS1", "ps2": "PS2", "ps3": "PS3", "psp": "PSP", "switch": "Switch", "nds": "DS", "n3ds": "3DS",
+CURTO = {"psx": "PS1", "ps2": "PS2", "ps3": "PS3", "ps4": "PS4", "psp": "PSP", "switch": "Switch", "nds": "DS", "n3ds": "3DS",
          "gc": "GameCube", "wii": "Wii", "wiiu": "Wii U", "x360": "Xbox 360", "xbox": "Xbox"}
 
 
@@ -95,7 +96,7 @@ def looks_like_torrent(data: bytes) -> bool:
 
 BAD_MAGNET = ("Esse magnet está incompleto ou inválido (falta o código do torrent, \"xt=urn:btih:…\"). "
               "Copie o link inteiro de novo ou encaminhe o arquivo .torrent.")
-UNKNOWN_CONSOLE = ("Uso: Switch, 3DS, DS, Wii U, Wii, GameCube, N64, SNES, NES, GBA, Game Boy, PS1, PS2, PS3, PSP, "
+UNKNOWN_CONSOLE = ("Uso: Switch, 3DS, DS, Wii U, Wii, GameCube, N64, SNES, NES, GBA, Game Boy, PS1, PS2, PS3, PS4, PSP, "
                    "Xbox, Xbox 360, Dreamcast, Saturn, Mega Drive, Master System, Game Gear, Sega CD, PC Engine, Arcade")
 # comando citado numa mensagem (só palavras simples: ids de jogo, códigos de tarefa, opções)
 COMMAND_IN_TEXT = re.compile(
@@ -662,6 +663,11 @@ class Bot:
             return health.status_text(P, S, self.qbt)
         if cmd == "/native":
             return resumo_native()
+        if cmd in ("/ps4", "/ps3"):  # Commander Port: estado do port, qualidade e jogos (respostas: dc.bot_consoles)
+            from . import bot_consoles, consoles_estado
+            r = bot_consoles.responder(cmd[1:], list(args), consoles_estado.estado(Path(syncer._cfg(P)["roms_root"])))
+            consoles_estado.aplicar(r["acao"])
+            return r["texto"]
         if cmd in ("/queue", "/fila", "/downloads"):
             try:
                 ts = self.qbt.torrents()

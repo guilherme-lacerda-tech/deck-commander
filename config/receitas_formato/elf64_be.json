@@ -1,0 +1,48 @@
+{
+  "id": "elf64_be",
+  "minimum": 64,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "7f454c46020201"
+    }
+  ],
+  "fields": [
+    {
+      "name": "type",
+      "offset": 16,
+      "length": 2,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "machine",
+      "offset": 18,
+      "length": 2,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "version",
+      "offset": 20,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "entry",
+      "offset": 24,
+      "length": 8,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "program_header_offset",
+      "offset": 32,
+      "length": 8,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "section_header_offset",
+      "offset": 40,
+      "length": 8,
+      "encoding": "uintbe"
+    }
+  ]
+}

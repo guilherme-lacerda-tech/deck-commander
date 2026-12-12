@@ -1,0 +1,30 @@
+{
+  "id": "iso9660",
+  "minimum": 32900,
+  "signatures": [
+    {
+      "offset": 32768,
+      "hex": "01434430303101"
+    }
+  ],
+  "fields": [
+    {
+      "name": "volume",
+      "offset": 32808,
+      "length": 32,
+      "encoding": "ascii"
+    },
+    {
+      "name": "blocos",
+      "offset": 32848,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "bloco_bytes",
+      "offset": 32896,
+      "length": 2,
+      "encoding": "uintle"
+    }
+  ]
+}

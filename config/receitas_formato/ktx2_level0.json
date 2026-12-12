@@ -1,0 +1,9 @@
+{
+  "expressions": {
+    "end": "u64le(80)+u64le(88)",
+    "length": "u64le(88)",
+    "offset": "u64le(80)",
+    "uncompressed_length": "u64le(96)"
+  },
+  "id": "ktx2_level0"
+}

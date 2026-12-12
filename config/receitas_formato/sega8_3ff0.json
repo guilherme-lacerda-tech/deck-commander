@@ -1,0 +1,36 @@
+{
+  "id": "sega8_3ff0",
+  "minimum": 16384,
+  "signatures": [
+    {
+      "offset": 16368,
+      "hex": "544d522053454741"
+    }
+  ],
+  "fields": [
+    {
+      "name": "checksum",
+      "offset": 16378,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "product_code_low",
+      "offset": 16380,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "product_high_version",
+      "offset": 16382,
+      "length": 1,
+      "encoding": "uintle"
+    },
+    {
+      "name": "region_size",
+      "offset": 16383,
+      "length": 1,
+      "encoding": "uintle"
+    }
+  ]
+}

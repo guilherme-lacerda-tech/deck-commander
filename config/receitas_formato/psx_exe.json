@@ -1,0 +1,42 @@
+{
+  "id": "psx_exe",
+  "minimum": 2048,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "50532d5820455845"
+    }
+  ],
+  "fields": [
+    {
+      "name": "initial_pc",
+      "offset": 16,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "initial_gp",
+      "offset": 20,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "load_address",
+      "offset": 24,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "file_size",
+      "offset": 28,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "stack_base",
+      "offset": 48,
+      "length": 4,
+      "encoding": "uintle"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "fields": [
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "version",
+      "offset": 4
+    },
+    {
+      "encoding": "uintle",
+      "length": 4,
+      "name": "declared_length",
+      "offset": 8
+    }
+  ],
+  "id": "glb",
+  "minimum": 12,
+  "signatures": [
+    {
+      "hex": "676c5446",
+      "offset": 0
+    }
+  ]
+}

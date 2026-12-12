@@ -213,3 +213,10 @@ def test_download_concluido_notifica_chat_uma_vez(x):
     x.notify_catalog_downloads()
     x.notify_catalog_downloads()
     assert [p["text"] for p in x.sent] == ["Jogo Teste\nInstalado na biblioteca."]
+
+
+@pytest.mark.parametrize("texto,cat", [(f"/add ps4 {MAG}", "ps4"), (f"PS4 {MAG}", "ps4"),
+                                       (f"/add playstation 3 {MAG}", "ps3"), (f"PS3 {MAG}", "ps3")])
+def test_ps3_ps4_entram_na_mesma_fila_de_download(x, texto, cat):
+    r = msg(x, texto)
+    assert r.startswith(f"Adicionado ({cat})") and x.qbt.added == [(MAG, cat)]

@@ -1,0 +1,221 @@
+{
+  "schema": "dc.objetivos.v1",
+  "atualizado": "2026-12-11",
+  "nota": "Objetivos persistentes do produto para o planejador aberto. Cada critério vira, no máximo, poucas tarefas verificáveis. Editar aqui muda o que as IAs locais desenvolvem; não exige Claude/Codex. 'ancoras' são asserções verdadeiras revisadas por humano/Claude, anexadas a todo teste gerado: o modelo planejador não consegue congelar um oráculo que as contradiga.",
+  "pesos": {
+    "ps4": 60,
+    "ps3": 25,
+    "ps2": 10,
+    "outros": 5
+  },
+  "objetivos": [
+    {
+      "id": "PS4-DUMP",
+      "plataforma": "ps4",
+      "marco": 2,
+      "modulo": "dc/ps4/dump_valida.py",
+      "contexto": [],
+      "descricao": "Classificar uma pasta de jogo PS4 despejada pelo próprio console do dono (GoldHEN dumper) antes de qualquer execução. Entrada: dict {caminho_relativo_posix: primeiros_bytes (bytes, até 64)} e dict {caminho_relativo_posix: tamanho_int}. Função principal: classificar(cabecalhos, tamanhos) -> dict com chaves 'estado' ('decifrado' | 'cifrado' | 'incompleto'), 'faltando' (lista ordenada), 'eboot' ('elf' | 'self' | 'ausente' | 'desconhecido'). ELF começa com b'\\x7fELF'; SELF PS4 começa com b'\\x4f\\x15\\x3d\\x1d'. Arquivos obrigatórios: 'eboot.bin' e 'sce_sys/param.sfo'. Pasta 'sce_module/' é opcional. Nunca abre arquivos: só recebe os dicts.",
+      "criterios": [
+        "eboot.bin com cabeçalho ELF e param.sfo presente => estado 'decifrado', eboot 'elf', faltando []",
+        "eboot.bin com cabeçalho SELF => estado 'cifrado', eboot 'self' (não tentar decifrar)",
+        "falta eboot.bin ou sce_sys/param.sfo => estado 'incompleto' e 'faltando' lista exatamente os ausentes em ordem alfabética; tamanho 0 conta como ausente",
+        "cabeçalho com menos de 4 bytes ou magia desconhecida => eboot 'desconhecido' e estado 'incompleto'; entradas de tipo errado levantam TypeError"
+      ],
+      "funcao": "classificar",
+      "ancoras": [
+        "r = classificar({'eboot.bin': b'\\x7fELF\\x02\\x01', 'sce_sys/param.sfo': b'\\x00PSF'}, {'eboot.bin': 10, 'sce_sys/param.sfo': 5})\nassert (r['estado'], r['eboot'], r['faltando']) == ('decifrado', 'elf', [])",
+        "r = classificar({'eboot.bin': b'\\x4f\\x15\\x3d\\x1d\\x00', 'sce_sys/param.sfo': b'\\x00PSF'}, {'eboot.bin': 10, 'sce_sys/param.sfo': 5})\nassert (r['estado'], r['eboot']) == ('cifrado', 'self')",
+        "r = classificar({'eboot.bin': b'\\x7fELF'}, {'eboot.bin': 10})\nassert (r['estado'], r['eboot'], r['faltando']) == ('incompleto', 'elf', ['sce_sys/param.sfo'])\nr = classificar({'eboot.bin': b'\\x7fELF', 'sce_sys/param.sfo': b'\\x00PSF'}, {'eboot.bin': 10, 'sce_sys/param.sfo': 0})\nassert r['faltando'] == ['sce_sys/param.sfo'] and r['estado'] == 'incompleto'\nr = classificar({}, {})\nassert (r['eboot'], r['faltando']) == ('ausente', ['eboot.bin', 'sce_sys/param.sfo'])",
+        "r = classificar({'eboot.bin': b'\\x7fE', 'sce_sys/param.sfo': b'\\x00PSF'}, {'eboot.bin': 2, 'sce_sys/param.sfo': 5})\nassert (r['estado'], r['eboot']) == ('incompleto', 'desconhecido')\nwith pytest.raises(TypeError):\n    classificar([], {})"
+      ]
+    },
+    {
+      "id": "PS4-PERFIL",
+      "plataforma": "ps4",
+      "marco": 4,
+      "modulo": "dc/ps4/perfil_execucao.py",
+      "contexto": [],
+      "descricao": "Montar o plano de execução isolado de um jogo PS4 no runtime nativo (bbport/shadPS4 compilado pelo Commander) sem executar nada. Função plano(jogo: dict, runtime: dict, raiz_perfil: str) -> dict. jogo tem 'title_id' (ex. 'CUSA00900'), 'versao' (ex. '01.09'), 'pasta' (str POSIX). runtime tem 'executavel' (str POSIX), 'versoes_aceitas' (lista de str) e 'nome'. Retorna {'argv': [...], 'env': {...}, 'perfil': str, 'log': str, 'mangohud_csv_dir': str}. Perfil = raiz_perfil + '/' + title_id + '/' + versao. env sempre inclui MANGOHUD='1', MANGOHUD_CONFIG contendo 'output_folder=<perfil>/bench' e 'autostart_log=1', e HOME=<perfil>/home (isolamento de saves). argv = [executavel, pasta + '/eboot.bin'].",
+      "criterios": [
+        "versão fora de versoes_aceitas levanta ValueError com a mensagem contendo a versão recusada e as aceitas (ex. Bloodborne 01.00 recusado quando só 01.09 é aceita)",
+        "perfil, log ('<perfil>/runtime.log') e mangohud_csv_dir ('<perfil>/bench') derivados de raiz_perfil, title_id e versao; duas versões do mesmo jogo nunca compartilham perfil",
+        "env contém MANGOHUD, MANGOHUD_CONFIG (com output_folder e autostart_log=1) e HOME isolado; não herda nenhuma variável do processo atual",
+        "title_id inválido (não casa ^[A-Z]{4}[0-9]{5}$) ou caminhos com '..' levantam ValueError"
+      ],
+      "funcao": "plano",
+      "ancoras": [
+        "jogo = {'title_id': 'CUSA03173', 'versao': '01.09', 'pasta': '/g/bb'}\nrt = {'executavel': '/rt/bbport', 'versoes_aceitas': ['01.09'], 'nome': 'bbport'}\nwith pytest.raises(ValueError, match='01.00'):\n    plano(dict(jogo, versao='01.00'), rt, '/p')",
+        "jogo = {'title_id': 'CUSA03173', 'versao': '01.09', 'pasta': '/g/bb'}\nrt = {'executavel': '/rt/bbport', 'versoes_aceitas': ['01.09', '01.00'], 'nome': 'bbport'}\np = plano(jogo, rt, '/p')\nassert p['perfil'] == '/p/CUSA03173/01.09' and p['log'] == '/p/CUSA03173/01.09/runtime.log'\nassert p['mangohud_csv_dir'] == '/p/CUSA03173/01.09/bench'\nassert p['argv'] == ['/rt/bbport', '/g/bb/eboot.bin']\nassert plano(dict(jogo, versao='01.00'), rt, '/p')['perfil'] != p['perfil']",
+        "jogo = {'title_id': 'CUSA03173', 'versao': '01.09', 'pasta': '/g/bb'}\nrt = {'executavel': '/rt/bbport', 'versoes_aceitas': ['01.09'], 'nome': 'bbport'}\ne = plano(jogo, rt, '/p')['env']\nassert e['MANGOHUD'] == '1' and e['HOME'] == '/p/CUSA03173/01.09/home'\nassert 'output_folder=/p/CUSA03173/01.09/bench' in e['MANGOHUD_CONFIG'] and 'autostart_log=1' in e['MANGOHUD_CONFIG']\nassert 'PATH' not in e and 'USERPROFILE' not in e",
+        "rt = {'executavel': '/rt/bbport', 'versoes_aceitas': ['01.09'], 'nome': 'bbport'}\nwith pytest.raises(ValueError):\n    plano({'title_id': 'XX1', 'versao': '01.09', 'pasta': '/g/bb'}, rt, '/p')\nwith pytest.raises(ValueError):\n    plano({'title_id': 'CUSA03173', 'versao': '01.09', 'pasta': '/g/../etc'}, rt, '/p')"
+      ]
+    },
+    {
+      "id": "PS4-LOG",
+      "plataforma": "ps4",
+      "marco": 5,
+      "modulo": "dc/ps4/log_runtime.py",
+      "contexto": [],
+      "descricao": "Analisar o log texto do runtime PS4 (formato shadPS4/bbport) para decidir o próximo bloqueio. Linhas no formato '[<Classe>] <<Nivel>> <arquivo>:<linha> <funcao>: <mensagem>', ex. '[Lib.GnmDriver] <Warning> gnmdriver.cpp:120 sceGnmSubmitDone: called'. Níveis: Trace, Debug, Info, Warning, Error, Critical. Função analisar(texto: str) -> dict com 'por_nivel' (dict nivel->contagem), 'por_classe' (dict classe->contagem), 'nao_implementadas' (lista de (funcao, contagem) ordenada por contagem desc e depois nome, para mensagens contendo 'unimplemented', 'not implemented', 'stub' ou 'unresolved', sem diferenciar maiúsculas), 'fatal' (primeira linha Critical ou None), 'linhas_invalidas' (int).",
+      "criterios": [
+        "contagem por nível e por classe correta em log misto, ignorando linhas vazias",
+        "nao_implementadas agrega por função, ordena por contagem desc e nome asc, casa as palavras-chave sem diferenciar maiúsculas",
+        "fatal é a primeira linha Critical completa (sem quebra de linha) ou None",
+        "linhas fora do formato contam em linhas_invalidas e não quebram a análise; entrada não-str levanta TypeError"
+      ],
+      "funcao": "analisar",
+      "ancoras": [
+        "LOG = ('[Lib.GnmDriver] <Warning> gnmdriver.cpp:120 sceGnmSubmitDone: called\\n[Lib.Kernel] <Error> memory.cpp:10 sceKernelFoo: unimplemented\\n'\n       '[Lib.Kernel] <Error> memory.cpp:11 sceKernelFoo: Unimplemented flag\\n[Lib.Pad] <Info> pad.cpp:5 scePadBar: STUB\\n\\nlixo sem formato\\n'\n       '[Core] <Critical> emu.cpp:1 Run: crash at 0x1\\n')\nr = analisar(LOG)\nassert r['por_nivel'] == {'Warning': 1, 'Error': 2, 'Info': 1, 'Critical': 1}\nassert r['por_classe'] == {'Lib.GnmDriver': 1, 'Lib.Kernel': 2, 'Lib.Pad': 1, 'Core': 1}",
+        "r = analisar('[Lib.Pad] <Info> pad.cpp:5 scePadBar: STUB\\n[Lib.Kernel] <Error> m.cpp:10 sceKernelFoo: unimplemented\\n[Lib.Kernel] <Error> m.cpp:11 sceKernelFoo: Not Implemented\\n[Lib.A] <Info> a.cpp:1 sceA: ok\\n')\nassert [tuple(x) for x in r['nao_implementadas']] == [('sceKernelFoo', 2), ('scePadBar', 1)]",
+        "r = analisar('[A] <Info> a.cpp:1 f: ok\\n[Core] <Critical> emu.cpp:1 Run: crash at 0x1\\n[Core] <Critical> emu.cpp:2 Run: segundo\\n')\nassert r['fatal'] == '[Core] <Critical> emu.cpp:1 Run: crash at 0x1'\nassert analisar('[A] <Info> a.cpp:1 f: ok')['fatal'] is None",
+        "r = analisar('lixo\\n[A] <Info> a.cpp:1 f: ok\\n\\n')\nassert r['linhas_invalidas'] == 1 and r['por_nivel'] == {'Info': 1}\nwith pytest.raises(TypeError):\n    analisar(b'x')"
+      ]
+    },
+    {
+      "id": "BENCH-MANGOHUD",
+      "plataforma": "outros",
+      "marco": 12,
+      "modulo": "dc/medicao/mangohud_csv.py",
+      "contexto": [],
+      "descricao": "Resumir o CSV do MangoHud para validação física de desempenho. O texto tem: linha 1 cabeçalho de sistema (os,cpu,gpu,...), linha 2 valores, e depois um cabeçalho de colunas que começa com 'fps,frametime' seguido das amostras. Colunas relevantes: fps, frametime (ms), cpu_temp, gpu_temp, elapsed (nanossegundos desde o início). Função resumir(texto: str, minimo_s: float = 60.0) -> dict com 'amostras', 'duracao_s', 'fps_medio' (média de 1000/frametime), 'low_1pct' (FPS = 1000 / percentil 99 de frametime, percentil por ordenação e índice ceil(0.99*n)-1), 'frametime_p99_ms', 'cpu_temp_max', 'gpu_temp_max', 'valido' (duracao_s >= minimo_s e amostras >= 100) e 'motivo' (str vazia se válido).",
+      "criterios": [
+        "localiza o cabeçalho 'fps,frametime...' em qualquer linha e usa os nomes das colunas (ordem pode variar)",
+        "fps_medio, frametime_p99_ms e low_1pct corretos para amostras conhecidas (arredondar a 2 casas)",
+        "duração vem de elapsed (ns) entre primeira e última amostra; captura curta ou com menos de 100 amostras => valido False e motivo explicando",
+        "temperaturas máximas; colunas ausentes resultam em None; texto sem cabeçalho de amostras levanta ValueError"
+      ],
+      "funcao": "resumir",
+      "ancoras": [
+        "def csv(fts, passo_s, cols='fps,frametime,cpu_load,cpu_temp,gpu_temp,elapsed'):\n    linhas = ['os,cpu,gpu', 'Linux,zen2,rdna2', cols]\n    for i, ft in enumerate(fts):\n        v = {'fps': round(1000 / ft, 1), 'frametime': ft, 'cpu_load': 50, 'cpu_temp': 80 if i == 5 else 70, 'gpu_temp': 60, 'elapsed': int(i * passo_s * 1e9)}\n        linhas.append(','.join(str(v[c]) for c in cols.split(',')))\n    return '\\n'.join(linhas) + '\\n'\nr = resumir(csv([16.0] * 197 + [40.0] * 3, 0.5))\nassert r['amostras'] == 200 and r['valido'] is True and r['motivo'] == ''\nr2 = resumir(csv([16.0] * 197 + [40.0] * 3, 0.5, 'elapsed,gpu_temp,cpu_temp,cpu_load,frametime,fps'))\nassert r2['amostras'] == 200",
+        "def csv(fts):\n    return 'os\\nLinux\\nfps,frametime,cpu_temp,gpu_temp,elapsed\\n' + ''.join(f'{1000/ft},{ft},70,60,{int(i*5e8)}\\n' for i, ft in enumerate(fts))\nr = resumir(csv([16.0] * 197 + [40.0] * 3))\nassert r['fps_medio'] == 61.94 and r['frametime_p99_ms'] == 40.0 and r['low_1pct'] == 25.0",
+        "def csv(n, passo):\n    return 'os\\nLinux\\nfps,frametime,cpu_temp,gpu_temp,elapsed\\n' + ''.join(f'60,16.0,70,60,{int(i*passo*1e9)}\\n' for i in range(n))\nr = resumir(csv(200, 0.5))\nassert r['duracao_s'] == 99.5 and r['valido'] is True\nr = resumir(csv(150, 0.1))\nassert r['valido'] is False and r['motivo']\nr = resumir(csv(50, 2.0))\nassert r['valido'] is False and r['motivo']",
+        "t = 'os\\nLinux\\nfps,frametime,cpu_temp,elapsed\\n' + ''.join(f'60,16.0,{70+i%3},{int(i*5e8)}\\n' for i in range(200))\nr = resumir(t)\nassert r['cpu_temp_max'] == 72 and r['gpu_temp_max'] is None\nwith pytest.raises(ValueError):\n    resumir('os,cpu\\nLinux,x\\n')"
+      ]
+    },
+    {
+      "id": "PS3-IMPORTS",
+      "plataforma": "ps3",
+      "marco": 3,
+      "modulo": "dc/ps3/cobertura_hle.py",
+      "contexto": [],
+      "descricao": "Medir quanto do que um executável PS3 importa já tem implementação HLE no runtime de recompilação (ps3recomp/RPCS3 como referência). Entrada: importacoes = lista de dicts {'biblioteca': str, 'nid': int (u32), 'chamadas': int}; implementadas = dict biblioteca -> conjunto/lista de nids implementados. Função cobertura(importacoes, implementadas) -> dict com 'total', 'cobertas', 'percentual' (0-100, 2 casas), 'por_biblioteca' (biblioteca -> {'total','cobertas'}), 'faltando' (lista de (biblioteca, nid_hex '0x%08X', chamadas) ordenada por chamadas desc, depois biblioteca, depois nid).",
+      "criterios": [
+        "contagens total/cobertas/percentual corretas; importações duplicadas (mesma biblioteca e nid) somam chamadas e contam uma vez",
+        "faltando ordenado por chamadas desc, biblioteca asc, nid asc, com nid formatado '0x%08X'",
+        "por_biblioteca correto inclusive para bibliotecas sem nenhuma implementada",
+        "nid fora de u32 ou negativo, chamadas negativas ou tipos errados levantam ValueError/TypeError; lista vazia dá percentual 0.0"
+      ],
+      "funcao": "cobertura",
+      "ancoras": [
+        "IMP = [{'biblioteca': 'cellGcmSys', 'nid': 0x15bae46b, 'chamadas': 10}, {'biblioteca': 'cellGcmSys', 'nid': 0x15bae46b, 'chamadas': 5},\n       {'biblioteca': 'cellGcmSys', 'nid': 1, 'chamadas': 3}, {'biblioteca': 'sysPrxForUser', 'nid': 2, 'chamadas': 7}, {'biblioteca': 'cellSpurs', 'nid': 3, 'chamadas': 7}]\nr = cobertura(IMP, {'cellGcmSys': [0x15bae46b]})\nassert (r['total'], r['cobertas'], r['percentual']) == (4, 1, 25.0)",
+        "IMP = [{'biblioteca': 'cellGcmSys', 'nid': 1, 'chamadas': 3}, {'biblioteca': 'sysPrxForUser', 'nid': 2, 'chamadas': 7}, {'biblioteca': 'cellSpurs', 'nid': 3, 'chamadas': 7}, {'biblioteca': 'cellSpurs', 'nid': 3, 'chamadas': 1}]\nr = cobertura(IMP, {})\nassert [tuple(x) for x in r['faltando']] == [('cellSpurs', '0x00000003', 8), ('sysPrxForUser', '0x00000002', 7), ('cellGcmSys', '0x00000001', 3)]",
+        "IMP = [{'biblioteca': 'cellGcmSys', 'nid': 9, 'chamadas': 1}, {'biblioteca': 'cellGcmSys', 'nid': 1, 'chamadas': 3}, {'biblioteca': 'cellSpurs', 'nid': 3, 'chamadas': 7}]\nr = cobertura(IMP, {'cellGcmSys': {9}})\nassert r['por_biblioteca']['cellGcmSys'] == {'total': 2, 'cobertas': 1}\nassert r['por_biblioteca']['cellSpurs'] == {'total': 1, 'cobertas': 0}",
+        "for nid in (-1, 2 ** 32):\n    with pytest.raises(ValueError):\n        cobertura([{'biblioteca': 'a', 'nid': nid, 'chamadas': 1}], {})\nassert cobertura([], {})['percentual'] == 0.0"
+      ]
+    },
+    {
+      "id": "PS2-REGUA",
+      "plataforma": "ps2",
+      "marco": 12,
+      "modulo": "dc/ps2/regua_emulador.py",
+      "contexto": [],
+      "descricao": "Régua do dono: o port PS2 só vale se for no mínimo igual ao PCSX2 na melhor configuração a 60 FPS no Deck. Entradas: dois dicts de medição {'escala': int (1..4), 'fps_medio': float, 'low_1pct': float, 'duracao_s': float, 'cena': str}, um do port e um do emulador. Função comparar(port, emulador) -> dict {'veredito': 'aprovado'|'reprovado'|'invalido', 'motivos': [str]}. Aprovado só se mesma cena, ambas duração >= 60, port.escala >= emulador.escala, port.fps_medio >= min(60, emulador.fps_medio) - 0.5 e port.low_1pct >= emulador.low_1pct - 2.",
+      "criterios": [
+        "port igual ou melhor em escala, fps e 1% low na mesma cena => aprovado com motivos vazio",
+        "cada condição violada gera um motivo próprio e veredito reprovado (pode haver vários motivos)",
+        "cenas diferentes ou duração < 60 s em qualquer lado => invalido",
+        "chaves ausentes ou tipos errados levantam ValueError"
+      ],
+      "funcao": "comparar",
+      "ancoras": [
+        "EMU = {'escala': 2, 'fps_medio': 60.0, 'low_1pct': 55.0, 'duracao_s': 120.0, 'cena': 'navio'}\nassert comparar(dict(EMU, escala=3, low_1pct=56.0), EMU) == {'veredito': 'aprovado', 'motivos': []}",
+        "EMU = {'escala': 2, 'fps_medio': 60.0, 'low_1pct': 55.0, 'duracao_s': 120.0, 'cena': 'navio'}\nr = comparar(dict(EMU, escala=1, fps_medio=50.0), EMU)\nassert r['veredito'] == 'reprovado' and len(r['motivos']) == 2\nassert comparar(dict(EMU, low_1pct=50.0), EMU)['veredito'] == 'reprovado'",
+        "EMU = {'escala': 2, 'fps_medio': 60.0, 'low_1pct': 55.0, 'duracao_s': 120.0, 'cena': 'navio'}\nassert comparar(dict(EMU, cena='menu'), EMU)['veredito'] == 'invalido'\nassert comparar(EMU, dict(EMU, duracao_s=30.0))['veredito'] == 'invalido'",
+        "EMU = {'escala': 2, 'fps_medio': 60.0, 'low_1pct': 55.0, 'duracao_s': 120.0, 'cena': 'navio'}\nwith pytest.raises(ValueError):\n    comparar({'escala': 2}, EMU)\nwith pytest.raises(ValueError):\n    comparar(dict(EMU, fps_medio='60'), EMU)"
+      ]
+    },
+    {
+      "id": "PS4-BBINI",
+      "plataforma": "ps4",
+      "marco": 11,
+      "modulo": "dc/ps4/bbport_ini.py",
+      "contexto": [],
+      "funcao": "mesclar",
+      "descricao": "Ajustar o bbport.ini do port do Bloodborne no Deck sem destruir o arquivo do usuário. Formato: linhas 'chave=valor' (espaços em volta do '=' são permitidos), comentários começando com '#' ou ';', linhas vazias e cabeçalhos '[secao]' são preservados como estão. ler(texto) -> dict chave->valor (str, sem espaços nas pontas; a última ocorrência vence). mesclar(texto, novos: dict) -> str: troca o valor das chaves existentes NA MESMA LINHA (formato 'chave=valor', sem espaços), preserva todas as outras linhas e a ordem, e acrescenta as chaves ausentes no fim, uma por linha, na ordem de inserção do dict; o resultado termina com '\\n'. perfil_deck(nivel) -> dict: 'minimo' => {'output_res': '960x540'}, 'baixo' => {'output_res': '1280x720'}, 'medio' => {'output_res': '1280x800'}; outro nível => ValueError.",
+      "criterios": [
+        "ler() entende espaços, comentários, seções e última ocorrência",
+        "mesclar() troca valores existentes na mesma linha e preserva comentários e ordem",
+        "mesclar() acrescenta chaves ausentes no fim e o texto termina com quebra de linha",
+        "perfil_deck() devolve a resolução por nível e recusa nível desconhecido"
+      ],
+      "ancoras": [
+        "from dc.ps4.bbport_ini import ler\nassert ler('# c\\n[geral]\\noutput_res = 1920x1080\\n; x\\nfoo=1\\nfoo=2\\n\\n') == {'output_res': '1920x1080', 'foo': '2'}",
+        "t = '# meu ini\\noutput_res = 1920x1080\\nvsync=1\\n'\nassert mesclar(t, {'output_res': '960x540'}) == '# meu ini\\noutput_res=960x540\\nvsync=1\\n'",
+        "assert mesclar('a=1', {'b': '2', 'c': '3'}) == 'a=1\\nb=2\\nc=3\\n'\nassert mesclar('', {'x': 'y'}) == 'x=y\\n'",
+        "from dc.ps4.bbport_ini import perfil_deck\nassert perfil_deck('minimo') == {'output_res': '960x540'} and perfil_deck('baixo') == {'output_res': '1280x720'}\nwith pytest.raises(ValueError):\n    perfil_deck('ultra')"
+      ]
+    },
+    {
+      "id": "PS4-BBAJUSTE",
+      "plataforma": "ps4",
+      "marco": 11,
+      "modulo": "dc/ps4/ajuste_deck.py",
+      "contexto": [],
+      "funcao": "recomendar",
+      "descricao": "Depois de cada sessão do Bloodborne no Deck, decidir se o perfil gráfico precisa baixar. Níveis do mais pesado ao mais leve: 'medio', 'baixo', 'minimo'. recomendar(log: str, nivel: str, fps_medio: float | None = None) -> dict {'nivel': str | None, 'motivo': str}. Regras em ordem: (1) nível desconhecido => ValueError; (2) se o log tem uma linha contendo 'Texture cache: memory pressure' e essa linha contém 'critical' (sem diferenciar maiúsculas), ou se o log contém 'VK_ERROR_OUT_OF_DEVICE_MEMORY' => baixar um nível com motivo contendo 'memoria'; (3) senão, se fps_medio não é None e fps_medio < 25 => baixar um nível com motivo contendo 'fps'; (4) senão manter (nivel igual ao atual, motivo 'ok'). Se for preciso baixar e já está em 'minimo' => nivel None e motivo contendo 'sem nivel'.",
+      "criterios": [
+        "pressão crítica de memória ou falta de memória de vídeo baixa um nível",
+        "fps médio abaixo de 25 baixa um nível; sem problema mantém",
+        "no nível mínimo devolve None com motivo; nível desconhecido levanta ValueError"
+      ],
+      "ancoras": [
+        "r = recomendar('[GPU] Texture cache: memory pressure, 900 MB (CRITICAL)\\n', 'medio')\nassert r['nivel'] == 'baixo' and 'memoria' in r['motivo']\nassert recomendar('x VK_ERROR_OUT_OF_DEVICE_MEMORY y', 'baixo')['nivel'] == 'minimo'\nassert recomendar('Texture cache: memory pressure, 100 MB (low)', 'medio', 40.0)['nivel'] == 'medio'",
+        "assert recomendar('', 'medio', 20.0)['nivel'] == 'baixo' and 'fps' in recomendar('', 'medio', 20.0)['motivo']\nassert recomendar('', 'baixo', 30.0) == {'nivel': 'baixo', 'motivo': 'ok'}\nassert recomendar('', 'baixo')['nivel'] == 'baixo'",
+        "r = recomendar('', 'minimo', 10.0)\nassert r['nivel'] is None and 'sem nivel' in r['motivo']\nwith pytest.raises(ValueError):\n    recomendar('', 'alto')"
+      ]
+    },
+    {
+      "id": "BOT-CONSOLES",
+      "plataforma": "ps4",
+      "marco": 12,
+      "modulo": "dc/bot_consoles.py",
+      "contexto": [],
+      "funcao": "responder",
+      "descricao": "Comandos /ps4 e /ps3 do bot do Telegram (sem rede, sem arquivos: só formata texto e devolve a ação pedida). responder(console: str, args: list[str], estado: dict) -> dict {'texto': str, 'acao': dict | None}. console diferente de 'ps4'/'ps3' => ValueError. Subcomando = args[0].lower() se houver. PS4: sem args ou 'status' => texto contém 'PS4' e uma linha conforme estado.get('ps4_build'): 'pronto' => 'port compilado', 'compilando' => 'compilando', 'falhou' => 'falhou' (e, se houver, estado['ps4_erro'] na mesma resposta), ausente/None => 'não iniciado'; e se estado.get('ps4_nivel') existir o texto contém esse nível; acao None. 'qualidade <nivel>' com nivel em ('medio','baixo','minimo') => acao {'tipo': 'qualidade', 'console': 'ps4', 'nivel': nivel} e texto contém o nível; nível inválido ou ausente => acao None e texto contém 'Uso'. 'jogos' => uma linha por item de estado.get('jogos_ps4', []) (dicts com 'titulo' e 'id') no formato '<titulo> (<id>)'; lista vazia => texto contém 'nenhum'. PS3: sem args ou 'status' => texto contém 'PS3' e, se estado.get('ps3_cobertura') for número (fração 0..1), a porcentagem inteira arredondada seguida de '%' (0.425 => '42%' ou '43%' são aceitos pelo round do Python: use round(x*100)); senão 'sem medição'; acao None. Qualquer outro subcomando (nos dois consoles) => texto contém 'Uso' e acao None.",
+      "criterios": [
+        "/ps4 status mostra o estado do build, o erro e o nível atual",
+        "/ps4 qualidade devolve a ação só para nível válido",
+        "/ps4 jogos lista os jogos ou avisa que não há nenhum",
+        "/ps3 status mostra a cobertura em porcentagem; subcomando ou console inválido tratado"
+      ],
+      "ancoras": [
+        "from dc.bot_consoles import responder\nr = responder('ps4', [], {'ps4_build': 'compilando'})\nassert 'PS4' in r['texto'] and 'compilando' in r['texto'] and r['acao'] is None\nr = responder('ps4', ['status'], {'ps4_build': 'falhou', 'ps4_erro': 'xbyak.h ausente', 'ps4_nivel': 'baixo'})\nassert 'falhou' in r['texto'] and 'xbyak.h ausente' in r['texto'] and 'baixo' in r['texto']\nassert 'não iniciado' in responder('ps4', [], {})['texto'] and 'port compilado' in responder('ps4', [], {'ps4_build': 'pronto'})['texto']",
+        "r = responder('ps4', ['qualidade', 'minimo'], {})\nassert r['acao'] == {'tipo': 'qualidade', 'console': 'ps4', 'nivel': 'minimo'} and 'minimo' in r['texto']\nfor a in (['qualidade'], ['qualidade', 'ultra']):\n    r = responder('ps4', a, {})\n    assert r['acao'] is None and 'Uso' in r['texto']",
+        "r = responder('ps4', ['jogos'], {'jogos_ps4': [{'titulo': 'Bloodborne', 'id': 'CUSA03173'}, {'titulo': 'X', 'id': 'CUSA1'}]})\nassert 'Bloodborne (CUSA03173)' in r['texto'] and 'X (CUSA1)' in r['texto'] and r['acao'] is None\nassert 'nenhum' in responder('ps4', ['JOGOS'], {})['texto'].lower()",
+        "r = responder('ps3', [], {'ps3_cobertura': 0.25})\nassert 'PS3' in r['texto'] and '25%' in r['texto'] and r['acao'] is None\nassert 'sem medição' in responder('ps3', ['status'], {})['texto']\nassert 'Uso' in responder('ps3', ['voar'], {})['texto'] and 'Uso' in responder('ps4', ['voar'], {})['texto']\nwith pytest.raises(ValueError):\n    responder('xbox', [], {})"
+      ]
+    },
+    {
+      "id": "ACERVO-PS",
+      "plataforma": "ps4",
+      "marco": 13,
+      "modulo": "dc/acervo_ps.py",
+      "contexto": [],
+      "funcao": "formato",
+      "descricao": "Acervo particular: classificar downloads de PS3/PS4 e acompanhar o estado até a fila do Commander Port, separado da execução. Só caminhos e dicionários (não abre arquivos). formato(caminhos: list[str]) -> dict | None: caminhos relativos com '/' (comparação de nomes sem diferenciar maiúsculas). Regras em ordem: (a) existe 'X/eboot.bin' e 'X/sce_sys/param.sfo' com o mesmo prefixo X (X pode ser vazio) => {'console': 'ps4', 'formato': 'ps4_pasta', 'raiz': X} (raiz sem barra final; '' se na raiz); (b) existe 'X/PS3_GAME/USRDIR/EBOOT.BIN' => {'console': 'ps3', 'formato': 'ps3_pasta', 'raiz': X}; (c) algum arquivo termina em '.pkg' => console 'ps4' se o nome contém 'cusa', 'ps3' se contém 'npub'/'npeb'/'bles'/'bces'/'blus'/'bcus', senão None; formato '<console>_pkg', raiz = o caminho do primeiro .pkg em ordem alfabética; (d) algum '.iso' com 'ps3' ou 'bles'/'blus'/'bces'/'bcus' no caminho => {'console': 'ps3', 'formato': 'ps3_iso', 'raiz': esse caminho}; senão None. estado_port(formato: str | None, integro: bool) -> str: se not integro => 'integridade_falhou'; formato None => 'aguardando_analise'; 'ps4_pasta' ou 'ps3_pasta' => 'aguardando_analise_port'; 'ps3_iso' => 'aguardando_extracao'; formatos '_pkg' => 'aguardando_componentes' (PKG não é aberto nem decifrado pelo Commander); outro texto => ValueError. conferir(esperado: dict[str, str], atual: dict[str, str]) -> dict: mapas caminho->sha256; devolve {'ok': bool, 'faltando': sorted list, 'divergentes': sorted list, 'extras': sorted list}; ok só se as três listas estiverem vazias.",
+      "criterios": [
+        "formato() reconhece dump PS4 em pasta e PS3 em pasta, inclusive dentro de subpasta",
+        "formato() reconhece PKG e ISO de PS3/PS4 pelo nome e devolve None quando não sabe",
+        "estado_port() separa integridade, análise, extração e componentes; rejeita formato desconhecido",
+        "conferir() aponta faltando, divergentes e extras"
+      ],
+      "ancoras": [
+        "from dc.acervo_ps import formato\nassert formato(['Bloodborne/eboot.bin', 'Bloodborne/sce_sys/param.sfo', 'Bloodborne/sce_module/libc.prx']) == {'console': 'ps4', 'formato': 'ps4_pasta', 'raiz': 'Bloodborne'}\nassert formato(['EBOOT.BIN', 'SCE_SYS/PARAM.SFO']) == {'console': 'ps4', 'formato': 'ps4_pasta', 'raiz': ''}\nassert formato(['GoW3 [BCES00510]/PS3_GAME/USRDIR/EBOOT.BIN', 'GoW3 [BCES00510]/PS3_GAME/PARAM.SFO']) == {'console': 'ps3', 'formato': 'ps3_pasta', 'raiz': 'GoW3 [BCES00510]'}",
+        "assert formato(['a/x/eboot.bin', 'b/sce_sys/param.sfo']) is None\nassert formato(['jogo/EP9000-CUSA03173-A0109.pkg']) == {'console': 'ps4', 'formato': 'ps4_pkg', 'raiz': 'jogo/EP9000-CUSA03173-A0109.pkg'}\nassert formato(['NPUB30001.pkg'])['formato'] == 'ps3_pkg'\nassert formato(['x/BLES01807.iso']) == {'console': 'ps3', 'formato': 'ps3_iso', 'raiz': 'x/BLES01807.iso'}\nassert formato(['leia.txt', 'disco.iso']) is None and formato(['outro.pkg']) is None",
+        "from dc.acervo_ps import estado_port\nassert estado_port('ps4_pasta', True) == 'aguardando_analise_port' and estado_port('ps3_pasta', True) == 'aguardando_analise_port'\nassert estado_port('ps4_pkg', True) == 'aguardando_componentes' and estado_port('ps3_pkg', True) == 'aguardando_componentes'\nassert estado_port('ps3_iso', True) == 'aguardando_extracao' and estado_port(None, True) == 'aguardando_analise'\nassert estado_port('ps4_pasta', False) == 'integridade_falhou'\nwith pytest.raises(ValueError):\n    estado_port('xbox_iso', True)",
+        "from dc.acervo_ps import conferir\nassert conferir({'a': '1', 'b': '2'}, {'a': '1', 'b': '2'}) == {'ok': True, 'faltando': [], 'divergentes': [], 'extras': []}\nassert conferir({'b': '2', 'a': '1', 'c': '3'}, {'a': '9', 'd': '4', 'b': '2'}) == {'ok': False, 'faltando': ['c'], 'divergentes': ['a'], 'extras': ['d']}"
+      ]
+    }
+  ]
+}

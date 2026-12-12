@@ -1,0 +1,52 @@
+{
+  "id": "ps3_disc_candidate",
+  "minimum": 32900,
+  "signatures": [
+    {
+      "offset": 32768,
+      "hex": "01434430303101"
+    },
+    {
+      "offset": 32808,
+      "hex": "505333564f4c554d45"
+    }
+  ],
+  "fields": [
+    {
+      "name": "volume",
+      "offset": 32808,
+      "length": 32,
+      "encoding": "ascii"
+    },
+    {
+      "name": "blocos",
+      "offset": 32848,
+      "length": 4,
+      "encoding": "uintle"
+    },
+    {
+      "name": "bloco_bytes",
+      "offset": 32896,
+      "length": 2,
+      "encoding": "uintle"
+    },
+    {
+      "name": "regioes_claras",
+      "offset": 0,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "primeiro_lba",
+      "offset": 8,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "ultimo_lba_claro",
+      "offset": 12,
+      "length": 4,
+      "encoding": "uintbe"
+    }
+  ]
+}

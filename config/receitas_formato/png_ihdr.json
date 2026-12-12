@@ -1,0 +1,40 @@
+{
+  "id": "png_ihdr",
+  "minimum": 33,
+  "signatures": [
+    {
+      "offset": 0,
+      "hex": "89504e470d0a1a0a"
+    },
+    {
+      "offset": 8,
+      "hex": "0000000d49484452"
+    }
+  ],
+  "fields": [
+    {
+      "name": "width",
+      "offset": 16,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "height",
+      "offset": 20,
+      "length": 4,
+      "encoding": "uintbe"
+    },
+    {
+      "name": "bit_depth",
+      "offset": 24,
+      "length": 1,
+      "encoding": "uintle"
+    },
+    {
+      "name": "color_type",
+      "offset": 25,
+      "length": 1,
+      "encoding": "uintle"
+    }
+  ]
+}

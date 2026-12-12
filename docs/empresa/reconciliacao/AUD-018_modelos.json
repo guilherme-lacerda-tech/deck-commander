@@ -1,0 +1,47 @@
+{
+ "ollama": {
+  "version": "0.40.7"
+ },
+ "modelos": [
+  {
+   "nome": "qwen3-coder-local:latest",
+   "digest": "c616cb8bdc5f",
+   "tamanho_gb": 18.56,
+   "familia": "qwen3moe",
+   "parametros": "30.5B",
+   "quantizacao": "Q4_K_M"
+  },
+  {
+   "nome": "qwen2.5vl:7b",
+   "digest": "5ced39dfa4ba",
+   "tamanho_gb": 5.97,
+   "familia": "qwen25vl",
+   "parametros": "8.3B",
+   "quantizacao": "Q4_K_M"
+  },
+  {
+   "nome": "qwen3-coder:30b",
+   "digest": "06c1097efce0",
+   "tamanho_gb": 18.56,
+   "familia": "qwen3moe",
+   "parametros": "30.5B",
+   "quantizacao": "Q4_K_M"
+  },
+  {
+   "nome": "qwen2.5:7b",
+   "digest": "845dbda0ea48",
+   "tamanho_gb": 4.68,
+   "familia": "qwen2",
+   "parametros": "7.6B",
+   "quantizacao": "Q4_K_M"
+  },
+  {
+   "nome": "qwen2.5-coder:7b",
+   "digest": "dae161e27b0e",
+   "tamanho_gb": 4.68,
+   "familia": "qwen2",
+   "parametros": "7.6B",
+   "quantizacao": "Q4_K_M"
+  }
+ ]
+}

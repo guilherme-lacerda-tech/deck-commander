@@ -24,6 +24,8 @@ from .arquivo_json import gravar, ler
 from .paths import get_paths
 from .empresa_virtual import catalogo
 from . import empresa_lab
+from . import empresa_gates
+from .lock import LockTimeout, OperationLock
 
 
 def arquivos(paths):
@@ -227,9 +229,11 @@ def _invocar_ollama(profile: dict, task: dict, prompt: str, *, model="qwen2.5-co
     return {"profile": profile["id"], "role": profile["papel"], "model": model, "runner": "ollama-api-chat-0.40.7", "allowed_tools": allowed, "task_context": {"id": task["id"], "action": task["acao"], "criterion": task.get("criterio"), "dependencies": task.get("dependencias", [])}, "raw": raw, "proposal": proposal, "duration_s": round(time.monotonic() - started, 3)}
 
 
-def executar(task: dict, repo: Path):
+def executar(task: dict, repo: Path, fila: dict | None = None):
     """Despacho explícito: cada ação tem executor, gate e evidência observável."""
     acao = task["acao"]
+    if acao in empresa_gates.ACOES:  # 05/12 AUD-011: gates reais no lugar das ações estáticas
+        return empresa_gates.executar_gate(task, repo, fila)
     profiles = _perfis_da_tarefa(task)
     if acao == "prova_colaboracao_lab":
         return empresa_lab.team_pilot(task, profiles, repo)
@@ -351,7 +355,7 @@ def processar_uma(paths, fila_path: Path, logfile: Path, repo: Path) -> bool:
                 gravar(arquivos(paths)[2], {"pid": os.getpid(), "em": time.time(), "atual": current["id"], "pendentes": sum(t.get("estado") == "PENDENTE" for t in tasks), "concluidas": sum(t.get("estado") == "CONCLUIDA" for t in tasks)})
     thread = threading.Thread(target=pulse, daemon=True); thread.start()
     try:
-        result = executar(current, repo)
+        result = executar(current, repo, fila)
     except Exception as exc:
         result = _completed("", repr(exc), 1, checks=["executor_exception"])
     finally:
@@ -390,7 +394,14 @@ def reenfileirar(fila: dict, ids: list[str], motivo: str, logfile: Path) -> list
 def main():
     parser = argparse.ArgumentParser(); parser.add_argument("--root", required=True); parser.add_argument("--repo", required=True); parser.add_argument("--interval", type=float, default=5)
     parser.add_argument("--reenfileirar", help="IDs separados por vírgula (worker parado)"); parser.add_argument("--motivo", default="")
-    args = parser.parse_args(); paths = get_paths(args.root).ensure(); _, fila_path, heartbeat, logfile = inicializar(paths); repo = Path(args.repo)
+    args = parser.parse_args(); paths = get_paths(args.root).ensure(); root, fila_path, heartbeat, logfile = inicializar(paths); repo = Path(args.repo)
+    # AUD-010 (05/12): instância única por fila. Sem isto, um segundo worker devolvia a PENDENTE a tarefa EM_EXECUCAO
+    # do primeiro (pid diferente) e os dois a executavam. O SO solta a trava se o processo morrer (AUD-004).
+    trava = OperationLock(root / "worker.lock", f"empresa-worker-{os.getpid()}", "empresa_worker", timeout=1.0)
+    try:
+        trava.acquire()
+    except LockTimeout as exc:
+        raise SystemExit(f"outro worker já usa esta fila: {exc}")
     if args.reenfileirar:
         if not args.motivo:
             raise SystemExit("--motivo é obrigatório (o que mudou para valer a nova tentativa)")
