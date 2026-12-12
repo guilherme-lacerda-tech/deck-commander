@@ -1,0 +1,1 @@
+atalho(nome, exe, perfil) gera dict com Exe entre aspas, StartDir diretório do exe entre aspas, appid via shortcut_appid, AppName igual a nome, tags=[COMMANDER — TESTES EXPERIMENTAIS], LaunchOptions com MANGOHUD e DC_LOG, exe/perfil relativos ou absolutos sem '..'. Levanta ValueError se exe/perfil não forem válidos ou nome vazio.
