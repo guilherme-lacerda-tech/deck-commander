@@ -154,6 +154,7 @@ Aviso aqui quando o download terminar.
 /conquistas — seu progresso no RetroAchievements · /conquistas configurar <usuário> <chave>
 /capas — liga as capas dos jogos (chave grátis do SteamGridDB) · /configurar — o que falta configurar
 /pkg — PS3/PS4: estado do processamento, /pkg tentar, /pkg auditar, /pkg reverter
+/vault — registra seus dumps autorizados, valida e encaminha ao Commander Port
 /atualizar — confere se há versão nova do Deck Commander e atualiza
 /voltar — desfaz a última atualização do Deck Commander (se algo parou de funcionar)
 /verificar <jogo> — confere se o arquivo é a cópia original (listas No-Intro/Redump) · /dats baixar <console>
@@ -672,6 +673,9 @@ class Bot:
         if cmd == "/pkg":  # pós-processamento PS3/PS4 (dc.pkg_processor)
             from . import pkg_comandos
             return pkg_comandos.responder(P, Path(syncer._cfg(P)["roms_root"]), list(args))
+        if cmd == "/vault":
+            from . import vault_comandos
+            return vault_comandos.responder(P, Path(syncer._cfg(P)["roms_root"]), list(args))
         if cmd in ("/queue", "/fila", "/downloads"):
             try:
                 ts = self.qbt.torrents()

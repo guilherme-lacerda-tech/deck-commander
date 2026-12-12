@@ -1332,6 +1332,24 @@ def cheats(p: Ponte, a: dict) -> dict:
     return CS.listar(e.get("console"), e.get("title"), e.get("rom", ""))
 
 
+def vault(p: Ponte, a: dict) -> dict:
+    """Tela administrativa: registro separado de confirmação e execução técnica."""
+    from . import pkg_processor as PP
+    from . import syncer, vault as V
+    cfg = PP.config(p.paths, Path(syncer._cfg(p.paths)["roms_root"]))
+    if a.get("caminhos"):
+        caminhos = [Path(x.strip()) for x in str(a["caminhos"]).split(";") if x.strip()]
+        itens = V.registrar_varios(caminhos, cfg)
+        return {"ok": True, "texto": f"{len(itens)} registro(s) incluído(s)", "itens": itens}
+    if a.get("confirmar"):
+        item = V.confirmar(cfg, str(a["confirmar"]), str(a.get("procedencia", "")))
+        return {"ok": True, "texto": "Confirmação registrada; encaminhamento avaliado.", "itens": [item]}
+    if a.get("revalidar"):
+        item = V.revalidar(cfg, str(a["revalidar"]))
+        return {"ok": True, "texto": "Validação técnica refeita.", "itens": [item]}
+    return {"ok": True, "itens": V.listar(cfg)[-100:]}
+
+
 API_PAINEL = 2  # versão do contrato painel<->backend; sobe quando uma ação muda de formato
 
 ACOES = {f.__name__: f for f in (
@@ -1343,7 +1361,7 @@ ACOES = {f.__name__: f for f in (
     musica_midia, musica_playlist, musica_salvar, musica_conectar, pc_tv, espaco_sugestoes, familia, familia_salvar,
     familia_atualizar, familia_puxar, melhorias, melhorias_definir, contexto, retro, retro_definir, retro_jogos, perfil_definir, continuar_definir, voltar_tempo, saves_copias, saves_voltar, detonado, detonado_capitulo,
     emulador_definir, biblioteca_importar, atualizar, ports, ports_definir, conquistas, conquistas_salvar,
-    conquistas_sair, buscar, buscar_baixar, saude, resumo, desejos, desejos_mudar, rg505_jogos, rg505_trazer, vitrine, vitrine_detalhes, vitrine_baixar, viagem, cheats_jogos, cheats)}
+    conquistas_sair, buscar, buscar_baixar, saude, resumo, desejos, desejos_mudar, rg505_jogos, rg505_trazer, vitrine, vitrine_detalhes, vitrine_baixar, viagem, cheats_jogos, cheats, vault)}
 ACOES["downloads_pausar"] = lambda p, a: _pausar(p, a, True)
 ACOES["downloads_retomar"] = lambda p, a: _pausar(p, a, False)
 
