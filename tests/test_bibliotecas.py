@@ -176,3 +176,40 @@ def test_play_procura_nas_bibliotecas_e_baixa_pela_oferta(paths, monkeypatch):
     assert out["ok"] and pedidos[0]["plataforma"] == "ps2"
     assert play.acao(paths, {"acao": "baixar_biblioteca", "oferta": {}, "ref": "x", "titulo": "y"})["ok"] is False
     assert {c["console"] for c in play._plataformas_escolha()} >= {"ps2", "psx", "psp"}
+
+
+LISTA_REAL = ("\"download\" - baixar o torrent\n\"cover\" - informações sobre o torrent, idiomas de tradução e avaliação\n\n"
+              "✅Torrents encontrados: 25✅\n\nGod Hand [1.46 GB]\n/download1680 /cover1680\n\n"
+              "God of War II [7.95 GB]\n/download1728 /cover1728\n\nGod of War II, 2 [2.96 GB]\n/download2749 /cover2749\n\n"
+              "God of War - Ascension [35.1 GB]\n/download9001 /cover9001\n\nNão sabe o que jogar? /recommended\n/donate")
+RANK_REAL = ("Os 15 jogos mais baixados desta semana - comece seu fim de semana com os melhores jogos:\n\n"
+             "1. God of War II [7.95 GB]\n/download1728 /cover1728\n2. Dragon Ball Z - Budokai Tenkaichi 3 [2.98 GB]\n"
+             "/download291 /cover291\n3. Shadow of the Colossus [910.6 MB]\n/download176 /cover176\n\nTodos os nossos projetos:\n/allbots")
+
+
+def test_formato_real_torrent_library_sem_ia():
+    itens = B.interpretar([{"id": 7, "texto": LISTA_REAL, "botoes": [{"texto": "-1-"}, {"texto": "2"}]}], {}, "ps3")
+    assert [(i["titulo"], i["tamanho"], i["cmd_download"], i["cmd_cover"]) for i in itens] == [
+        ("God Hand", "1.46 GB", "/download1680", "/cover1680"), ("God of War II", "7.95 GB", "/download1728", "/cover1728"),
+        ("God of War II, 2", "2.96 GB", "/download2749", "/cover2749"), ("God of War - Ascension", "35.1 GB", "/download9001", "/cover9001")]
+    assert itens[2]["edicao"] == "2" and itens[2]["titulo_base"] == "God of War II" and itens[0]["id_fonte"] == "1680"
+    r = B.interpretar_ranking(RANK_REAL, {})
+    assert [(x["pos"], x["titulo"], x["id_fonte"], x["periodo"]) for x in r] == [
+        (1, "God of War II", "1728", "semana"), (2, "Dragon Ball Z - Budokai Tenkaichi 3", "291", "semana"),
+        (3, "Shadow of the Colossus", "176", "semana")]
+    c = B.interpretar_cover([{"id": 1, "texto": "God of War II\nIdiomas: Inglês, Português (Brasil)\nAvaliação: 9.1/10"}], {})
+    assert c["idiomas"].startswith("Inglês") and c["pt_br"] is True and c["avaliacao"] == "9.1/10"
+
+
+def test_relevancia_poe_o_pedido_primeiro_e_separa_a_franquia():
+    assert B.relevancia("god of war ascension", "God of War - Ascension") == 1.0
+    assert B.relevancia("god of war ascension", "God of War II") < 0.9
+    assert B.relevancia("devil king", "Devil Kings") == 1.0
+    assert B.relevancia("gta san andreas", "Grand Theft Auto - San Andreas") == 1.0
+    assert B.relevancia("god of war", "God Hand") < 0.6
+
+
+def test_telegram_e_descoberta_nao_aquisicao(paths):
+    b = B.salvar(paths, {"nome": "PS2 Library", "tipo": "telegram", "conversa": "x_bot", "plataforma": "ps2"})
+    msg = B.adquirir(paths, {"biblioteca": b["id"], "titulo": "God of War", "cmd_download": "/download708"})
+    assert msg == B.MOTIVO_SEM_AQUISICAO

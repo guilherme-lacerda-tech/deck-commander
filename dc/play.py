@@ -773,8 +773,11 @@ def buscar(paths, q: str) -> dict:
                                                           ident.get("ano") or "", "fora da biblioteca") if x),
                           "pode": True, "tem": False, "roda": onde_roda(c)["rotulo"]})
     itens = itens + extra
-    return {"ok": True, "itens": _com_rotulo(itens),
-            "sugestao": {"ref": "busca:" + q, "titulo": q, "console": None, "info": "Procurar fora da biblioteca"}}
+    # Sem "Procurar fora da biblioteca" (pedido 12/12): a mesma busca já traz catálogo externo e bibliotecas.
+    # Nada encontrado = "não encontrei", nunca uma ficha inventada com o texto digitado.
+    return {"ok": True, "itens": _com_rotulo(itens), "termo": ident["titulo"] if ident else q,
+            "corrigido": ident["titulo"] if ident and ident.get("corrigido_de") else None,
+            "nao_encontrado": not itens}
 
 
 # ------------------------------------------------------------------------------------------------- DNA (base, §13)

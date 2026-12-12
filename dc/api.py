@@ -275,7 +275,15 @@ def _play(paths, metodo, sub, q, corpo):
         termo = q.get("q", "").strip()
         if len(termo) < 2:
             return 400, {"erro": "digite pelo menos 2 letras"}
-        return 200, B.pesquisar(paths, termo, [q["console"]] if q.get("console") else None, timeout=40)
+        from . import vitrine as V
+        _n = V._norm
+        try:  # "devi king" -> "Devil Kings": as bibliotecas recebem o nome certo (cache de identificação)
+            ident = V.identificar(paths, termo)
+        except Exception:  # noqa: BLE001
+            ident = None
+        r = B.pesquisar(paths, ident["titulo"] if ident else termo, [q["console"]] if q.get("console") else None, timeout=40)
+        r["corrigido"] = ident["titulo"] if ident and _n(ident["titulo"]) != _n(termo) else None
+        return 200, r
     if metodo == "GET" and sub == "agora":
         return 200, play.agora_sugestoes(paths, q.get("tempo", ""), q.get("intencao", ""))
     if metodo == "GET" and sub == "descobrir":

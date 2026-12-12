@@ -200,3 +200,4 @@ button { font: inherit; color: inherit; }
   .destaque h1 { font-size: 1.55em; }
   .sinopse { -webkit-line-clamp: 2; margin: .4em 0 .7em; }
 }
+.sem-capa{display:flex;align-items:flex-end;padding:.8em;background:linear-gradient(160deg,#16314a,#0a0d12 70%);color:#eaf2ff;font-weight:700;font-size:1.05em;line-height:1.2;border-radius:inherit;aspect-ratio:3/4;width:100%;overflow:hidden;word-break:break-word}

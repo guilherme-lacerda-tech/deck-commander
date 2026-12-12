@@ -20,6 +20,9 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dc.native.oraculo_isolado import simbolos_removidos  # noqa: E402
+
 BASE = Path(os.environ.get("DC_RETOMADA_DIR", r"C:\dev\dc-consolida\work\retomada-local"))
 REPO = Path(__file__).resolve().parents[1]
 
@@ -79,11 +82,48 @@ def _dep_publicada(etapa: str, concluidas: dict, repo: Path, consumidor: Path | 
     return False
 
 
-def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo=None) -> dict:
+def _base_suite(base: Path, repo: Path, rodar_suite) -> dict:
+    """Falhas da suíte no HEAD atual (antes do candidato), em cache por commit: só falha NOVA barra."""
+    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    p = base / "estado" / "suite-base.json"
+    try:
+        c = json.loads(p.read_text(encoding="utf-8"))
+        if c.get("head") == head:
+            return c
+    except (OSError, ValueError):
+        pass
+    # roda numa cópia do HEAD (git archive): não mexe no repositório de trabalho nem em edições em curso
+    copia = base / "estado" / "suite-head"
+    shutil.rmtree(copia, ignore_errors=True)
+    copia.mkdir(parents=True)
+    tar = subprocess.run(["git", "-C", str(repo), "archive", "--format=tar", head], capture_output=True, check=True).stdout
+    import io, tarfile
+    with tarfile.open(fileobj=io.BytesIO(tar)) as tf:
+        tf.extractall(copia, filter="data")
+    try:
+        r = rodar_suite(copia)
+    finally:
+        shutil.rmtree(copia, ignore_errors=True)
+    r["head"] = head
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
+    return r
+
+
+def _registrar_recusa(base: Path, t: dict, motivo: str) -> None:
+    p = base / "estado" / "recusas-portao.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": time.time(), "etapa": t["etapa"], "id": t["id"], "motivo": motivo}, ensure_ascii=False) + "\n")
+
+
+def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo=None, rodar_suite=None) -> dict:
     paths = SimpleNamespace(state=base / "estado")
     if rodar_oraculo is None:
         from dc.native.oraculo_isolado import executar
         rodar_oraculo = lambda rp, oraculo: executar(rp, oraculo, 900).returncode == 0
+    if rodar_suite is None:
+        from dc.native.oraculo_isolado import suite as rodar_suite
     rel = {"publicadas": [], "publicadas_saidas": [], "recusadas": [], "retomadas": [], "slots": {}}
     tarefas = _tarefas(fila, paths)
     for t in tarefas:
@@ -105,20 +145,36 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
         anterior = destino.read_bytes() if destino.exists() else None
         destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_bytes(conteudo)
-        if rodar_oraculo(repo, orc["oraculo"]):
+        removidos = simbolos_removidos(anterior, conteudo, orc["saida"]) if not orc.get("remocao_autorizada") else []
+        motivo = f"removeria {', '.join(removidos[:8])}" if removidos else None
+        if motivo is None and not rodar_oraculo(repo, orc["oraculo"]):
+            motivo = "oráculo da tarefa falhou"
+        depois = None
+        if motivo is None and rodar_suite is not False:
+            antes = _base_suite(base, repo, rodar_suite)
+            depois = rodar_suite(repo)
+            novas = sorted(set(depois["falhas"]) - set(antes["falhas"]))
+            if not depois["completo"] or novas:
+                motivo = "suíte completa: " + (", ".join(novas[:6]) if novas else "não terminou: " + depois["resumo"][-200:])
+        if motivo is None:
             _git(repo, "add", orc["saida"])
             if _git(repo, "diff", "--cached", "--quiet", check=False).returncode == 0:
                 continue  # conteúdo já publicado (diferença só de fim de linha)
             _git(repo, "commit", "-q", "-m",
                  f"Publica {t['etapa']} ({'implementação ChatGPT' if t.get('worker') == 'chatgpt-impl' else 'IA local ' + str(orc.get('modelo'))}, oráculo {orc['oraculo']})")
             rel["publicadas"].append(t["etapa"])
+            if depois is not None:  # o "depois" já é a base do novo HEAD: não roda 2x
+                (base / "estado" / "suite-base.json").write_text(json.dumps(
+                    {**depois, "head": _git(repo, "rev-parse", "HEAD").stdout.strip()}, ensure_ascii=False), encoding="utf-8")
             rel["publicadas_saidas"].append(orc["saida"])
-        else:
+        else:  # rollback automático do arquivo; o motivo volta ao planejador como falha real
             if anterior is None:
                 destino.unlink()
             else:
                 destino.write_bytes(anterior)
             rel["recusadas"].append(t["etapa"])
+            rel.setdefault("motivos", {})[t["etapa"]] = motivo
+            _registrar_recusa(base, t, motivo)
     pontes_p = base / "pontes.json"
     pontes = json.loads(pontes_p.read_text(encoding="utf-8")) if pontes_p.exists() else {}
     rel["pontes"] = []

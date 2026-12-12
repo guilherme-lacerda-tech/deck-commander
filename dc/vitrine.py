@@ -181,13 +181,44 @@ _DESC_NAO = re.compile(r"\b(series|série|franchise|franquia|character|personage
                        r"jogo de tabuleiro|soundtrack|album|company|empresa|developer|desenvolvedora)\b", re.I)
 
 
-def identificar(paths, termo: str, abrir=None, agora: float | None = None, so_cache: bool = False) -> dict | None:
+ABREVIACOES = {"gta": "grand theft auto", "gow": "god of war", "re": "resident evil", "nfs": "need for speed",
+               "ff": "final fantasy", "mgs": "metal gear solid", "dbz": "dragon ball z", "kh": "kingdom hearts",
+               "sotc": "shadow of the colossus", "rdr": "red dead redemption", "cod": "call of duty", "mk": "mortal kombat",
+               "pes": "pro evolution soccer", "gt": "gran turismo", "tlou": "the last of us", "dmc": "devil may cry",
+               "botw": "breath of the wild", "totk": "tears of the kingdom", "oot": "ocarina of time", "mm": "majoras mask",
+               "smb": "super mario bros", "mk8": "mario kart 8", "ssb": "super smash bros", "sf": "street fighter",
+               "kof": "the king of fighters", "ac": "assassins creed", "bf": "battlefield", "tw": "tony hawk"}
+
+
+def expandir(termo: str) -> str:
+    """"gta san andreas" -> "grand theft auto san andreas" (só palavras inteiras; o resto fica igual)."""
+    return " ".join(ABREVIACOES.get(p.casefold(), p) for p in (termo or "").split())
+
+
+def _sugestao_wiki(lang: str, termo: str, abrir=None) -> str | None:
+    """Correção de digitação ("devi king" -> "Devil Kings"): busca aproximada da Wikipédia (opensearch fuzzy e
+    termo~), e só aceita título bem parecido com o que foi digitado. Nunca inventa um nome."""
+    import difflib
+    cands = json.loads(_get(f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
+        {"action": "opensearch", "search": termo, "limit": 10, "profile": "fuzzy", "format": "json"}), abrir))[1]
+    b = json.loads(_get(f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
+        {"action": "query", "list": "search", "srsearch": " ".join(w + "~" for w in termo.split()) + " video game",
+         "srlimit": 10, "format": "json"}), abrir))
+    cands += [x["title"] for x in (b.get("query") or {}).get("search", [])]
+    alvo = _comparavel(_norm(termo))
+    nota = lambda t: difflib.SequenceMatcher(None, _comparavel(_norm(_SEM_PAREN.sub("", t))), alvo).ratio()
+    bons = sorted({c for c in cands if nota(c) >= 0.8 and _norm(c) != _norm(termo)}, key=nota, reverse=True)
+    return bons[0] if bons else None
+
+
+def identificar(paths, termo: str, abrir=None, agora: float | None = None, so_cache: bool = False, _corrigido: bool = False) -> dict | None:
     """Que jogo é esse nome? {"titulo", "qid", "consoles", "ano", "texto", "fonte", "url", "capa_url"}.
     Falha real 12/12: "devil king" (Devil Kings, PS2 2005) virava página sem plataforma = "não roda", botões apagados.
     A busca com o sufixo " video game" escondia o jogo; agora busca o nome puro e filtra pela descrição da página.
     Só aceita página descrita como jogo e com nome parecido: desconhecido continua desconhecido (None)."""
     import difflib
     agora = agora or time.time()
+    termo = expandir(termo)
     alvo = _norm(nome_bonito(termo))
     if len(alvo) < 2:
         return None
@@ -257,6 +288,15 @@ def identificar(paths, termo: str, abrir=None, agora: float | None = None, so_ca
         achado["consoles"].sort(key=lambda c: ERA.index(c) if c in ERA else len(ERA))
     if achado is None and caiu:
         return None  # sem internet: não grava "não existe"
+    if achado is None and not _corrigido:  # erro de digitação: tenta a sugestão do buscador uma vez
+        try:
+            sug = _sugestao_wiki("en", nome_bonito(termo), abrir)
+        except (OSError, ValueError, KeyError, IndexError, TypeError):
+            return None
+        if sug:
+            achado = identificar(paths, sug, abrir, agora, _corrigido=True)
+            if achado:
+                achado = {**achado, "corrigido_de": termo}
     arq.write_text(json.dumps({"em": agora, "r": achado}, ensure_ascii=False), "utf-8")
     return achado
 

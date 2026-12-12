@@ -56,3 +56,23 @@ def test_falta_de_dado_nao_e_incompatibilidade():
 def test_console_pelo_nome_nao_duplica():
     assert U.codigo_console("GBA") == "gba" and U.codigo_console("Master System") == "mastersystem"
     assert U.codigo_console("sms") == "mastersystem" and U.codigo_console(None) is None
+
+
+def test_erro_de_digitacao_usa_titulo_real_parecido(tmp_path):
+    import json, types
+    from dc import vitrine as V
+    p = types.SimpleNamespace(state=tmp_path, data=tmp_path, cache=tmp_path)
+    def abrir(url):
+        if "opensearch" in url:
+            return json.dumps(["devi king", ["Devi Kanya Kumari", "Devil Kings"]])
+        if "list=search" in url:
+            return json.dumps({"query": {"search": []}})
+        if "search/page" in url:
+            q = url.split("q=")[1].split("&")[0]
+            pages = [{"key": "Devil_Kings", "title": "Devil Kings", "description": "2005 video game"}] if q.startswith("Devil") else []
+            return json.dumps({"pages": pages})
+        if "page/summary" in url:
+            return json.dumps({"title": "Devil Kings", "extract": "Jogo.", "wikibase_item": None})
+        raise OSError("sem rede")
+    r = V.identificar(p, "devi king", abrir=lambda u, *a, **k: abrir(u).encode())
+    assert r["titulo"] == "Devil Kings" and r["corrigido_de"] == "devi king"

@@ -64,6 +64,13 @@ FORMATO_PADRAO = {  # o assistente mostra a prévia com isto; o dono ajusta
     "ranking_mensagem": r"(?i)\btop\s*15\b|mais baixados|most downloaded",
     "ranking_linha": r"^\s*(?P<pos>\d{1,2})\s*[.)\-–]\s*(?P<titulo>.+?)\s*$",
     "espera_s": 20, "silencio_s": 4,
+    # Formato "lista com comandos" (bibliotecas Torrent Library, 12/12): várias entradas por mensagem,
+    #   "Título, edição [7.95 GB]\n/download1728 /cover1728". Quando a entrada casa, vale ela (sem IA, sem chute).
+    "entrada": r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n\[]+?)\s*\[(?P<tamanho>[\d.,]+\s*[KMGT]?B)\]\s*\n"
+               r"\s*(?P<cmd_download>/download\d+)\s+(?P<cmd_cover>/cover\d+)",
+    "total": r"(?i)(?:encontrados|found)\D{0,4}(?P<v>\d+)",
+    "cover_idiomas": r"(?i)(?:idiomas?|languages?|tradu[cç][aãõo]+e?s?)\s*[:\-]\s*(?P<v>[^\n]+)",
+    "cover_avaliacao": r"(?i)(?:avalia[cç][aã]o|rating|nota)\s*[:\-]?\s*(?P<v>[\d.,]+(?:\s*/\s*\d+)?)",
 }
 _TRAVAS: dict[str, threading.Lock] = {}  # uma pesquisa por conversa por vez: respostas não se misturam
 
@@ -208,9 +215,21 @@ def interpretar(msgs: list[dict], formato: dict, plataforma: str | None = None) 
     for m in msgs:  # mensagem editada substitui a original (mesmo id)
         por_id[m.get("id")] = m
     out = []
+    ent = re.compile(f["entrada"]) if f.get("entrada") else None
     for m in sorted(por_id.values(), key=lambda m: m.get("id") or 0):
         texto = _texto_msg(m)
         if not texto.strip() or (ign and ign.search(texto)):
+            continue
+        achados = list(ent.finditer(texto)) if ent else []
+        if achados:  # lista estruturada: cada entrada carrega seus próprios comandos (associação nunca se perde)
+            for a in achados:
+                g = a.groupdict()
+                titulo = (g.get("titulo") or "").strip(" *_`-•")
+                base, _, edicao = titulo.partition(", ")
+                out.append({k: v for k, v in {"titulo": titulo[:200], "titulo_base": base.strip()[:200], "edicao": edicao.strip()[:120] or None,
+                            "tamanho": g.get("tamanho"), "cmd_download": g.get("cmd_download"), "cmd_cover": g.get("cmd_cover"),
+                            "id_fonte": re.sub(r"\D", "", g.get("cmd_download") or "") or None,
+                            "plataforma": plataforma, "msg_id": m.get("id"), "foto": False}.items() if v is not None or k == "plataforma"})
             continue
         blocos = [texto] if f.get("um_por_mensagem", True) else [ln for ln in texto.splitlines() if ln.strip()]
         for bloco in blocos:
@@ -245,10 +264,14 @@ def interpretar_cover(msgs: list[dict], formato: dict) -> dict:
     f = {**FORMATO_PADRAO, **(formato or {})}
     texto = "\n".join(_texto_msg(m) for m in msgs)
     out = {"texto_bruto": texto[:3000], "foto": next((m.get("foto") for m in msgs if m.get("foto")), None)}
-    for campo, rx in (f.get("cover_campos") or {}).items():
-        mc = re.search(rx, texto)
+    for campo, rx in list((f.get("cover_campos") or {}).items()) + [("idiomas", f.get("cover_idiomas")), ("avaliacao", f.get("cover_avaliacao"))]:
+        mc = re.search(rx, texto) if rx else None
         if mc:
             out[campo] = (mc.groupdict().get("v") or mc.group(0)).strip()[:1500]
+    if out.get("idiomas"):
+        il = out["idiomas"].lower()
+        out["pt_br"] = bool(re.search(r"portugu[eê]s\s*\(?bra|pt[-_ ]?br|brazil|brasil", il))
+        out["pt_pt"] = bool(re.search(r"portugu[eê]s|portuguese|\bpt\b", il)) and not out["pt_br"]
     return out
 
 
@@ -256,6 +279,12 @@ def interpretar_ranking(texto: str, formato: dict) -> list[dict]:
     f = {**FORMATO_PADRAO, **(formato or {})}
     if not re.search(f["ranking_mensagem"], texto or ""):
         return []
+    if f.get("entrada"):
+        ach = [a.groupdict() for a in re.finditer(f["entrada"], texto) if a.group("pos")]
+        if ach:
+            periodo = "mes" if re.search(r"(?i)\bm[eê]s\b|month", texto) else "semana"
+            return [{"pos": int(a["pos"]), "titulo": a["titulo"].strip()[:200], "tamanho": a.get("tamanho"),
+                     "id_fonte": re.sub(r"\D", "", a.get("cmd_download") or "") or None, "periodo": periodo} for a in ach][:50]
     rl = re.compile(f["ranking_linha"])
     out = []
     for ln in (texto or "").splitlines():
@@ -392,6 +421,14 @@ def _pesq_telegram(paths, b: dict, termo: str) -> list[dict]:
     return interpretar(r.get("mensagens", []), b.get("formato") or {}, b.get("plataforma"))
 
 
+# Separação descoberta x aquisição (pedido 12/12, item 9): estar numa conversa ou num ranking NÃO comprova direito
+# ao arquivo. Bibliotecas do Telegram servem para descobrir (pesquisa, Cover, idiomas, rankings); arquivo só vem de
+# fonte com procedência: suas pastas/PC/equipamentos, catálogo verificado com hash e homebrew.
+AQUISICAO_AUTORIZADA = {"pasta", "pc", "equipamento", "homebrew", "catalogo_json"}
+MOTIVO_SEM_AQUISICAO = ("Esta biblioteca é de descoberta: o Commander mostra informações, idiomas e popularidade, "
+                        "mas não baixa arquivos dela, porque estar na conversa não comprova o direito ao jogo. "
+                        "Para baixar, use uma fonte sua (pasta, PC, equipamento) ou o catálogo verificado.")
+
 ADAPTADORES = {"telegram": _pesq_telegram, "pasta": _pesq_pasta, "catalogo_json": _pesq_catalogo,
                "homebrew": _pesq_homebrew, "loja": _pesq_loja, "pc": _pesq_pc, "equipamento": _pesq_equipamento}
 
@@ -415,7 +452,8 @@ def pesquisar_em(paths, b: dict, termo: str, usar_cache: bool = True, cache_s: i
     try:
         itens = ADAPTADORES[b["tipo"]](paths, b, termo)
         for x in itens:
-            x.update(biblioteca=b["id"], biblioteca_nome=b.get("nome"), icone=b.get("icone") or "")
+            x.update(biblioteca=b["id"], biblioteca_nome=b.get("nome"), icone=b.get("icone") or "",
+                     aquisicao=b["tipo"] in AQUISICAO_AUTORIZADA)
         r = {"ok": True, "itens": itens, "ms": int((time.time() - ini) * 1000)}
         arq.write_text(json.dumps({"em": time.time(), "r": r}, ensure_ascii=False), "utf-8")
     except Exception as e:  # noqa: BLE001 — uma fonte nunca derruba a pesquisa das outras
@@ -453,7 +491,48 @@ def pesquisar(paths, termo: str, plataformas: list[str] | None = None, bibliotec
             itens += r["itens"]
         else:
             fontes[b["id"]] = {"nome": b.get("nome"), "ok": False, "n": 0, "erro": "sem resposta no tempo"}
-    return {"termo": termo, "fontes": fontes, "jogos": consolidar(itens)}
+    jogos = consolidar(itens)
+    for g in jogos:
+        g["relevancia"] = relevancia(termo, g["titulo"])
+    jogos.sort(key=lambda g: (-g["relevancia"], -len(g["ofertas"]), g["titulo"]))
+    # O bot devolve a franquia inteira ("god of war ascension" -> GoW II, God Hand...). O pedido vem primeiro;
+    # o resto fica em "relacionados", separado, nunca misturado com o resultado.
+    melhor = jogos[0]["relevancia"] if jogos else 0
+    corte = 0.9 if melhor >= 0.9 else 0.6
+    return {"termo": termo, "fontes": fontes, "jogos": [g for g in jogos if g["relevancia"] >= corte],
+            "relacionados": [g for g in jogos if g["relevancia"] < corte][:30]}
+
+
+_ROM = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}
+
+
+def _tokens(t: str) -> list[str]:
+    out = []
+    for w in re.split(r"[^0-9a-z]+", _norm(t)):
+        if not w or w in ("the", "of", "a", "o", "de", "do", "da", "and", "e"):
+            continue
+        w = _ROM.get(w, w)
+        out.append(w[:-1] if len(w) > 3 and w.endswith("s") else w)  # singular/plural
+    return out
+
+
+def relevancia(termo: str, titulo: str) -> float:
+    """0..1: quanto o título responde ao que foi pedido. Cada palavra pedida precisa aparecer (igual, parecida
+    ou como começo de palavra); palavras extras no título custam pouco (edições, subtítulos)."""
+    import difflib
+    from .vitrine import expandir
+    q, t = _tokens(expandir(termo)), _tokens(titulo)
+    if not q or not t:
+        return 0.0
+    if q == t:
+        return 1.0
+    def casa(w):
+        return max((1.0 if w == x else 0.9 if (len(w) >= 3 and x.startswith(w)) else difflib.SequenceMatcher(None, w, x).ratio())
+                   for x in t)
+    notas = [casa(w) for w in q]
+    cobre = sum(n for n in notas if n >= 0.8) / len(q)
+    extra = max(0, len(t) - len(q)) * 0.03
+    return round(max(0.0, cobre - extra), 3)
 
 
 def consolidar(itens: list[dict]) -> list[dict]:
@@ -576,6 +655,8 @@ def adquirir(paths, oferta: dict, aviso=None) -> str:
     b = obter(paths, oferta.get("biblioteca") or "")
     if not b:
         return "Biblioteca não encontrada (foi removida?)."
+    if b["tipo"] not in AQUISICAO_AUTORIZADA:
+        return MOTIVO_SEM_AQUISICAO
     try:
         destino = _pasta_roms(paths, oferta.get("plataforma") or b.get("plataforma"))
     except ValueError as e:

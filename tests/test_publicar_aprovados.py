@@ -5,6 +5,8 @@ from types import SimpleNamespace
 from dc.native import fila
 from tools import publicar_aprovados as pub
 
+SUITE_OK = lambda r: {"completo": True, "falhas": [], "resumo": "1 passed"}
+
 
 def _git(cwd, *a):
     subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
@@ -53,7 +55,7 @@ def test_publica_atualiza_slot_e_retoma_dependente(tmp_path):
     (slot / "dc" / "em_curso.py").write_text("nao rastreado\n")
     (slot / "dc" / "a.py").write_text("X = 1\n")  # cópia deixada pelo worker
 
-    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True, rodar_suite=SUITE_OK)
 
     assert rel["publicadas"] == ["A"]
     assert rel["retomadas"] == ["B"]
@@ -62,7 +64,7 @@ def test_publica_atualiza_slot_e_retoma_dependente(tmp_path):
     assert (slot / "dc" / "em_curso.py").exists()
     assert {t["etapa"]: t["estado"] for t in fila.listar(paths)}["B"] == "PENDENTE"
     # idempotente
-    rel2 = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    rel2 = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True, rodar_suite=SUITE_OK)
     assert rel2["publicadas"] == [] and rel2["retomadas"] == []
 
 
@@ -75,7 +77,7 @@ def test_oraculo_falho_no_repo_nao_publica_nem_libera(tmp_path):
     fila.pausar(paths, b["id"])
     _concluir(paths, a, base, "dc/a.py", "X = 1\n")
 
-    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: False)
+    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: False, rodar_suite=SUITE_OK)
 
     assert rel["recusadas"] == ["A"] and rel["publicadas"] == []
     assert not (repo / "dc" / "a.py").exists()
@@ -90,7 +92,7 @@ def test_refacao_rn_satisfaz_dependencia(tmp_path):
     fila.pausar(paths, b["id"])
     a2 = _pedir(paths, "A-r2", "dc/a.py")
     _concluir(paths, a2, base, "dc/a.py", "X = 2\n")
-    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True, rodar_suite=SUITE_OK)
     assert rel["publicadas"] == ["A-r2"] and rel["retomadas"] == ["B"]
 
 
@@ -107,7 +109,7 @@ def test_nao_libera_se_slot_consumidor_nao_tem_a_saida(tmp_path):
     _git(repo, "worktree", "add", "-q", "--detach", str(outro))
     (outro / "dc").mkdir()
     (outro / "dc" / "a.py").write_text("diferente\n")  # sobra reprovada: vai para slot_sobras
-    rel = pub.publicar(base, repo, {"ps4": slot, "ollama": outro}, fila, rodar_oraculo=lambda r, o: True)
+    rel = pub.publicar(base, repo, {"ps4": slot, "ollama": outro}, fila, rodar_oraculo=lambda r, o: True, rodar_suite=SUITE_OK)
     assert rel["publicadas"] == ["A"] and rel["slots"]["ollama"] == "ok"
     assert (outro / "dc" / "a.py").read_text() == "X = 1\n"
     assert [p.read_text() for p in (base / "slot_sobras" / "ollama").rglob("a.py")] == ["diferente\n"]
@@ -142,11 +144,11 @@ def test_rota_substituta_publica_ponte_e_libera_dependente_da_antiga(tmp_path):
         "tipo": "ia_codigo", "saida": "dc/iso_v2.py", "oraculo": "tests/test_a.py", "modelo": "m",
         "substitui": ["M02-02-iso"], "substitui_final": True})
     _concluir(paths, nova, base, "dc/iso_v2.py", "def ler():\n    return 1\n_ajuda = 2\n")
-    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True, rodar_suite=SUITE_OK)
     assert "ponte:M02-02-iso" in rel["publicadas"] and rel["retomadas"] == ["M03-01-dep"]
     ponte = (repo / "dc" / "iso_velho.py").read_text()
     assert 'import_module("dc.iso_v2")' in ponte and (slot / "dc" / "iso_velho.py").exists()
-    rel2 = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    rel2 = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True, rodar_suite=SUITE_OK)
     assert rel2["pontes"] == [] and rel2["publicadas"] == []
 
 
@@ -159,7 +161,7 @@ def test_nao_retoma_dependente_durante_drenagem(tmp_path):
     fila.pausar(paths, b["id"])
     _concluir(paths, a, base, "dc/a.py", "X = 1\n")
     (base / "drenagem.json").write_text("[]")
-    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True)
+    rel = pub.publicar(base, repo, {"ps4": slot}, fila, rodar_oraculo=lambda r, o: True, rodar_suite=SUITE_OK)
     assert rel["publicadas"] == ["A"] and rel["retomadas"] == []
     assert [t["estado"] for t in fila.listar(paths) if t["etapa"] == "B"] == ["PAUSADA"]
 
@@ -170,9 +172,38 @@ def test_nao_republica_aprovado_ja_publicado(tmp_path):
     paths = SimpleNamespace(state=base / "estado")
     t = _pedir(paths, "M01-01-x", "dc/x.py")
     _concluir(paths, t, base, "dc/x.py", "V = 1\n")
-    r = pub.publicar(base, repo, {}, fila, rodar_oraculo=lambda *a: True)
+    r = pub.publicar(base, repo, {}, fila, rodar_oraculo=lambda *a: True, rodar_suite=SUITE_OK)
     assert r["publicadas"] == ["M01-01-x"]
     (repo / "dc" / "x.py").write_text("V = 2  # integração posterior\n")
     _git(repo, "commit", "-qam", "Integra versão nova")
-    r = pub.publicar(base, repo, {}, fila, rodar_oraculo=lambda *a: True)
+    r = pub.publicar(base, repo, {}, fila, rodar_oraculo=lambda *a: True, rodar_suite=SUITE_OK)
     assert r["publicadas"] == [] and (repo / "dc" / "x.py").read_text() == "V = 2  # integração posterior\n"
+
+
+def test_portao_recusa_remocao_de_funcoes_e_falha_nova_na_suite():
+    from dc.native.oraculo_isolado import simbolos_removidos
+    antes = b"def process():\n    pass\n\ndef parse_sfo(d):\n    return d\nLIMITE = 3\n"
+    assert simbolos_removidos(antes, b"def resumir_entradas(e):\n    return e\n", "dc/intake.py") == ["LIMITE", "parse_sfo", "process"]
+    assert simbolos_removidos(antes, antes + b"\ndef nova():\n    pass\n", "dc/intake.py") == []
+    assert simbolos_removidos(None, b"x=1\n", "dc/novo.py") == []
+    assert simbolos_removidos(antes, b"def (:\n", "dc/intake.py") == ["<não compila>"]
+
+
+def test_portao_recusa_falha_nova_na_suite_e_desfaz(tmp_path):
+    repo, slot = _repo(tmp_path)
+    (repo / "dc").mkdir()
+    (repo / "dc" / "a.py").write_text("def velha():\n    return 1\n")
+    _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "a")
+    base = tmp_path / "base"
+    paths = SimpleNamespace(state=base / "estado")
+    t = _pedir(paths, "A", "dc/a.py")
+    _concluir(paths, t, base, "dc/a.py", "def velha():\n    return 1\n\ndef nova():\n    return 2\n")
+    vistos = []
+    def suite(r):
+        vistos.append(Path(r).name)
+        return {"completo": True, "falhas": [] if len(vistos) == 1 else ["tests/test_x.py::test_y"], "resumo": ""}
+    rel = pub.publicar(base, repo, {}, fila, rodar_oraculo=lambda r, o: True, rodar_suite=suite)
+    assert rel["recusadas"] == ["A"] and "test_x.py::test_y" in rel["motivos"]["A"]
+    assert vistos[0] == "suite-head"  # base medida numa cópia do HEAD, não no repositório de trabalho
+    assert (repo / "dc" / "a.py").read_text() == "def velha():\n    return 1\n"  # rollback
+    assert "suíte completa" in (base / "estado" / "recusas-portao.jsonl").read_text(encoding="utf-8")
