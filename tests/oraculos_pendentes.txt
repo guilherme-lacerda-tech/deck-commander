@@ -1,0 +1,28 @@
+# Oráculos de trabalho que as IAs ainda não concluíram (o teste existe antes da implementação).
+# No PC eles rodam e aparecem vermelhos (honesto). No teste de atualização do Deck (DC_TEST_SANDBOX=1)
+# são pulados: não são parte do produto instalado e não podem impedir uma atualização.
+# Quando a implementação for publicada e o oráculo passar, remover a linha.
+test_integracao_ps4_reloc_local.py
+test_integracao_ppu_branch_local.py
+test_m02_cpk_toc.py
+test_m02_ktx2_niveis.py
+test_m02_obj_resumo.py
+test_m02_pak_indice.py
+test_m02_pe_secoes.py
+test_m02_unityfs_blocos.py
+test_m03_cpk_itoc.py
+test_m03_pak_variantes.py
+test_m03_psarc_lzma.py
+test_m03_stfs_multibloco.py
+test_m04_bc3_encoder.py
+test_m04_dds_mip_encoder.py
+test_m04_malha_lod.py
+test_m04_malha_loop.py
+test_m04_malha_tangentes.py
+test_m04_ps2_gs_swizzle.py
+test_m05_ps3_self_segmentos.py
+test_plan_bench_mangohud_c4_v1.py
+test_plan_bench_mangohud_c4_v2.py
+test_plan_ps4_bbini_c3_v1.py
+test_plan_ps4_bbini_c3_v2.py
+test_plan_ps4_dump_c1_v2.py

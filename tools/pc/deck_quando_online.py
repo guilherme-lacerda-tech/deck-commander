@@ -10,7 +10,11 @@ import subprocess
 import time
 from pathlib import Path
 
-HOST = "deck@100.116.132.122"
+import os
+
+# Endereço do Deck fica fora do repositório (público): variável DC_DECK_SSH ou ~/.config/deck-commander/deck_ssh.
+_CFG = Path.home() / ".config" / "deck-commander" / "deck_ssh"
+HOST = os.environ.get("DC_DECK_SSH") or (_CFG.read_text(encoding="utf-8").strip() if _CFG.is_file() else "deck@steamdeck")
 CHAVE = str(Path.home() / ".ssh" / "deck_commander_ed25519")
 REPO = Path(__file__).resolve().parents[2]
 ESTADO = Path(r"C:\dev\dc-consolida\work\retomada-local\deck-preparacao.json")
