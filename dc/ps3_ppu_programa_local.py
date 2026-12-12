@@ -10,7 +10,9 @@ def executar_programa(codigo, regs, memoria, limite=4096):
     if not isinstance(regs, list) or len(regs) != 32:
         raise ValueError("regs deve ter exatamente 32 registradores")
     for r in regs:
-        if not isinstance(r, int) or r < 0 or r >= 2**64:
+        if not isinstance(r, int) or isinstance(r, bool):
+            raise ValueError("registradores devem ser inteiros não negativos em 0..2**64-1")
+        if r < 0 or r >= 2**64:
             raise ValueError("registradores devem ser inteiros não negativos em 0..2**64-1")
     if not isinstance(memoria, bytes):
         raise ValueError("memoria deve ser bytes")
@@ -51,8 +53,30 @@ def executar_programa(codigo, regs, memoria, limite=4096):
                 imm = imm | 0xFFFFFFFFFFFF0000
             else:
                 imm = imm & 0xFFFF
+            imm <<= 16
             base = new_regs[ra] if ra != 0 else 0
             new_regs[rt] = (base + imm) & 0xFFFFFFFFFFFFFFFF
+
+        elif opcode == 18:  # BRANCH (B)
+            li = (instruction >> 2) & 0xFFFFFF
+            if li & 0x800000:
+                li |= 0xFF000000
+            aa = (instruction >> 1) & 1
+            lk = instruction & 1
+
+            pc_instr = pc - 4
+            if aa == 0:
+                target = pc_instr + (li << 2)
+            else:
+                target = li << 2
+
+            if lk == 1:
+                pass  # LR não está em regs, ignorar sem erro
+
+            if target < 0 or target >= len(codigo):
+                raise ValueError("desvio fora dos limites")
+
+            pc = target
 
         elif opcode == 24:  # ORI
             rs = (instruction >> 21) & 0x1F
@@ -69,6 +93,7 @@ def executar_programa(codigo, regs, memoria, limite=4096):
                 imm = imm | 0xFFFFFFFFFFFF0000
             else:
                 imm = imm & 0xFFFF
+            imm <<= 16
             src = new_regs[rs]
             new_regs[ra] = (src | imm) & 0xFFFFFFFFFFFFFFFF
 
@@ -87,6 +112,7 @@ def executar_programa(codigo, regs, memoria, limite=4096):
                 imm = imm | 0xFFFFFFFFFFFF0000
             else:
                 imm = imm & 0xFFFF
+            imm <<= 16
             src = new_regs[rs]
             new_regs[ra] = (src ^ imm) & 0xFFFFFFFFFFFFFFFF
 
