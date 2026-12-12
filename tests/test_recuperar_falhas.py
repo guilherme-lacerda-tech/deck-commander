@@ -56,3 +56,10 @@ def test_r3_vai_para_ollama_e_apos_r4_vai_para_revisao(tmp_path):
     t3 = [t for t in fila.listar(paths) if t["etapa"] == "M09-04-w-r3"][0]
     assert t3["recurso_preferido"] == "ps4" and t3["orcamento"]["modelo"] == "ps4-27b"
 
+
+
+def test_falha_de_infraestrutura_nao_gasta_rodada_do_modelo():
+    assert rf._infra("Erro ao ler arquivos: [Errno 2] No such file or directory: 'C:\\\\dev\\\\dc-ws-ps4\\\\specs\\\\x.md'")
+    assert rf._infra("PermissionError: prompt contém dado pessoal/caminho local; não enviado à nuvem")
+    assert not rf._infra("Erro no oráculo: Oráculo falhou: 1 failed")
+    assert not rf._infra("")

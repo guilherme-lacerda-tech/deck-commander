@@ -26,3 +26,5 @@ test_plan_bench_mangohud_c4_v2.py
 test_plan_ps4_bbini_c3_v1.py
 test_plan_ps4_bbini_c3_v2.py
 test_plan_ps4_dump_c1_v2.py
+test_deleg_deleg_ps4_eop_diagnostico.py
+test_deleg_deleg_ps4_eop_qwen.py

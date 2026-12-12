@@ -49,6 +49,41 @@ def pausados(base: Path) -> set[str]:
         return set()
 
 
+def _do_git(repo: Path, rel_p: str, destino: Path) -> bool:
+    """Spec/oráculo commitados na branch principal mas ausentes no slot: copia de lá (só leitura do histórico)."""
+    import subprocess
+    for ref in ("retomada/executor-local", "HEAD"):
+        r = subprocess.run(["git", "show", f"{ref}:{rel_p}"], cwd=repo, capture_output=True, timeout=30)
+        if r.returncode == 0:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.write_bytes(r.stdout)
+            return True
+    return False
+
+
+LOCAIS = ("ps4-27b", "ollama:qwen2.5-coder:7b")  # Garlic (PS4) e depois a GPU do notebook: nada sai do PC
+
+
+def _chamar_com_local(chamar, modelo: str, prompt: str, timeout):
+    """Nuvem gratuita recusou por privacidade (prompt com caminho local) ou não respondeu (429/vazio):
+    a mesma tarefa vai para um modelo LOCAL em vez de falhar. Nunca o contrário (local -> nuvem)."""
+    try:
+        return chamar(modelo, prompt, timeout=timeout)
+    except (PermissionError, RuntimeError) as e:
+        if not str(modelo).startswith("nuvem") or (isinstance(e, RuntimeError) and "gratuito" not in str(e)):
+            raise
+        ultimo = e
+    for local in LOCAIS:
+        try:
+            r = chamar(local, prompt, timeout=timeout)
+            r.setdefault("backend", local)
+            r["redirecionado_de"] = modelo
+            return r
+        except Exception as e:  # noqa: BLE001 - tenta o próximo local
+            ultimo = e
+    raise ultimo
+
+
 def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout_s: int = 1800) -> dict | None:
     worker_id = f"worker_ia:{slot}"
     # Uma tarefa de IA tem duas fases potencialmente longas: inferência e
@@ -94,6 +129,9 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
             fila.falhar(cfg.paths(), tarefa_id, worker_id, "Saída não pode ser o oráculo")
             return {"estado": "falhou", "tarefa": tarefa_id, "slot": slot}
 
+        for rel_p, abs_p in ((orc["spec"], spec_path), (orc["oraculo"], oraculo_path)):
+            if not abs_p.is_file():  # slot atrás do commit da delegação: os worktrees compartilham o histórico
+                _do_git(repo, rel_p, abs_p)
         try:
             spec_txt = spec_path.read_text(encoding="utf-8")
             oraculo_txt = oraculo_path.read_text(encoding="utf-8")
@@ -121,7 +159,7 @@ def rodada(cfg: Config, slot: str, *, chamar: callable, rodar: callable, timeout
             prompt = "DIRETRIZ LOCAL VINCULANTE:\n" + diretriz + "\n\n" + prompt
 
         try:
-            r = chamar(orc["modelo"], prompt, timeout=orc.get("timeout_s", timeout_s))
+            r = _chamar_com_local(chamar, orc["modelo"], prompt, orc.get("timeout_s", timeout_s))
         except Exception as e:
             fila.falhar(cfg.paths(), tarefa_id, worker_id, f"{type(e).__name__}: {e}")
             return {"estado": "falhou", "tarefa": tarefa_id, "slot": slot}

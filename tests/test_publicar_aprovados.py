@@ -207,3 +207,73 @@ def test_portao_recusa_falha_nova_na_suite_e_desfaz(tmp_path):
     assert vistos[0] == "suite-head"  # base medida numa cópia do HEAD, não no repositório de trabalho
     assert (repo / "dc" / "a.py").read_text() == "def velha():\n    return 1\n"  # rollback
     assert "suíte completa" in (base / "estado" / "recusas-portao.jsonl").read_text(encoding="utf-8")
+
+
+def test_tarefa_publicada_sai_dos_oraculos_pendentes(tmp_path):
+    from tools.publicar_aprovados import _tirar_pendente
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "oraculos_pendentes.txt").write_text("# lista\ntest_a.py\ntest_b.py\n", encoding="utf-8")
+    assert _tirar_pendente(tmp_path, "test_a.py") is True
+    assert (tmp_path / "tests" / "oraculos_pendentes.txt").read_text(encoding="utf-8") == "# lista\ntest_b.py\n"
+    assert _tirar_pendente(tmp_path, "test_a.py") is False
+
+
+def test_worker_busca_spec_no_historico_quando_slot_esta_atras(tmp_path):
+    import subprocess
+    from dc.native.worker_ia import _do_git
+    r = tmp_path / "r"
+    r.mkdir()
+    g = lambda *a: subprocess.run(["git", *a], cwd=r, capture_output=True, check=True)
+    g("init", "-q"); g("config", "user.email", "t@t"); g("config", "user.name", "t")
+    (r / "specs").mkdir()
+    (r / "specs" / "x.md").write_text("spec", encoding="utf-8")
+    g("add", "."); g("commit", "-q", "-m", "spec")
+    (r / "specs" / "x.md").unlink()
+    assert _do_git(r, "specs/x.md", r / "specs" / "x.md") and (r / "specs" / "x.md").read_text(encoding="utf-8") == "spec"
+    assert not _do_git(r, "specs/nao.md", r / "specs" / "nao.md")
+
+
+def test_candidato_superado_por_integracao_posterior_nao_sobrescreve(tmp_path):
+    import time as _t
+    repo, slot = _repo(tmp_path)
+    base = tmp_path / "base"
+    paths = SimpleNamespace(state=base / "estado")
+    t = _pedir(paths, "M01-02-v2", "dc/y.py")
+    _concluir(paths, t, base, "dc/y.py", "V = 'candidato antigo'\n")
+    (base / "estado").mkdir(parents=True, exist_ok=True)
+    # aprovação antiga; depois o Codex integra à mão uma versão revisada do mesmo arquivo
+    fila.listar(paths)  # garante a fila gravada
+    import json
+    arq = next((base / "estado").rglob("fila.json"))
+    d = json.loads(arq.read_text("utf-8"))
+    for x in (d if isinstance(d, list) else d.get("tarefas", [])):
+        if x["id"] == t["id"]:
+            x["atualizado_em"] = _t.time() - 3600
+    arq.write_text(json.dumps(d), "utf-8")
+    (repo / "dc").mkdir(exist_ok=True)
+    (repo / "dc" / "y.py").write_text("V = 'revisada pelo Codex'\n")
+    _git(repo, "add", "-A"); _git(repo, "commit", "-q", "-m", "Integra versão revisada")
+    r = pub.publicar(base, repo, {}, fila, rodar_oraculo=lambda *a: True, rodar_suite=SUITE_OK)
+    assert r["publicadas"] == [] and r.get("superadas") == ["M01-02-v2"]
+    assert (repo / "dc" / "y.py").read_text() == "V = 'revisada pelo Codex'\n"
+
+
+def test_nuvem_recusada_vai_para_modelo_local_e_nunca_o_contrario():
+    import pytest
+    from dc.native.worker_ia import _chamar_com_local
+    chamados = []
+
+    def chamar(m, p, timeout=None):
+        chamados.append(m)
+        if m.startswith("nuvem"):
+            raise PermissionError("prompt contém dado pessoal/caminho local; não enviado à nuvem")
+        if m == "ps4-27b":
+            raise OSError("PS4 desligado")
+        return {"texto": "ok"}
+    r = _chamar_com_local(chamar, "nuvem:auto", "p", 10)
+    assert chamados == ["nuvem:auto", "ps4-27b", "ollama:qwen2.5-coder:7b"] and r["redirecionado_de"] == "nuvem:auto"
+
+    def local_falha(m, p, timeout=None):
+        raise PermissionError("x")
+    with pytest.raises(PermissionError):
+        _chamar_com_local(local_falha, "ollama:qwen2.5-coder:7b", "p", 10)  # local nunca sobe para a nuvem

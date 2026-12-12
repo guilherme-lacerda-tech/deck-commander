@@ -21,6 +21,15 @@ BASE = Path(os.environ.get("DC_RETOMADA_DIR", r"C:\dev\dc-consolida\work\retomad
 REPO = Path(__file__).resolve().parents[1]
 ROTACAO = {2: ("nuvem", "nuvem:auto"), 3: ("ollama", "ollama:qwen3-coder:30b"), 4: ("ps4", "ps4-27b")}  # nuvem grátis no 1º reparo (11/12)
 MAX_RODADA = 4
+MAX_TOTAL = 8  # rodadas perdidas por infraestrutura não contam, mas há um teto para não virar laço
+INFRA = ("Erro ao ler arquivos", "PermissionError", "nenhum provedor gratuito", "arquivos do oráculo ausentes",
+         "HTTP 429", "resposta vazia", "lease")
+
+
+def _infra(erro: str) -> bool:
+    """Falha que não diz nada sobre o código (slot atrás, privacidade, cota/rede): não gasta rodada do modelo."""
+    e = erro or ""
+    return "Oráculo falhou" not in e and "Erro no oráculo" not in e and any(k in e for k in INFRA)
 
 
 def _base(etapa: str) -> tuple[str, int]:
@@ -63,9 +72,13 @@ def recuperar(base: Path, slots: dict[str, Path], fila) -> dict:
         if any(t["estado"] != "FALHOU" for _, t in lista) or b in substituidas:
             continue  # viva/concluída, ou já há rota substituta em andamento
         n, ult = max(lista, key=lambda x: x[0])
+        efetivas = n - sum(1 for _, t in lista if _infra(t.get("erro") or ""))
+        if b in revisao and _infra(revisao[b].get("erro") or "") and n < MAX_TOTAL:
+            revisao.pop(b)  # foi parar na revisão só por infraestrutura: volta para os modelos
+            rel.setdefault("reabertas", []).append(b)
         if b in revisao and n < MAX_RODADA:
             continue  # já encaminhada à revisão do oráculo (sem modelo com chance medida)
-        if n >= MAX_RODADA:
+        if n >= MAX_RODADA and (efetivas >= MAX_RODADA or n >= MAX_TOTAL):
             if b not in revisao:
                 revisao[b] = {"rodadas": n, "erro": (ult.get("erro") or "")[-3000:],
                               "oraculo": ult["orcamento"]["oraculo"], "saida": ult["orcamento"]["saida"]}
@@ -93,7 +106,7 @@ def recuperar(base: Path, slots: dict[str, Path], fila) -> dict:
         novo = fila.pedir(paths, ult["projeto"], ult["edicao"], f"{b}-r{prox}", prioridade=ult.get("prioridade", 0) + 1,
                           max_tentativas=4, recurso_preferido=recurso, orcamento=orc)
         rel["criadas"].append(novo["etapa"])
-    if rel["revisao"]:
+    if rel["revisao"] or rel.get("reabertas"):
         revisao_p.write_text(json.dumps(revisao, ensure_ascii=False, indent=1), encoding="utf-8")
     return rel
 

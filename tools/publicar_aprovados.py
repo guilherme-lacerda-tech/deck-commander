@@ -117,6 +117,19 @@ def _registrar_recusa(base: Path, t: dict, motivo: str) -> None:
         f.write(json.dumps({"ts": time.time(), "etapa": t["etapa"], "id": t["id"], "motivo": motivo}, ensure_ascii=False) + "\n")
 
 
+def _tirar_pendente(repo: Path, nome: str) -> bool:
+    p = Path(repo) / "tests" / "oraculos_pendentes.txt"
+    try:
+        linhas = p.read_text("utf-8").splitlines()
+    except OSError:
+        return False
+    novo = [l for l in linhas if l.strip() != nome]
+    if novo == linhas:
+        return False
+    p.write_text("\n".join(novo) + "\n", "utf-8")
+    return True
+
+
 def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo=None, rodar_suite=None) -> dict:
     paths = SimpleNamespace(state=base / "estado")
     if rodar_oraculo is None:
@@ -141,6 +154,12 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
         if _git(repo, "log", "-1", "--format=%H", "--fixed-strings", "--grep", f"Publica {t['etapa']} (",
                 check=False).stdout.strip():
             continue
+        # Precedência (pedido do Codex 12/12): se o arquivo foi alterado no repositório DEPOIS da aprovação deste
+        # candidato (integração manual revisada ou outra publicação), o candidato está superado: não sobrescreve.
+        mudou = _git(repo, "log", "-1", "--format=%ct", "--", orc["saida"], check=False).stdout.strip()
+        if mudou and float(mudou) > float(t.get("atualizado_em") or 0):
+            rel.setdefault("superadas", []).append(t["etapa"])
+            continue
         destino = repo / orc["saida"]
         anterior = destino.read_bytes() if destino.exists() else None
         destino.parent.mkdir(parents=True, exist_ok=True)
@@ -158,6 +177,9 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
                 motivo = "suíte completa: " + (", ".join(novas[:6]) if novas else "não terminou: " + depois["resumo"][-200:])
         if motivo is None:
             _git(repo, "add", orc["saida"])
+            # tarefa concluída: o oráculo sai da lista de pendentes e passa a ser regressão obrigatória do portão
+            if _tirar_pendente(repo, Path(orc["oraculo"]).name):
+                _git(repo, "add", "tests/oraculos_pendentes.txt")
             if _git(repo, "diff", "--cached", "--quiet", check=False).returncode == 0:
                 continue  # conteúdo já publicado (diferença só de fim de linha)
             _git(repo, "commit", "-q", "-m",

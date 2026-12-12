@@ -76,10 +76,18 @@ def pedir(base: Path, repo: Path, *, frente: str, etapa: str, saida: str, spec: 
             p = destino / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(txt, "utf-8")
+    # oráculo de trabalho ainda não feito: fora do teste de atualização do Deck até a tarefa ser publicada
+    # (o publicador tira da lista e ele vira regressão obrigatória do portão)
+    pend = Path(repo) / "tests" / "oraculos_pendentes.txt"
+    linhas = pend.read_text("utf-8").splitlines() if pend.is_file() else []
+    if Path(teste_rel).name not in linhas:
+        pend.parent.mkdir(parents=True, exist_ok=True)
+        pend.write_text("\n".join(linhas + [Path(teste_rel).name]) + "\n", "utf-8")
     if commit:
-        subprocess.run(["git", "add", "--", teste_rel, spec_rel], cwd=repo, capture_output=True, timeout=30)
+        arqs = [teste_rel, spec_rel, "tests/oraculos_pendentes.txt"]
+        subprocess.run(["git", "add", "--", *arqs], cwd=repo, capture_output=True, timeout=30)
         subprocess.run(["git", "commit", "-q", "-m", f"Delega {etapa} ({solicitante} -> {ia}, frente {frente})",
-                        "--", teste_rel, spec_rel], cwd=repo, capture_output=True, timeout=30)
+                        "--", *arqs], cwd=repo, capture_output=True, timeout=30)
     orc = {"tipo": "ia_codigo", "spec": spec_rel, "oraculo": teste_rel, "saida": saida, "modelo": MODELOS[ia],
            "contexto": list(contexto or []), "timeout_s": 2400, "pacote": pacote}
     if projetos.FRENTES[frente]["empresa"] != "deck-commander":

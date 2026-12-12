@@ -29,6 +29,7 @@ def test_pedir_congela_oraculo_e_entra_na_fila(tmp_path, monkeypatch):
     t = D.pedir(base, repo, frente="dc-ports", etapa="DELEG-SOMA", saida="dc/soma.py", spec="Somar.", oraculo=ORACULO, ia="ollama")
     assert t["frente"] == "dc-ports" and t["orcamento"]["oraculo"] == "tests/test_deleg_deleg_soma.py"
     assert (slot / "tests/test_deleg_deleg_soma.py").read_text() == ORACULO  # o worker lê no slot
+    assert "test_deleg_deleg_soma.py" in (repo / "tests/oraculos_pendentes.txt").read_text()  # pendente até publicar
     assert "Delega DELEG-SOMA" in subprocess.run(["git", "log", "-1", "--format=%s"], cwd=repo, capture_output=True, text=True).stdout
     with pytest.raises(ValueError, match="congelado"):
         D.pedir(base, repo, frente="dc-ports", etapa="DELEG-SOMA", saida="dc/soma.py", spec="Somar.", oraculo=ORACULO + "#x\n")

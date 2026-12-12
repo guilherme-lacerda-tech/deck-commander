@@ -108,6 +108,53 @@ async def _coletar(cli, peer, depois_de: int, espera_s: float, silencio_s: float
     return out
 
 
+async def _guardar_descritor(cli, msg, target, fonte, item):
+    """Só grava depois da validação independente do descritor."""
+    from . import telegram_catalogo as TC
+    import tempfile
+    if not msg or not msg.document or not 0 < (msg.file.size or 0) <= TC.MAX_TORRENT:
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink() or target.parent.is_symlink():
+        raise ValueError("cache inseguro")
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        local = Path(tmp) / "descriptor.torrent"
+        await cli.download_media(msg, file=str(local))
+        if not local.is_file() or local.stat().st_size > TC.MAX_TORRENT:
+            return False
+        try:
+            TC.validar_descritor(local.read_bytes(), fonte, item)
+        except ValueError:
+            return False
+        local.replace(target)
+    return True
+
+
+async def _entrega_dinamica(cli, entity, fonte, item, target, espera_s=45):
+    """Envia apenas comando preconfigurado para conteúdo distribuível verificado."""
+    if not getattr(entity, "bot", False) or str(getattr(entity, "id", "")) != fonte["conversa"]:
+        raise ValueError("fonte dinâmica não é o bot cadastrado")
+    enviada = await cli.send_message(entity, fonte["comando"])
+    fim = time.monotonic() + espera_s
+    vistos = set()
+    candidatos = 0
+    while time.monotonic() < fim:
+        for msg in await cli.get_messages(entity, min_id=enviada.id, limit=20):
+            if (msg.id <= enviada.id or msg.id in vistos or msg.out
+                    or getattr(msg, "sender_id", None) != entity.id):
+                continue
+            vistos.add(msg.id)
+            if not msg.document:
+                continue
+            candidatos += 1
+            if await _guardar_descritor(cli, msg, target, fonte, item):
+                return True
+            if candidatos >= 8:
+                return False
+        await asyncio.sleep(1)
+    return False
+
+
 async def _executar(paths, op: str, d: dict) -> dict:
     from telethon import errors
     if op == "configurar":
@@ -175,27 +222,20 @@ async def _executar(paths, op: str, d: dict) -> dict:
             return {"ok": True, "amostras": out}
         if op == "documento_verificado":
             from . import telegram_catalogo as TC
-            import tempfile
             fonte, item = TC.resolver(paths, d.get("id"))
             if fonte["conversa"].lower() not in _cadastradas(paths):
                 return {"ok": False, "erro": "conversa não cadastrada"}
             entity = await cli.get_entity(_peer(fonte["conversa"]))
             if not (getattr(entity, "bot", False) or getattr(entity, "broadcast", False)):
                 return {"ok": False, "erro": "fonte não é bot ou canal"}
-            msg = await cli.get_messages(entity, ids=fonte["mensagem"])
-            if not msg or not msg.document or not 0 < (msg.file.size or 0) <= TC.MAX_TORRENT:
-                return {"ok": False, "erro": "documento não encontrado ou tamanho inválido"}
             target = TC.descritor_path(paths, fonte)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.is_symlink() or target.parent.is_symlink():
-                raise ValueError("cache inseguro")
-            with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
-                local = Path(tmp) / "descriptor.torrent"
-                await cli.download_media(msg, file=str(local))
-                if not local.is_file() or local.stat().st_size > TC.MAX_TORRENT:
-                    raise ValueError("descritor inválido")
-                TC.validar_descritor(local.read_bytes(), fonte, item)
-                local.replace(target)
+            if fonte.get("modo", "mensagem") == "bot":
+                ok = await _entrega_dinamica(cli, entity, fonte, item, target)
+            else:
+                msg = await cli.get_messages(entity, ids=fonte["mensagem"])
+                ok = await _guardar_descritor(cli, msg, target, fonte, item)
+            if not ok:
+                return {"ok": False, "erro": "descritor verificado não recebido"}
             return {"ok": True}
         conversa = str(d.get("conversa") or "").lstrip("@")
         if op == "sugerir":

@@ -1,7 +1,8 @@
 """Transporte alternativo de títulos distribuíveis do catálogo incorporado.
-Somente documento previamente publicado numa conversa explicitamente cadastrada,
-identificado por ID e SHA-256 em configuração local. Não executa comandos de bots
-de descoberta. Não utiliza URLs, caminhos ou permissões enviados pelo cliente.
+Somente descritores verificados de catálogo incorporado, em conversa cadastrada.
+O modo padrão lê mensagem fixa; o modo bot usa comando local previamente revisado
+para a entrada exata do catálogo. Nunca usa comandos vindos de resultados de busca.
+Não utiliza URLs, caminhos ou permissões enviados pelo cliente.
 """
 from __future__ import annotations
 
@@ -37,8 +38,20 @@ def resolver(paths, ident):
     x = dict(entries[0])
     if not isinstance(x.get("conversa"), str) or not re.fullmatch(r"-?\d{5,20}", x["conversa"]):
         raise ValueError("exige identificador numérico da conversa")
-    if type(x.get("mensagem")) is not int or x["mensagem"] <= 0:
-        raise ValueError("mensagem inválida")
+    modo = x.get("modo", "mensagem")
+    if modo == "mensagem":
+        if type(x.get("mensagem")) is not int or x["mensagem"] <= 0 or "comando" in x:
+            raise ValueError("mensagem inválida")
+    elif modo == "bot":
+        # Um comando aprovado localmente para um único item distribuível.
+        # Não usa identificadores/comandos sugeridos por resultados remotos.
+        if "mensagem" in x or not isinstance(x.get("comando"), str) or not re.fullmatch(
+                r"/[A-Za-z][A-Za-z0-9_]{0,31}", x["comando"]):
+            raise ValueError("comando de entrega inválido")
+        if not x["conversa"].isdigit():
+            raise ValueError("entrega dinâmica exige ID numérico de bot")
+    else:
+        raise ValueError("modo de entrega desconhecido")
     if not isinstance(x.get("torrent_sha256"), str) or not re.fullmatch(r"[a-f0-9]{64}", x["torrent_sha256"]):
         raise ValueError("SHA-256 do descritor inválido")
     if not isinstance(x.get("info_sha1"), str) or not re.fullmatch(r"[a-f0-9]{40}", x["info_sha1"]):
@@ -60,7 +73,12 @@ def resolver(paths, ident):
 
 
 def fingerprint(fonte):
-    keys = ("id", "biblioteca", "conversa", "mensagem", "torrent_sha256", "info_sha1", "catalogo_id")
+    keys = ("id", "biblioteca", "conversa", "torrent_sha256", "info_sha1", "catalogo_id")
+    # Mantém o fingerprint legado das entregas por mensagem.
+    if fonte.get("modo", "mensagem") == "bot":
+        keys += ("modo", "comando")
+    else:
+        keys += ("mensagem",)
     return hashlib.sha256(json.dumps({k: fonte[k] for k in keys}, sort_keys=True).encode()).hexdigest()
 
 
