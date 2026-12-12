@@ -1,0 +1,4 @@
+# Testes do executor das IAs, que só roda no PC Windows (caminhos C:\, WSL, trava de arquivo do Windows).
+# Pulados fora do Windows (ex.: teste de atualização do Deck).
+test_autonomia_recuperacao.py
+test_integrar_implementacoes.py
