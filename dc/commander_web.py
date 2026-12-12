@@ -276,10 +276,10 @@ def fontes_todas(paths) -> dict:
     for f in out["fontes"]:
         f["dispositivo"] = "Steam Deck"
     try:
-        for f in _pc(paths, "GET", "/fontes", timeout=5)["fontes"]:
+        for f in _pc(paths, "GET", "/fontes", timeout=4)["fontes"]:
             out["fontes"].append({"id": "pc:" + f["id"], "nome": f["id"].replace("_", " ").title(), "caminho": f["caminho"],
                                   "disponivel": True, "dispositivo": "PC", "livre_bytes": f.get("livre_bytes")})
-        out["equipamentos"] = _pc(paths, "GET", "/dispositivos", timeout=40)["dispositivos"]
+        out["equipamentos"] = _pc(paths, "GET", "/dispositivos", timeout=5)["dispositivos"]
         for e in out["equipamentos"]:
             for raiz in e["raizes"]:
                 out["fontes"].append({"id": f"eq:{e['id']}:{raiz}", "nome": raiz.replace("_", " ").title(), "caminho": raiz,

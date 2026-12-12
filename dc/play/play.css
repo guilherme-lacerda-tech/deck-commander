@@ -130,9 +130,10 @@ button { font: inherit; color: inherit; }
   .dicas { display: none; }
   .topo { flex-wrap: wrap; gap: .4em; padding: 10px 16px 6px; }
   .marca { width: 100%; }
-  .abas { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .abas { flex-wrap: wrap; row-gap: .25em; max-width: 100%; }  /* todas visíveis: com rolagem escondida o Buscar sumia (12/12) */
+  .aba { padding: .35em .7em; }
   .aba { white-space: nowrap; }
-  .tela { padding-top: 92px; }
+  .tela { padding-top: 128px; }
   .destaque { min-height: 52vh; margin-top: -92px; padding-top: 120px; }
   .destaque h1 { font-size: 1.7em; }
   :root { --capa-l: 118px; --margem: 16px; }

@@ -177,14 +177,29 @@ def dispositivos(c: dict) -> dict:
     return out
 
 
+_CACHE_EQ: dict = {"ts": 0.0, "lista": None}
+
+
 def estado_dispositivos(c: dict) -> list[dict]:
+    """Resposta imediata (cache de até 2 min, atualizado em segundo plano): aparelho offline faz ssh/adb esperarem
+    o tempo limite, e isso não pode travar as telas (12/12: aba Commander do app ficava vazia ~45 s)."""
+    if _CACHE_EQ["lista"] is None:
+        E = _equip()
+        return [{"id": k, "nome": d.get("nome", k), "tipo": d.get("tipo"), "configurado": bool(d.get("alvo")), "online": False,
+                 "raizes": [], "situacao": "verificando…"} for k, d in {**E.PADRAO_DISPOSITIVOS, **(c.get("dispositivos") or {})}.items()]
+    return _CACHE_EQ["lista"]
+
+
+def _sondar_dispositivos(c: dict) -> list[dict]:
+    from concurrent.futures import ThreadPoolExecutor
     E = _equip()
     todos = {**E.PADRAO_DISPOSITIVOS, **(c.get("dispositivos") or {})}
     vivos = dispositivos(c)
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        online = dict(zip(todos, ex.map(lambda k: bool(vivos.get(k) and vivos[k].online()), todos)))
     out = []
     for k, d in todos.items():
-        ad = vivos.get(k)
-        on = bool(ad and ad.online())
+        on = online[k]
         out.append({"id": k, "nome": d.get("nome", k), "tipo": d.get("tipo"), "configurado": bool(d.get("alvo")),
                     "online": on, "raizes": list((d.get("raizes") or {}).keys()) if on else [],
                     "situacao": "pronto" if on else ("offline: transferências esperam ele voltar" if d.get("alvo")
@@ -478,7 +493,16 @@ def preparar_android_usb() -> list[str]:
 
 def laco_equipamentos(parar: threading.Event) -> None:
     ja = set()
+    ult = 0.0
     while not parar.is_set():
+        try:
+            _CACHE_EQ.update(lista=_sondar_dispositivos(config()), ts=time.time())
+        except Exception:  # noqa: BLE001
+            pass
+        if time.time() - ult < 300:
+            parar.wait(60)
+            continue
+        ult = time.time()
         for s in preparar_android_usb():
             if s not in ja:
                 ja.add(s)
