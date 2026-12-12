@@ -1,6 +1,6 @@
 {
  "schema": "dc.objetivos.v1",
- "atualizado": "2026-12-11",
+ "atualizado": "2026-12-12",
  "nota": "Objetivos persistentes do produto para o planejador aberto. Cada critério vira, no máximo, poucas tarefas verificáveis. Editar aqui muda o que as IAs locais desenvolvem; não exige Claude/Codex. 'ancoras' são asserções verdadeiras revisadas por humano/Claude, anexadas a todo teste gerado: o modelo planejador não consegue congelar um oráculo que as contradiga.",
  "pesos": {
   "ps4": 60,
@@ -592,6 +592,90 @@
    ],
    "ancoras": [
     "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import ps3_self_segmentos as m\\nimport struct\\ndef test_segmentos(tmp_path):\\n p=tmp_path/'x.self';e=bytearray(64);e[:7]=bytes([127])+b'ELF'+bytes([2,2,1]);struct.pack_into('>HH',e,54,56,1)\\n p.write_bytes(struct.pack('>4sIHHIQQ',b'SCE'+bytes(1),2,0,1,0,208,10)+struct.pack('>10Q',3,0,112,0,0,176,0,0,0,0)+e+struct.pack('>QQIIQ',208,10,2,0,1)+bytes(10))\\n assert m.listar(p,208)==[dict(offset=208,tamanho=10,compressao=2,flag_cifragem=1)]\\n with pytest.raises(ValueError):m.listar(p,207)\\n\"\n_ns = {}\nexec(compile(_src, '<oraculo importado test_m05_ps3_self_segmentos.py>', 'exec'), _ns)\n_f = _ns['test_segmentos']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})"
+   ]
+  },
+  {
+   "id": "PS4-NID",
+   "plataforma": "ps4",
+   "marco": 16,
+   "modulo": "dc/ps4/nid.py",
+   "contexto": [],
+   "funcao": "nid",
+   "descricao": "Resolução de imports PS4 por NID (base do carregador x86-64 compartilhado por todos os jogos PS4). nid(nome: str) -> str: SHA-1 de nome.encode() + SALT (16 bytes, hex 518d64a635ded8c1e6b039b1c3e55230); pega os 8 primeiros bytes do digest, INVERTE a ordem, codifica em base64 com alfabeto A-Z a-z 0-9 '+' '-' e devolve os 11 primeiros caracteres. decodificar(simbolo: str) -> dict: símbolo de import 'NID#L#M' -> {'nid','biblioteca','modulo'}, L e M em base 64 no mesmo alfabeto (A=0 ... '-'=63, mais significativo primeiro). resolver(simbolos, nomes) -> dict simbolo -> nome conhecido ou None.",
+   "criterios": [
+    "nid() reproduz NIDs reais extraídos do runtime bbport (clock_gettime, msync, __progname, __pthread_cxa_finalize)",
+    "nid('') ou não-str levanta ValueError",
+    "decodificar('lLMT9vJAck0#A#B') == {'nid':'lLMT9vJAck0','biblioteca':0,'modulo':1}; 'BA' vale 64; formato inválido levanta ValueError",
+    "resolver(['lLMT9vJAck0#A#A','AAAAAAAAAAA#A#A'], ['clock_gettime','msync']) mapeia o primeiro a 'clock_gettime' e o segundo a None"
+   ],
+   "ancoras": [
+    "assert nid('clock_gettime') == 'lLMT9vJAck0'\nassert nid('msync') == 'tZY4+SZNFhA'\nassert nid('__progname') == 'djxxOmW6-aw'\nassert nid('__pthread_cxa_finalize') == 'kbw4UHHSYy0'",
+    "with pytest.raises(ValueError):\n    nid('')\nwith pytest.raises(ValueError):\n    nid(None)",
+    "from dc.ps4.nid import decodificar\nassert decodificar('lLMT9vJAck0#A#B') == {'nid': 'lLMT9vJAck0', 'biblioteca': 0, 'modulo': 1}\nassert decodificar('lLMT9vJAck0#BA#-')['biblioteca'] == 64 and decodificar('lLMT9vJAck0#BA#-')['modulo'] == 63\nfor ruim in ('lLMT9vJAck0', 'curto#A#A', 'lLMT9vJAck0#A', 'lLMT9vJAck0#A#*'):\n    with pytest.raises(ValueError):\n        decodificar(ruim)",
+    "from dc.ps4.nid import resolver\nr = resolver(['lLMT9vJAck0#A#A', 'AAAAAAAAAAA#A#A'], ['clock_gettime', 'msync'])\nassert r == {'lLMT9vJAck0#A#A': 'clock_gettime', 'AAAAAAAAAAA#A#A': None}"
+   ]
+  },
+  {
+   "id": "PS4-RELOC-SIMB",
+   "plataforma": "ps4",
+   "marco": 16,
+   "modulo": "dc/ps4/relocar.py",
+   "contexto": [
+    "dc/ps4_elf_map_local.py"
+   ],
+   "funcao": "aplicar",
+   "descricao": "Relocações com símbolos para o carregador PS4 (amplia o que dc/ps4_elf_map_local.aplicar_relocacoes faz só para RELATIVE). aplicar(imagem: bytearray, base: int, relocs: list[dict], resolver) -> int (quantidade aplicada). Cada reloc: {'offset','tipo','simbolo'?,'addend'?}. Tipos x86-64: 8 RELATIVE = base+addend; 1 R_X86_64_64 = S+addend; 6 GLOB_DAT e 7 JUMP_SLOT = S (S = resolver(simbolo), None = não resolvido). Grava u64 little-endian. Valida TUDO antes de escrever: tipo desconhecido -> ValueError com o tipo; offset fora -> ValueError; símbolos não resolvidos -> LookupError listando todos os nomes; em qualquer erro a imagem fica intacta.",
+   "criterios": [
+    "RELATIVE e R_X86_64_64 gravam base+addend e S+addend em u64 little-endian e o retorno é o número aplicado",
+    "GLOB_DAT e JUMP_SLOT gravam S ignorando addend",
+    "símbolos não resolvidos levantam LookupError com todos os nomes e a imagem não muda (validação antes da escrita)",
+    "tipo desconhecido ou offset+8 além da imagem levantam ValueError"
+   ],
+   "ancoras": [
+    "import struct\nim = bytearray(32)\nn = aplicar(im, 0x400000, [{'offset': 0, 'tipo': 8, 'addend': 0x10}, {'offset': 8, 'tipo': 1, 'simbolo': 'f', 'addend': 4}], {'f': 0x7000}.get)\nassert n == 2\nassert struct.unpack_from('<QQ', im) == (0x400010, 0x7004)",
+    "import struct\nim = bytearray(16)\naplicar(im, 0, [{'offset': 0, 'tipo': 6, 'simbolo': 'g', 'addend': 99}, {'offset': 8, 'tipo': 7, 'simbolo': 'h', 'addend': 5}], {'g': 0x1111, 'h': 0x2222}.get)\nassert struct.unpack_from('<QQ', im) == (0x1111, 0x2222)",
+    "im = bytearray(24)\nwith pytest.raises(LookupError) as e:\n    aplicar(im, 0x1000, [{'offset': 0, 'tipo': 8, 'addend': 1}, {'offset': 8, 'tipo': 7, 'simbolo': 'zz'}, {'offset': 16, 'tipo': 1, 'simbolo': 'yy'}], {}.get)\nassert 'zz' in str(e.value) and 'yy' in str(e.value)\nassert im == bytearray(24)",
+    "im = bytearray(16)\nwith pytest.raises(ValueError, match='37'):\n    aplicar(im, 0, [{'offset': 0, 'tipo': 37}], {}.get)\nwith pytest.raises(ValueError):\n    aplicar(im, 0, [{'offset': 9, 'tipo': 8}], {}.get)\nassert im == bytearray(16)"
+   ]
+  },
+  {
+   "id": "DECK-ATALHO-EXP",
+   "plataforma": "ps4",
+   "marco": 17,
+   "modulo": "dc/deck_experimental.py",
+   "contexto": [
+    "dc/vdf.py"
+   ],
+   "funcao": "atalho",
+   "descricao": "Atalho independente no Gaming Mode para builds experimentais da fábrica. atalho(nome, exe, perfil) -> dict de entrada de shortcuts.vdf: 'Exe' = exe entre aspas duplas; 'StartDir' = diretório do exe entre aspas; 'appid' = dc.vdf.shortcut_appid(Exe_com_aspas, nome); 'AppName' = nome; 'tags' = [COLECAO] com COLECAO = 'COMMANDER — TESTES EXPERIMENTAIS' (constante do módulo); 'LaunchOptions' contém MANGOHUD=1, MANGOHUD_CONFIG=output_folder=<perfil>/bench,autostart_log=1, DC_LOG=<perfil>/runtime.log e termina em %command%. exe/perfil não absolutos ou com '..' e nome vazio levantam ValueError.",
+   "criterios": [
+    "Exe/StartDir entre aspas, appid igual a dc.vdf.shortcut_appid(Exe, nome) e tag da coleção COMMANDER — TESTES EXPERIMENTAIS",
+    "LaunchOptions com MangoHud (output_folder=<perfil>/bench, autostart_log=1), DC_LOG=<perfil>/runtime.log e terminando em %command%",
+    "caminhos relativos, com '..' ou nome vazio levantam ValueError"
+   ],
+   "ancoras": [
+    "from dc.vdf import shortcut_appid\nfrom dc.deck_experimental import COLECAO\na = atalho('GoW1 nativo', '/home/deck/x/ps2run', '/home/deck/p/gow1')\nassert a['Exe'] == '\"/home/deck/x/ps2run\"' and a['StartDir'] == '\"/home/deck/x\"'\nassert a['appid'] == shortcut_appid('\"/home/deck/x/ps2run\"', 'GoW1 nativo')\nassert COLECAO == 'COMMANDER — TESTES EXPERIMENTAIS' and a['tags'] == [COLECAO] and a['AppName'] == 'GoW1 nativo'",
+    "lo = atalho('B', '/r/bb', '/p/b')['LaunchOptions']\nassert 'MANGOHUD=1' in lo and 'output_folder=/p/b/bench' in lo and 'autostart_log=1' in lo\nassert 'DC_LOG=/p/b/runtime.log' in lo and lo.rstrip().endswith('%command%')",
+    "for args in (('A', 'r/bb', '/p'), ('A', '/r/../bb', '/p'), ('A', '/r/bb', 'p'), (' ', '/r/bb', '/p')):\n    with pytest.raises(ValueError):\n        atalho(*args)"
+   ]
+  },
+  {
+   "id": "PS3-PPU-FUNCOES",
+   "plataforma": "ps3",
+   "marco": 16,
+   "modulo": "dc/ps3/ppu_funcoes.py",
+   "contexto": [],
+   "funcao": "funcoes",
+   "descricao": "Descoberta de inícios de função em código PPU (big-endian) para a recompilação estática PS3. funcoes(codigo: bytes, base: int) -> list[int] ordenada e sem repetição: base + alvos de todo 'bl' relativo (opcode primário 18, AA=0, LK=1; deslocamento LI de 24 bits com sinal, <<2) que caem dentro de [base, base+len). 'b' sem link, 'bla' absoluto, 'bc' e alvos fora da região são ignorados. len não múltiplo de 4 -> ValueError.",
+   "criterios": [
+    "bl para frente e para trás (deslocamento negativo) viram inícios de função, junto com base",
+    "b sem link, bla absoluto, bclr/blr e alvos fora da região são ignorados; resultado ordenado sem repetição",
+    "tamanho não múltiplo de 4 levanta ValueError"
+   ],
+   "ancoras": [
+    "import struct\nc = struct.pack('>4I', 0x48000009, 0x60000000, 0x4BFFFFF9, 0x4E800020)\nassert funcoes(c, 0x10000) == [0x10000, 0x10008]",
+    "import struct\nc = struct.pack('>5I', 0x4800000C, 0x4800000B, 0x4E800020, 0x48001001, 0x4BFFFFF1)\nassert funcoes(c, 0x2000) == [0x2000]",
+    "with pytest.raises(ValueError):\n    funcoes(b'\\x00\\x00\\x00', 0)"
    ]
   }
  ]
