@@ -19,7 +19,10 @@ CADEIA = ["gemini:gemini-3.5-flash", "openrouter:nvidia/nemotron-3-ultra-550b-a5
           "openrouter:google/gemma-4-31b-it:free", "openrouter:openrouter/free"]
 # Genérico (o repositório é público: nada de dado real aqui). Termos do dono ficam só no PC, um por linha, em
 # ~/.config/deck-commander/termos_privados.txt.
-_PROIBIDO = re.compile(r"[A-Za-z]:\\+Users\\+|/home/[a-z_][\w-]*/|[\w.+-]+@[\w-]+\.[\w.]+|"
+# e-mail: decorador Python escapado ("\\n@pytest.mark.parametrize") NÃO é e-mail — o falso positivo bloqueou o
+# planejamento de 3 critérios em 13/12 (6 "recusas" cada, sem nenhuma inferência)
+_PROIBIDO = re.compile(r"[A-Za-z]:\\+Users\\+|/home/[a-z_][\w-]*/|"
+                       r"[\w.+-]+@(?!(?:pytest|functools|dataclasses|contextlib|typing|abc|unittest|staticmethod|classmethod|property)\b)[\w-]+\.[\w.]+|"
                        r"\(?\b\d{2}\)?\s?9\d{4}-?\d{4}\b|\x00", re.I)  # \x00 = byte nulo real (binário), não o texto
 
 

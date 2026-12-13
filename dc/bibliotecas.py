@@ -420,6 +420,12 @@ def _pesq_equipamento(paths, b: dict, termo: str) -> list[dict]:
 
 
 def _pesq_telegram(paths, b: dict, termo: str) -> list[dict]:
+    from . import catalogo_downloads as CD, telegram_catalogo as TC
+    proprios = TC.inventario_da_biblioteca(paths, b)
+    if proprios:  # a fonte tem catálogo próprio importado: pesquisa nele, sem mandar mensagem ao bot
+        k = CD._key(termo or "")
+        return [{"titulo": it["titulo"], "plataforma": it["console"], "bytes": it["size"]}
+                for _, it in proprios if k in CD._key(it["titulo"]) or any(k in CD._key(a) for a in it.get("aliases", []))]
     if not b.get("conversa"):
         raise ValueError("conversa não informada")
     with _trava("tg:" + b["conversa"]):

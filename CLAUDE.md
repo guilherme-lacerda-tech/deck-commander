@@ -1,5 +1,12 @@
 # Deck Commander — adaptador Claude Code
 
+> **Diretriz permanente de uso pessoal (13/12/2026, ordem do proprietário):** o Deck Commander é de uso
+> pessoal. Priorize funcionar, simplicidade e autonomia; sem cadastros redundantes, confirmações repetidas,
+> preenchimento manual do que a fonte fornece, dependência obrigatória de catálogo específico ou bloqueio por
+> dado desatualizado. Mantenha só integridade, proteção de dados, credenciais, isolamento dos aparelhos,
+> procedência autorizada e rollback; risco não crítico = avisar e seguir. Texto completo:
+> `docs/DIRETRIZ_USO_PESSOAL.md`. Vale para Claude, Codex, IAs locais e Empresa Virtual.
+
 A Empresa Virtual é independente de fornecedor. Antes de qualquer operação,
 leia `AGENTS.md`, `config/empresa/perfis.json` e o estado persistido pela API
 `dc.empresa_virtual`. O catálogo, tarefas, evidências, checkpoints e auditoria

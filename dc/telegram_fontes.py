@@ -155,6 +155,34 @@ async def _entrega_dinamica(cli, entity, fonte, item, target, espera_s=45):
     return False
 
 
+async def _catalogo_dinamico(cli, entity, d, target, espera_s=60):
+    """Pede o catálogo próprio ao bot cadastrado e grava o primeiro documento JSON dele (validado depois)."""
+    from . import telegram_inventario as TI
+    import tempfile
+    if not getattr(entity, "bot", False) or str(getattr(entity, "id", "")) != d["conversa"]:
+        raise ValueError("fonte do catálogo não é o bot cadastrado")
+    enviada = await cli.send_message(entity, d["comando_catalogo"])
+    fim = time.monotonic() + espera_s
+    vistos = set()
+    while time.monotonic() < fim:
+        for msg in await cli.get_messages(entity, min_id=enviada.id, limit=20):
+            if (msg.id <= enviada.id or msg.id in vistos or msg.out
+                    or getattr(msg, "sender_id", None) != entity.id):
+                continue
+            vistos.add(msg.id)
+            if not msg.document or not 0 < (msg.file.size or 0) <= TI.MAX_DOC:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+                local = Path(tmp) / "catalogo.json"
+                await cli.download_media(msg, file=str(local))
+                if local.is_file() and 0 < local.stat().st_size <= TI.MAX_DOC:
+                    local.replace(target)
+                    return True
+        await asyncio.sleep(1)
+    return False
+
+
 async def _executar(paths, op: str, d: dict) -> dict:
     from telethon import errors
     if op == "configurar":
@@ -236,6 +264,15 @@ async def _executar(paths, op: str, d: dict) -> dict:
                 ok = await _guardar_descritor(cli, msg, target, fonte, item)
             if not ok:
                 return {"ok": False, "erro": "descritor verificado não recebido"}
+            return {"ok": True}
+        if op == "catalogo_distribuidor":
+            from . import telegram_inventario as TI
+            dist, _b = TI._distribuidor(paths, str(d.get("id") or ""))
+            if dist["conversa"].lower() not in _cadastradas(paths):
+                return {"ok": False, "erro": "conversa não cadastrada"}
+            entity = await cli.get_entity(_peer(dist["conversa"]))
+            if not await _catalogo_dinamico(cli, entity, dist, TI.recebido_path(paths, dist["id"])):
+                return {"ok": False, "erro": "o bot não enviou o catálogo (documento JSON)"}
             return {"ok": True}
         conversa = str(d.get("conversa") or "").lstrip("@")
         if op == "sugerir":

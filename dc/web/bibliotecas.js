@@ -47,14 +47,16 @@ async function bibliotecasTela(){
       ${[['mensagem','ID da mensagem'],['comando','Comando revisado'],['catalogo_id','ID no catálogo'],['torrent_sha256','SHA-256 do descritor'],['info_sha1','Infohash']].map(([k,t])=>`<label>${t}<input id="e-${k}" value="${esc(bib.entregaForm[k]??'')}"></label>`).join('')}
       </div><button data-e="salvar">Salvar entrega</button><button data-e="cancelar">Cancelar</button>`:''}
     <h3>Distribuidores (sem cadastrar cada jogo)</h3>
-    <p class="sub">Um bot seu, cadastrado uma vez, entrega qualquer edição das fontes autorizadas da plataforma dele. O Commander manda o comando abaixo trocando {catalogo_id} pelo ID da edição e confere o conteúdo pelo SHA-256 do catálogo antes de instalar.</p>
-    ${(bib.distribuidores||[]).map(x=>`<div class="cartao-b"><b>${esc(x.id)}</b> · ${esc(x.comando_modelo)}
+    <p class="sub">Um bot seu, cadastrado uma vez. Com o comando do catálogo, o Commander pede a lista de jogos ao próprio bot e importa sozinho (todo dia); sem ele, usa as edições autorizadas do Commander. Para baixar, manda o comando-modelo trocando {catalogo_id} pelo ID da edição e confere o SHA-256 antes de instalar.</p>
+    ${(bib.distribuidores||[]).map(x=>`<div class="cartao-b"><b>${esc(x.id)}</b> · ${esc(x.comando_modelo)}${x.catalogo?` · catálogo ${esc(x.comando_catalogo)}: ${x.catalogo.total||0} jogos${x.catalogo.recusados?` (${x.catalogo.recusados} recusados)`:''}${x.catalogo.erro?` · aviso: ${esc(x.catalogo.erro)}`:''}
+      <button data-e="importar_catalogo" data-id="${esc(x.id)}">Atualizar catálogo</button>`:''}
       <button data-e="remover_distribuidor" data-id="${esc(x.id)}">Remover</button></div>`).join('')}
     <div class="grid2">
       <label>ID do distribuidor<input id="d-id" placeholder="meubot"></label>
       <label>Biblioteca<select id="d-biblioteca">${opt([['','Escolha'],...d.bibliotecas.filter(x=>x.tipo==='telegram'&&x.ativa!==false).map(x=>[x.id,x.nome])],'')}</select></label>
       <label>ID numérico do bot<input id="d-conversa" inputmode="numeric"></label>
       <label>Comando-modelo<input id="d-comando_modelo" value="/get {catalogo_id}"></label>
+      <label>Comando do catálogo (opcional)<input id="d-comando_catalogo" placeholder="/catalogo"></label>
     </div><button data-e="salvar_distribuidor">Salvar distribuidor</button></section>`;
   let escolha=bib.conversas?`<section class="block"><h2>Escolha a conversa (${bib.conversas.length})</h2>
     <input id="c-filtro" placeholder="Filtrar pelo nome" value="${esc(bib.filtro)}" style="width:100%"><div class="lista-conv" id="lista-conv">${listaConv()}</div>
@@ -192,11 +194,14 @@ async function entregasAcao(a,id){
     body={acao:'salvar',id_original:bib.entregaForm.id||null,entrega:dados};
   }else if(a==='salvar_distribuidor'){
     const dados={};
-    for(const k of ['id','biblioteca','conversa','comando_modelo'])dados[k]=v('d-'+k).trim();
+    for(const k of ['id','biblioteca','conversa','comando_modelo','comando_catalogo'])dados[k]=v('d-'+k).trim();
+    if(dados.comando_catalogo&&!/^\/[A-Za-z][A-Za-z0-9_]{0,31}$/.test(dados.comando_catalogo))return toast('Comando do catálogo inválido');
     if(!/^[a-z0-9-]{1,40}$/.test(dados.id))return toast('ID do distribuidor inválido');
     if(!/^\d{5,20}$/.test(dados.conversa))return toast('Informe o ID numérico do bot');
     if(!/^\/[A-Za-z][A-Za-z0-9_]{0,31}( \{catalogo_id\})?$/.test(dados.comando_modelo))return toast('Comando-modelo inválido');
     body={acao:'salvar_distribuidor',distribuidor:dados};
+  }else if(a==='importar_catalogo'){
+    body={acao:'importar_catalogo',id};
   }else if(a==='remover_distribuidor'){
     if(!confirm('Remover distribuidor?'))return;
     body={acao:'remover_distribuidor',id};
@@ -209,6 +214,7 @@ async function entregasAcao(a,id){
     const r=await (body?api('/telegram/entregas',{method:'POST',body}):api('/telegram/entregas'));
     if(!r?.ok)return toast(r?.erro||'Falha na operação');
     bib.entregas=r.entregas||[];bib.distribuidores=r.distribuidores||[];
+    if(r.importacao)toast(r.importacao.ok?`Catálogo importado: ${r.importacao.total} jogos${r.importacao.recusados?`, ${r.importacao.recusados} recusados`:''}.`:`Distribuidor salvo; catálogo não importado agora (${r.importacao.erro||'falha'}). Tento de novo sozinho.`);
     if(body)bib.entregaForm=null;
   }catch(e){return toast(e.message||'Falha na operação')}
   finally{bib.ocupado=''}

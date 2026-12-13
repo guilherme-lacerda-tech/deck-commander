@@ -82,9 +82,31 @@ def _dep_publicada(etapa: str, concluidas: dict, repo: Path, consumidor: Path | 
     return False
 
 
-def _base_suite(base: Path, repo: Path, rodar_suite) -> dict:
-    """Falhas da suíte no HEAD atual (antes do candidato), em cache por commit: só falha NOVA barra."""
-    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+def _suite_no_commit(base: Path, repo: Path, head: str, rodar_suite, extra: dict[str, bytes] | None = None) -> dict:
+    """Suíte numa cópia do commit `head` (git archive) + `extra` (saída do candidato). Base e candidato rodam
+    sobre o MESMO commit e o MESMO conjunto de testes: oráculo novo que o planejador commitar durante a
+    validação não vira falsa regressão do candidato (13/12: 3 recusas falsas), e edições não commitadas de
+    outras sessões no repositório de trabalho não entram em nenhum dos dois lados."""
+    copia = base / "estado" / ("suite-candidato" if extra else "suite-head")
+    shutil.rmtree(copia, ignore_errors=True)
+    copia.mkdir(parents=True)
+    tar = subprocess.run(["git", "-C", str(repo), "archive", "--format=tar", head], capture_output=True, check=True).stdout
+    import io, tarfile
+    with tarfile.open(fileobj=io.BytesIO(tar)) as tf:
+        tf.extractall(copia, filter="data")
+    for rel_p, dados in (extra or {}).items():
+        alvo = copia / rel_p
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        alvo.write_bytes(dados)
+    try:
+        return rodar_suite(copia)
+    finally:
+        shutil.rmtree(copia, ignore_errors=True)
+
+
+def _base_suite(base: Path, repo: Path, rodar_suite, head: str | None = None) -> dict:
+    """Falhas da suíte no commit `head` (antes do candidato), em cache por commit: só falha NOVA barra."""
+    head = head or _git(repo, "rev-parse", "HEAD").stdout.strip()
     p = base / "estado" / "suite-base.json"
     try:
         c = json.loads(p.read_text(encoding="utf-8"))
@@ -92,18 +114,8 @@ def _base_suite(base: Path, repo: Path, rodar_suite) -> dict:
             return c
     except (OSError, ValueError):
         pass
-    # roda numa cópia do HEAD (git archive): não mexe no repositório de trabalho nem em edições em curso
-    copia = base / "estado" / "suite-head"
-    shutil.rmtree(copia, ignore_errors=True)
-    copia.mkdir(parents=True)
-    tar = subprocess.run(["git", "-C", str(repo), "archive", "--format=tar", head], capture_output=True, check=True).stdout
-    import io, tarfile
-    with tarfile.open(fileobj=io.BytesIO(tar)) as tf:
-        tf.extractall(copia, filter="data")
-    try:
-        r = rodar_suite(copia)
-    finally:
-        shutil.rmtree(copia, ignore_errors=True)
+    # roda numa cópia do commit (git archive): não mexe no repositório de trabalho nem em edições em curso
+    r = _suite_no_commit(base, repo, head, rodar_suite)
     r["head"] = head
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
@@ -160,6 +172,7 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
         if mudou and float(mudou) > float(t.get("atualizado_em") or 0):
             rel.setdefault("superadas", []).append(t["etapa"])
             continue
+        head_validado = _git(repo, "rev-parse", "HEAD").stdout.strip()  # base e candidato: este commit
         destino = repo / orc["saida"]
         anterior = destino.read_bytes() if destino.exists() else None
         destino.parent.mkdir(parents=True, exist_ok=True)
@@ -170,8 +183,8 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
             motivo = "oráculo da tarefa falhou"
         depois = None
         if motivo is None and rodar_suite is not False:
-            antes = _base_suite(base, repo, rodar_suite)
-            depois = rodar_suite(repo)
+            antes = _base_suite(base, repo, rodar_suite, head_validado)
+            depois = _suite_no_commit(base, repo, head_validado, rodar_suite, {orc["saida"]: conteudo})
             novas = sorted(set(depois["falhas"]) - set(antes["falhas"]))
             if not depois["completo"] or novas:
                 motivo = "suíte completa: " + (", ".join(novas[:6]) if novas else "não terminou: " + depois["resumo"][-200:])
@@ -182,10 +195,11 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
                 _git(repo, "add", "tests/oraculos_pendentes.txt")
             if _git(repo, "diff", "--cached", "--quiet", check=False).returncode == 0:
                 continue  # conteúdo já publicado (diferença só de fim de linha)
-            _git(repo, "commit", "-q", "-m",
-                 f"Publica {t['etapa']} ({'implementação ChatGPT' if t.get('worker') == 'chatgpt-impl' else 'IA local ' + str(orc.get('modelo'))}, oráculo {orc['oraculo']})")
+            autor = autor_da_tarefa(t)
+            _git(repo, "commit", "-q", "-m", mensagem_publicacao(t, orc, autor))
             rel["publicadas"].append(t["etapa"])
-            if depois is not None:  # o "depois" já é a base do novo HEAD: não roda 2x
+            pai = _git(repo, "rev-parse", "HEAD~1", check=False).stdout.strip()
+            if depois is not None and pai == head_validado:  # "depois" só é a base do novo HEAD sem commit no meio
                 (base / "estado" / "suite-base.json").write_text(json.dumps(
                     {**depois, "head": _git(repo, "rev-parse", "HEAD").stdout.strip()}, ensure_ascii=False), encoding="utf-8")
             rel["publicadas_saidas"].append(orc["saida"])
@@ -257,6 +271,30 @@ def publicar(base: Path, repo: Path, slots: dict[str, Path], fila, rodar_oraculo
             fila.retomar(paths, t["id"])
             rel["retomadas"].append(t["etapa"])
     return rel
+
+
+AUTORES = {"chatgpt": "ChatGPT", "codex": "Codex", "claude": "Claude"}
+
+
+def autor_da_tarefa(t: dict) -> str | None:
+    """IA paga/externa que produziu a implementação (None = IA local ou nuvem gratuita do worker)."""
+    a = t.get("autor_impl")
+    if a in AUTORES:
+        return a
+    w = t.get("worker") or ""
+    if w == "chatgpt-impl":
+        return "chatgpt"
+    if w.startswith("impl-") and w[5:] in AUTORES:
+        return w[5:]
+    return None
+
+
+def mensagem_publicacao(t: dict, orc: dict, autor: str | None) -> str:
+    """Assunto "Publica <etapa> (<quem>, oráculo ...)" (formato lido pela governança e pelo painel)
+    + trailer Implementado-por com a IA real."""
+    quem = f"implementação {AUTORES[autor]}" if autor else f"IA local {orc.get('modelo')}"
+    return (f"Publica {t['etapa']} ({quem}, oráculo {orc['oraculo']})\n\n"
+            f"Implementado-por: {autor or orc.get('modelo')}")
 
 
 def _ponte(velha: str, nova: str, modulo: str) -> str:

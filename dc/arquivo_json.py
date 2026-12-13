@@ -23,12 +23,20 @@ def gravar(p: Path, dados) -> None:
     tmp = p.with_name(p.name + f".{os.getpid()}.{threading.get_ident()}.tmp")  # único por thread
     tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), "utf-8")
     # Windows: a troca falha com "Acesso negado" se outro processo está lendo o destino naquele instante
-    # (derrubou o worker em 05/12). Tenta de novo por até ~2 s antes de desistir.
-    for tentativa in range(20):
+    # (derrubou o worker em 05/12 e o integrador em 13/12). Tenta de novo por até ~30 s antes de desistir;
+    # se desistir, apaga o temporário (sobras de 2,3 MB ficavam na pasta da fila).
+    limite = time.monotonic() + 30
+    pausa = 0.05
+    while True:
         try:
             os.replace(tmp, p)
             return
         except PermissionError:
-            if tentativa == 19:
+            if time.monotonic() >= limite:
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
                 raise
-            time.sleep(0.1)
+            time.sleep(pausa)
+            pausa = min(pausa * 1.5, 0.5)

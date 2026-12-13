@@ -100,7 +100,9 @@ def situacao(base: Path, rows: list[dict] | None = None) -> dict:
             todas = [t for t in rows if t.get("projeto") == PROJETO and t.get("etapa", "").startswith(et + "-v")]
             mine = [t for t in todas if t["estado"] != fila.CANCELADA]  # cancelada não prende o critério
             planos = sum(1 for e in ev if e.get("etapa") == et and e.get("tipo") == "plano_enfileirado")
-            recusas = sum(1 for e in ev if e.get("etapa") == et and e.get("tipo") == "plano_recusado")
+            # recusa da guarda de privacidade (prompt não saiu do PC, 0 s, nenhuma inferência) não é recusa do plano
+            recusas = sum(1 for e in ev if e.get("etapa") == et and e.get("tipo") == "plano_recusado"
+                          and "dado pessoal" not in (e.get("motivo") or ""))
             ja = any(e.get("etapa") == et and e.get("tipo") == "criterio_ja_atendido" for e in ev)
             barrado = any(e.get("etapa") == et and e.get("tipo") == "criterio_bloqueado" for e in ev)
             if ja or any(t["estado"] == fila.CONCLUIDA for t in mine):

@@ -1,5 +1,12 @@
 # Continuidade do Deck Commander
 
+> **Diretriz permanente de uso pessoal (13/12/2026, ordem do proprietário):** o Deck Commander é de uso
+> pessoal. Priorize funcionar, simplicidade e autonomia; sem cadastros redundantes, confirmações repetidas,
+> preenchimento manual do que a fonte fornece, dependência obrigatória de catálogo específico ou bloqueio por
+> dado desatualizado. Mantenha só integridade, proteção de dados, credenciais, isolamento dos aparelhos,
+> procedência autorizada e rollback; risco não crítico = avisar e seguir. Texto completo:
+> `docs/DIRETRIZ_USO_PESSOAL.md`. Vale para Claude, Codex, IAs locais e Empresa Virtual.
+
 > **Coordenação Codex ↔ Claude (12/12/2026, ordem do proprietário):** o Codex
 > cuida de ports, runtimes, compilação e primeiros builds; o Claude cuida da
 > Empresa Virtual, CI, Commander Remaster e UX. Antes de editar arquivo

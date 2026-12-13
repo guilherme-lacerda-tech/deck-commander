@@ -97,11 +97,11 @@ def verificar(base: Path, agora: float | None = None, slots=("ollama", "ps4", "n
         for t in rows:
             if t["estado"] == fila.PENDENTE and (t.get("etapa") or "").startswith(b + "-v"):
                 try:
-                    fila.cancelar(paths, t["id"])
+                    fila.cancelar(paths, t["id"], f"cancelada pelo vigia: {n} reprovações em 24 h (repetição improdutiva)")
                     cancel.append(t["etapa"])
                 except ValueError:
                     pass
-        if n >= 12 and b.startswith("PLAN-"):
+        if n >= 8 and b.startswith("PLAN-"):  # eram 12: a recuperação já encerra antes a abordagem que repete a falha
             pa._registro(base, {"tipo": "criterio_bloqueado", "etapa": b,
                                 "motivo": f"vigia: {n} reprovações em 24 h sem aprovação; recursos liberados para outras frentes"})
             achar("repeticao_improdutiva", f"{b} bloqueado após {n} reprovações em 24 h (recursos liberados)", chave=f"rep-{b}", uma_vez=True)

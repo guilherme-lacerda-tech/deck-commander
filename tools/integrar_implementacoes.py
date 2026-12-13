@@ -64,6 +64,30 @@ def checar_codigo(fonte: str) -> list[str]:
     return probs
 
 
+def achados_novos(fonte: str, anterior: str | None) -> list[str]:
+    """Só o que a implementação ACRESCENTA: chamadas/imports que já existiam no arquivo do HEAD não barram
+    (13/12: 3 entregas corretas foram recusadas por subprocess/shutil/unlink pré-existentes no módulo)."""
+    novos = checar_codigo(fonte)
+    if anterior is None or any(p.startswith("sintaxe") for p in novos):
+        return novos
+    restantes = list(checar_codigo(anterior))
+    fica = []
+    for p in novos:
+        if p in restantes:
+            restantes.remove(p)
+        else:
+            fica.append(p)
+    return fica
+
+
+AUTORES = {"chatgpt": "ChatGPT", "codex": "Codex", "claude": "Claude"}
+
+
+def worker_de(autor: str) -> str:
+    """Quem produziu a implementação, gravado na tarefa (o portão põe no commit e a governança lê dali)."""
+    return "chatgpt-impl" if autor == "chatgpt" else f"impl-{autor}"
+
+
 def _git(cwd, *a, check=True):
     return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, check=check)
 
@@ -75,17 +99,23 @@ def _oraculo_padrao(cwd: Path, oraculo: str) -> tuple[bool, str]:
 
 
 def integrar(staging: Path, base: Path, repo: Path, fila, rodar_oraculo=_oraculo_padrao,
-             revisadas: dict[str, str] | None = None) -> dict:
-    """`revisadas`: etapa -> justificativa da revisão manual que libera os achados estáticos."""
+             revisadas: dict[str, str] | None = None, autor: str | None = None) -> dict:
+    """`revisadas`: etapa -> justificativa da revisão manual que libera os achados estáticos.
+    `autor`: IA que produziu o pacote (chatgpt, codex, claude); sem ele, lê implementacoes/AUTOR; padrão chatgpt."""
     revisadas = revisadas or {}
     paths = SimpleNamespace(state=base / "estado")
     rel = {"aceitas": [], "recusadas": {}, "puladas": {}, "liberadas_por_revisao": {}}
     raiz = staging / "implementacoes"
+    if autor is None:
+        autor_p = raiz / "AUTOR"
+        autor = autor_p.read_text(encoding="utf-8").strip().lower() if autor_p.is_file() else "chatgpt"
+    if autor not in AUTORES:
+        raise ValueError(f"autor desconhecido: {autor} (use {', '.join(AUTORES)})")
     candidatas = {}
     for pasta in sorted(p for p in raiz.iterdir() if p.is_dir()):
         arqs = [f for f in pasta.rglob("*") if f.is_file()]
         candidatas[pasta.name] = arqs
-    tarefas = fila._ler(paths)
+    tarefas = fila.listar(paths)
     por_base: dict[str, list[dict]] = {}
     for t in tarefas:
         por_base.setdefault(_base(t["etapa"]), []).append(t)
@@ -108,7 +138,9 @@ def integrar(staging: Path, base: Path, repo: Path, fila, rodar_oraculo=_oraculo
         if rels != [saida] or not saida.endswith(".py"):
             rel["recusadas"][etapa] = f"arquivos {rels} != saída {saida}"
             continue
-        probs = checar_codigo(arqs[0].read_text(encoding="utf-8"))
+        head_txt = _git(repo, "show", f"HEAD:{saida}", check=False)
+        probs = achados_novos(arqs[0].read_text(encoding="utf-8"),
+                              head_txt.stdout if head_txt.returncode == 0 else None)
         if probs and etapa in revisadas:
             rel["liberadas_por_revisao"][etapa] = {"achados": sorted(set(probs)), "revisao": revisadas[etapa]}
         elif probs:
@@ -150,46 +182,53 @@ def integrar(staging: Path, base: Path, repo: Path, fila, rodar_oraculo=_oraculo
         shutil.rmtree(tmp, ignore_errors=True)
 
     if rel["aceitas"]:
-        tarefas = fila._ler(paths)
         agora = time.time()
-        for etapa in list(rel["aceitas"]):
-            ts =[t for t in tarefas if _base(t["etapa"]) == etapa]
-            if any(t["estado"] in ("EM_EXECUCAO", "CONCLUIDA") for t in ts):
-                rel["aceitas"].remove(etapa)
-                rel["puladas"][etapa] = "mudou de estado durante a validação"
-                continue
-            alvo = max(ts, key=lambda t: t["criado_em"])
-            orc = alvo["orcamento"]
-            ap = base / "aprovados" / alvo["id"] / orc["saida"]
-            ap.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(raiz / etapa / orc["saida"], ap)
-            for t in ts:
-                if t is alvo:
-                    t.update(estado="CONCLUIDA", worker="chatgpt-impl", erro=None,
-                             lease_ate=None, atualizado_em=agora)
-                elif t["estado"] in ("PENDENTE", "PAUSADA"):
-                    t.update(estado="CANCELADA", atualizado_em=agora,
-                             erro="dispensada: implementação revisada aprovada no oráculo original")
-            with open(base / "metricas.jsonl", "a", encoding="utf-8") as m:
-                m.write(json.dumps({"ts": agora, "tipo": "ia_codigo", "equipamento": "nuvem",
-                                    "modelo": "chatgpt-impl", "backend": "pacote", "tarefa": alvo["id"],
-                                    "etapa": alvo["etapa"], "passou": True, "duracao_s": 0,
-                                    "inferencia_s": None, "tokens_saida": None,
-                                    "teste": orc["oraculo"]}, ensure_ascii=False) + "\n")
-        fila._gravar(paths, tarefas)
+        metricas = []
+
+        def marcar(tarefas):  # sob a trava da fila: um slot pode estar reservando no mesmo instante
+            for etapa in list(rel["aceitas"]):
+                ts = [t for t in tarefas if _base(t["etapa"]) == etapa]
+                if any(t["estado"] in ("EM_EXECUCAO", "CONCLUIDA") for t in ts):
+                    rel["aceitas"].remove(etapa)
+                    rel["puladas"][etapa] = "mudou de estado durante a validação"
+                    continue
+                alvo = max(ts, key=lambda t: t["criado_em"])
+                orc = alvo["orcamento"]
+                ap = base / "aprovados" / alvo["id"] / orc["saida"]
+                ap.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(raiz / etapa / orc["saida"], ap)
+                for t in ts:
+                    if t is alvo:
+                        t.update(estado="CONCLUIDA", worker=worker_de(autor), autor_impl=autor, erro=None,
+                                 lease_ate=None, atualizado_em=agora)
+                    elif t["estado"] in ("PENDENTE", "PAUSADA"):
+                        t.update(estado="CANCELADA", atualizado_em=agora,
+                                 erro="dispensada: implementação revisada aprovada no oráculo original")
+                metricas.append({"ts": agora, "tipo": "ia_codigo",
+                                 "equipamento": "nuvem" if autor == "chatgpt" else "pago",
+                                 "modelo": worker_de(autor), "backend": "pacote", "autor": autor, "tarefa": alvo["id"],
+                                 "etapa": alvo["etapa"], "passou": True, "duracao_s": 0,
+                                 "inferencia_s": None, "tokens_saida": None, "teste": orc["oraculo"]})
+
+        fila.atualizar(paths, marcar)
+        with open(base / "metricas.jsonl", "a", encoding="utf-8") as m:
+            for linha in metricas:
+                m.write(json.dumps(linha, ensure_ascii=False) + "\n")
     return rel
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("staging")
+    ap.add_argument("--autor", choices=sorted(AUTORES), default=None,
+                    help="IA que produziu as implementações (padrão: implementacoes/AUTOR ou chatgpt)")
     ap.add_argument("--revisado", action="append", default=[], metavar="ETAPA=JUSTIFICATIVA",
                     help="libera achados estáticos de uma etapa revisada manualmente")
     a = ap.parse_args(argv)
     revisadas = dict(r.split("=", 1) for r in a.revisado)
     sys.path.insert(0, str(REPO))
     from dc.native import fila
-    rel = integrar(Path(a.staging), BASE, REPO, fila, revisadas=revisadas)
+    rel = integrar(Path(a.staging), BASE, REPO, fila, revisadas=revisadas, autor=a.autor)
     print(json.dumps(rel, ensure_ascii=False, indent=1))
     return 0
 

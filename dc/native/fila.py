@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import functools
+import json
 import os
 import threading
 import time
@@ -22,6 +23,28 @@ _TRAVA = threading.RLock()
 _LOCAL = threading.local()
 
 
+# Espera pela trava entre PROCESSOS. LK_LOCK do msvcrt desiste após 10 tentativas de 1 s com
+# "OSError 36: Resource deadlock avoided" (derrubou slots e o publicador em 13/12 com 6 processos
+# disputando uma fila de 2,9 MB). Aqui: tentativas não bloqueantes com espera crescente, por até
+# TRAVA_ESPERA_S; só então um TimeoutError explícito (nunca o falso "deadlock").
+TRAVA_ESPERA_S = float(os.environ.get("DC_FILA_TRAVA_ESPERA_S", "600"))
+
+
+def _travar_arquivo(f, msvcrt, espera_s: float | None = None) -> None:
+    limite = time.monotonic() + (TRAVA_ESPERA_S if espera_s is None else espera_s)
+    pausa = 0.02
+    while True:
+        f.seek(0)
+        try:
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            return
+        except OSError:
+            if time.monotonic() >= limite:
+                raise TimeoutError(f"fila ocupada por outro processo há mais de {espera_s or TRAVA_ESPERA_S:.0f} s")
+            time.sleep(pausa)
+            pausa = min(pausa * 1.5, 0.5)
+
+
 def _serializado(fn):
     @functools.wraps(fn)
     def envolto(*a, **k):
@@ -36,8 +59,7 @@ def _serializado(fn):
                 f.seek(0, 2)
                 if f.tell() == 0:
                     f.write(b'0'); f.flush()
-                f.seek(0)
-                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                _travar_arquivo(f, msvcrt)
                 _LOCAL.dentro = True
                 try:
                     return fn(*a, **k)
@@ -52,7 +74,22 @@ def _arquivo(paths) -> Path:
 
 
 def _ler(paths) -> list[dict]:
-    return ler(_arquivo(paths), [])
+    """Fila inexistente = vazia. Fila existente mas ilegível naquele instante (troca atômica em curso no
+    Windows) NUNCA vira lista vazia: isso apagaria a fila inteira na gravação seguinte. Tenta de novo."""
+    p = _arquivo(paths)
+    limite = time.monotonic() + 30
+    while True:
+        if not p.exists():
+            return []
+        try:
+            dados = json.loads(p.read_text("utf-8"))
+            if isinstance(dados, list):
+                return dados
+            raise ValueError("fila não é uma lista")
+        except (OSError, ValueError):
+            if time.monotonic() >= limite:
+                raise
+            time.sleep(0.1)
 
 
 def _gravar(paths, tarefas: list[dict]) -> None:
@@ -120,9 +157,21 @@ def pedir(paths, projeto: str, edicao: str, etapa: str, *, prioridade: int = 0, 
     return tarefa
 
 
-@_serializado
 def listar(paths) -> list[dict]:
+    # sem trava entre processos: a gravação é atômica (temporário + os.replace), quem lê sempre vê uma
+    # fila inteira. Leitores eram a maior parte da disputa pela trava (painel, vigia, planejador, slots).
     return _ler(paths)
+
+
+@_serializado
+def atualizar(paths, fn) -> object:
+    """Leitura-modificação-gravação sob a trava da fila, para ferramentas externas (integrador, recuperação):
+    `fn(tarefas)` altera a lista no lugar e devolve o resultado. Antes elas usavam _ler/_gravar sem trava
+    e podiam desfazer, em silêncio, a reserva ou a conclusão feita por um slot no mesmo instante."""
+    tarefas = _ler(paths)
+    r = fn(tarefas)
+    _gravar(paths, tarefas)
+    return r
 
 
 def _tarefa(tarefas: list[dict], tarefa_id: str) -> dict:
@@ -232,11 +281,13 @@ def priorizar(paths, tarefa_id: str, prioridade: int) -> dict:
 
 
 @_serializado
-def cancelar(paths, tarefa_id: str) -> dict:
+def cancelar(paths, tarefa_id: str, motivo: str | None = None) -> dict:
     tarefas = _ler(paths); tarefa = _tarefa(tarefas, tarefa_id)
     if tarefa["estado"] == CONCLUIDA:
         raise ValueError("não é possível cancelar tarefa concluída")
     tarefa.update(estado=CANCELADA, worker=None, lease_ate=None, atualizado_em=time.time())
+    if motivo:
+        tarefa["erro"] = motivo
     _gravar(paths, tarefas); return tarefa
 
 

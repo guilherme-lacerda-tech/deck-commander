@@ -1,5 +1,6 @@
-"""Transporte alternativo de títulos distribuíveis do catálogo incorporado.
-Somente descritores verificados de catálogo incorporado, em conversa cadastrada.
+"""Transporte de títulos distribuíveis por bibliotecas Telegram cadastradas.
+Edições do catálogo autorizado do Commander ou do catálogo próprio da fonte (telegram_inventario), sempre em
+conversa cadastrada e com o conteúdo conferido pelo SHA-256 antes de instalar.
 O modo padrão lê mensagem fixa; o modo bot usa comando local previamente revisado
 para a entrada exata do catálogo. Nunca usa comandos vindos de resultados de busca.
 Não utiliza URLs, caminhos ou permissões enviados pelo cliente.
@@ -37,37 +38,70 @@ MODELO = re.compile(r"/[A-Za-z][A-Za-z0-9_]{0,31}( \{catalogo_id\})?")
 COMANDO = re.compile(r"/[A-Za-z][A-Za-z0-9_]{0,31}( [a-z0-9-]{1,100})?")
 
 
+def _base_distribuidor(paths, d):
+    """Verificações do cadastro do distribuidor (bot numérico, comandos revisados, biblioteca ativa da mesma conversa)."""
+    from . import bibliotecas as B, telegram_inventario as TI
+    if not isinstance(d.get("conversa"), str) or not re.fullmatch(r"\d{5,20}", d["conversa"]):
+        raise ValueError("distribuidor exige ID numérico de bot")
+    if not isinstance(d.get("comando_modelo"), str) or not MODELO.fullmatch(d["comando_modelo"]):
+        raise ValueError("comando-modelo inválido")
+    if "comando_catalogo" in d:
+        if not isinstance(d["comando_catalogo"], str) or not TI.COMANDO_CATALOGO.fullmatch(d["comando_catalogo"]):
+            raise ValueError("comando do catálogo inválido")
+    b = B.obter(paths, d.get("biblioteca", ""))
+    if not b or b.get("tipo") != "telegram" or not b.get("ativa", True) or b.get("conversa") != d["conversa"]:
+        raise ValueError("biblioteca não cadastrada ou alterada")
+    return b
+
+
 def _distribuidor(paths, ident, dists=None):
-    """Distribuidor = biblioteca Telegram cadastrada UMA vez com um comando-modelo revisado pelo dono. Vale para
-    qualquer edição autorizada (catálogo incorporado + fontes autorizadas importadas) da plataforma da biblioteca,
-    sem hashes do torrent por jogo: a âncora é o SHA-256 do conteúdo no catálogo, conferido antes de instalar."""
-    from . import bibliotecas as B, catalogo_downloads as CD
+    """Distribuidor = biblioteca Telegram cadastrada UMA vez com um comando-modelo revisado pelo dono, sem hashes do
+    torrent por jogo: a âncora é o SHA-256 do conteúdo, conferido antes de instalar. Com `comando_catalogo` vale o
+    catálogo próprio da fonte (telegram_inventario); sem ele, as edições autorizadas do Commander (incorporado +
+    fontes autorizadas importadas) da plataforma da biblioteca."""
+    from . import catalogo_downloads as CD, telegram_inventario as TI
     did, cat_id = ident.split(".", 1)
     ds = [d for d in (_dados(paths).get("distribuidores", []) if dists is None else dists)
           if isinstance(d, dict) and d.get("id") == did]
     if len(ds) != 1:
         raise ValueError("distribuidor inexistente ou duplicado")
     d = ds[0]
-    if not isinstance(d.get("conversa"), str) or not re.fullmatch(r"\d{5,20}", d["conversa"]):
-        raise ValueError("distribuidor exige ID numérico de bot")
-    if not isinstance(d.get("comando_modelo"), str) or not MODELO.fullmatch(d["comando_modelo"]):
-        raise ValueError("comando-modelo inválido")
+    b = _base_distribuidor(paths, d)
     comando = d["comando_modelo"].replace("{catalogo_id}", cat_id)
     if not COMANDO.fullmatch(comando):
         raise ValueError("comando de entrega inválido")
-    b = B.obter(paths, d.get("biblioteca", ""))
-    if not b or b.get("tipo") != "telegram" or not b.get("ativa", True) or b.get("conversa") != d["conversa"]:
-        raise ValueError("biblioteca não cadastrada ou alterada")
-    item = CD.item_por_id(paths, cat_id)
-    if not item:
-        raise ValueError("título não consta de fonte autorizada")
+    if TI.tem_catalogo(d):
+        item = TI.carregar(paths, d, b).get(cat_id)
+        if not item:
+            raise ValueError("título não consta do catálogo da fonte")
+    else:
+        item = CD.item_por_id(paths, cat_id)
+        if not item:
+            raise ValueError("título não consta de fonte autorizada")
     item = CD._validate(item)
     if item.get("archive_member") or b.get("plataforma") != item["console"]:
         raise ValueError("formato ou plataforma não suportado pelo transporte")
     fonte = {"id": ident, "biblioteca": d["biblioteca"], "conversa": d["conversa"], "modo": "bot", "comando": comando,
              "catalogo_id": cat_id, "torrent_sha256": None, "info_sha1": None, "distribuidor": did,
              "biblioteca_nome": b["nome"]}
-    return fonte, {k: v for k, v in item.items() if k not in ("fonte_id", "fonte")}
+    return fonte, {k: v for k, v in item.items() if k not in ("fonte_id", "fonte", "transporte")}
+
+
+def inventario_da_biblioteca(paths, biblioteca):
+    """Edições dos catálogos próprios dos distribuidores desta biblioteca: [(id do distribuidor, item)]."""
+    from . import telegram_inventario as TI
+    out = []
+    try:
+        for d in _dados(paths).get("distribuidores", []):
+            if isinstance(d, dict) and d.get("biblioteca") == biblioteca["id"] and TI.tem_catalogo(d):
+                try:
+                    b = _base_distribuidor(paths, d)
+                except (ValueError, KeyError, TypeError):
+                    continue
+                out += [(d["id"], item) for item in TI.carregar(paths, d, b).values()]
+    except (ValueError, OSError):
+        pass
+    return out
 
 
 def resolver(paths, ident, *, _entries=None):
@@ -143,8 +177,21 @@ def ofertas(paths, biblioteca, oferta):
                                 "fingerprint": fingerprint(fonte)})
             except (ValueError, OSError, KeyError, TypeError):
                 continue
+        chave = CD._key(oferta.get("titulo") or "")
+        proprios = [(did, it) for did, it in inventario_da_biblioteca(paths, biblioteca)
+                    if oferta.get("plataforma") == it["console"]
+                    and chave in {CD._key(t) for t in [it["titulo"], *it.get("aliases", [])]}]
+        for did, it in proprios:
+            try:
+                fonte, item = resolver(paths, f"{did}.{it['id']}")
+            except (ValueError, OSError, KeyError, TypeError):
+                continue
+            if all(o["id"] != fonte["id"] for o in out):
+                out.append({"id": fonte["id"], "titulo": item["titulo"], "plataforma": item["console"],
+                            "fingerprint": fingerprint(fonte)})
+        from . import telegram_inventario as TI
         for d in _dados(paths).get("distribuidores", []):
-            if not isinstance(d, dict) or d.get("biblioteca") != biblioteca["id"]:
+            if not isinstance(d, dict) or d.get("biblioteca") != biblioteca["id"] or TI.tem_catalogo(d):
                 continue
             for item in CD.pesquisar(paths, oferta.get("titulo") or "", oferta.get("plataforma")):
                 try:

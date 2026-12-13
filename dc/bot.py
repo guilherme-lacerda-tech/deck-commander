@@ -1393,11 +1393,15 @@ class Bot:
             threading.Thread(target=self._importar_autorizado, daemon=True).start()
 
     def _importar_autorizado(self) -> None:
-        from . import catalogo_autorizado
+        from . import catalogo_autorizado, telegram_inventario
         try:
             catalogo_autorizado.importar_se_preciso(self.paths)
         except Exception as e:  # noqa: BLE001
             self.log(f"catálogo autorizado: {type(e).__name__}")
+        try:  # catálogo próprio de cada bot distribuidor (uma vez por dia)
+            telegram_inventario.importar_se_preciso(self.paths)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"catálogo do Telegram: {type(e).__name__}")
 
     def notify_dispositivos(self) -> None:
         """Resultado das instalações em outros aparelhos (fila do RG505, feita pelo agente no PC)."""

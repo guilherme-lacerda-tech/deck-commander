@@ -143,10 +143,17 @@ def main() -> int:
     try:  # refações automáticas das falhas (troca de modelo, herda erro e código)
         from tools import recuperar_falhas
         rel = recuperar_falhas.main_silencioso()
-        if rel["criadas"] or rel["revisao"]:
+        if rel["criadas"] or rel["revisao"] or rel.get("paradas"):
             log(f"recuperacao {rel}")
     except Exception as e:
         log(f"recuperacao ERRO {e!r}")
+    try:  # último degrau: critério bloqueado -> Codex, só com crédito oficial disponível (destacado, não espera)
+        from tools import escalar_pago
+        rel_pago = escalar_pago.ciclo()
+        if rel_pago.get("estado") in ("lancado", "sem_credito"):
+            log(f"escalonamento pago {rel_pago}")
+    except Exception as e:
+        log(f"escalonamento pago ERRO {e!r}")
     try:  # implementações completas que aguardavam dependência (validadas no oráculo original)
         from tools import integrar_implementacoes
         rel_impl = integrar_implementacoes.tentar_pendentes()

@@ -41,14 +41,20 @@ def _ler(paths):
 def get_entregas(paths):
     try:
         d = _ler(paths)
-        return {"ok": True, "entregas": d["entregas"], "distribuidores": d["distribuidores"]}
+        return {"ok": True, "entregas": d["entregas"], "distribuidores": _com_resumo(paths, d["distribuidores"])}
     except (OSError, ValueError, TypeError):
         return {"ok": False, "erro": "Configuração de entregas ilegível ou inválida."}
+
+
+def _com_resumo(paths, dists):
+    from . import telegram_inventario as TI
+    return [dict(d, catalogo=TI.resumo(paths, d)) if TI.tem_catalogo(d) else d for d in dists]
 
 
 def post_entregas(paths, corpo):
     if not isinstance(corpo, dict):
         return {"ok": False, "erro": "Pedido inválido."}
+    importar = None
     try:
         with OperationLock(paths.state / "telegram-entregas.lock", "tg-config", "telegram", timeout=10):
             data = _ler(paths)
@@ -79,20 +85,31 @@ def post_entregas(paths, corpo):
                 data["entregas"] = [x for x in entries if x["id"] != ident] + [candidate]
             elif acao == "salvar_distribuidor":
                 raw = corpo.get("distribuidor")
-                if not isinstance(raw, dict) or set(raw) - {"id", "biblioteca", "conversa", "comando_modelo"}:
+                if not isinstance(raw, dict) or set(raw) - {"id", "biblioteca", "conversa", "comando_modelo",
+                                                            "comando_catalogo"}:
                     raise ValueError("Distribuidor inválido.")
+                raw = {k: v for k, v in raw.items() if not (k == "comando_catalogo" and not v)}
                 ident = raw.get("id")
                 if not isinstance(ident, str) or not re.fullmatch(r"[a-z0-9-]{1,40}", ident):
                     raise ValueError("ID do distribuidor inválido.")
-                # mesma validação da execução, com um item autorizado qualquer da plataforma da biblioteca
-                from . import bibliotecas as B, catalogo_downloads as CD
-                b = B.obter(paths, raw.get("biblioteca", "")) or {}
-                amostra = next((i for i in CD.autorizados(paths).values()
-                                if i["console"] == b.get("plataforma") and not i.get("archive_member")), None)
-                if not amostra:
-                    raise ValueError("Nenhuma edição autorizada da plataforma desta biblioteca.")
-                TC._distribuidor(paths, f"{ident}.{amostra['id']}", dists=[raw])
+                TC._base_distribuidor(paths, raw)  # mesma validação da execução
+                if not raw.get("comando_catalogo"):
+                    # sem catálogo próprio: precisa haver edição autorizada do Commander na plataforma
+                    from . import bibliotecas as B, catalogo_downloads as CD
+                    b = B.obter(paths, raw.get("biblioteca", "")) or {}
+                    amostra = next((i for i in CD.autorizados(paths).values()
+                                    if i["console"] == b.get("plataforma") and not i.get("archive_member")), None)
+                    if not amostra:
+                        raise ValueError("Nenhuma edição autorizada da plataforma desta biblioteca: informe o "
+                                         "comando do catálogo do bot.")
+                    TC._distribuidor(paths, f"{ident}.{amostra['id']}", dists=[raw])
                 data["distribuidores"] = [x for x in data["distribuidores"] if x["id"] != ident] + [dict(raw)]
+                importar = ident if raw.get("comando_catalogo") else None
+            elif acao == "importar_catalogo":
+                ident = corpo.get("id")
+                if not any(x["id"] == ident and x.get("comando_catalogo") for x in data["distribuidores"]):
+                    raise ValueError("Distribuidor sem catálogo próprio.")
+                importar = ident
             elif acao == "remover_distribuidor":
                 ident = corpo.get("id")
                 if not any(x["id"] == ident for x in data["distribuidores"]):
@@ -105,8 +122,17 @@ def post_entregas(paths, corpo):
                 data["entregas"] = [x for x in entries if x["id"] != ident]
             else:
                 raise ValueError("Ação desconhecida.")
-            gravar(_arq(paths), data)
-            return {"ok": True, "entregas": data["entregas"], "distribuidores": data["distribuidores"]}
+            if acao != "importar_catalogo":
+                gravar(_arq(paths), data)
+        r = {"ok": True, "entregas": data["entregas"], "distribuidores": _com_resumo(paths, data["distribuidores"])}
+        if importar:  # importa já o catálogo da fonte (fora da trava da configuração; demora o tempo do bot)
+            from . import telegram_inventario as TI
+            try:
+                r["importacao"] = TI.importar(paths, importar)
+            except (ValueError, OSError) as e:
+                r["importacao"] = {"ok": False, "erro": str(e)[:200] if type(e) is ValueError else "falha ao importar"}
+            r["distribuidores"] = _com_resumo(paths, data["distribuidores"])
+        return r
     except (ValueError, TypeError, KeyError, OSError) as exc:
         # Não devolver caminhos locais ou dados de exceções de sistema.
         return {"ok": False, "erro": str(exc)[:240] if type(exc) is ValueError else "Não foi possível atualizar as entregas."}

@@ -58,3 +58,25 @@ O bot do Deck (agente autorizado) roda as 9 jornadas (`dc/qa_jornadas.py`) a cad
 módulo/função e testes; os testes só valem se FALHAREM hoje no sandbox (reproduzem a falha) e a regressão do módulo
 passar. Daí segue o fluxo normal (implementação isolada → portão → publicação) e a próxima rodada no Deck revalida.
 Se o Deck estiver reservado (jogo em teste), só a rodada física espera; o resto continua.
+
+## Escalonamento, recuperação e autoria (correções de 13/12/2026)
+
+- **Escada de escalonamento** (`tools/recuperar_falhas.py`): cada falha tem causa classificada (infraestrutura,
+  privacidade, interface, asserção, sintaxe, tempo). Infraestrutura/privacidade não gastam rodada; privacidade tira
+  a nuvem da rota. A mesma falha (mesmo teste + mesma exceção) em 3 rodadas com 2+ modelos encerra a abordagem e a
+  etapa vai à revisão -> replanejamento. Refação tem 2 tentativas (eram 4). O vigia bloqueia com 8 reprovações em
+  24 h (eram 12) e registra o motivo no cancelamento; refação cancelada nunca fica órfã.
+- **Último degrau — IA paga** (`tools/escalar_pago.py`, chamado pelo supervisor): critério bloqueado vai ao Codex
+  só com cota oficial recente (governança), sessão < 75 % e semana < 90 %, 1 execução por vez, no máximo 1 a cada
+  3 h e 2 vezes por critério. Worktree isolado; a entrega passa pelo oráculo original (integrador) e pela suíte
+  completa (portão). Evidências em `<base>/escalonamento_pago/`.
+- **Paradas**: tarefa PAUSADA há mais de 6 h, sem drenagem e sem dependência pendente, volta para a fila;
+  pendente para slot inexistente é reatribuída.
+- **Portão**: linha de base e candidato rodam na MESMA cópia do commit (git archive); oráculo novo commitado
+  durante a validação, ou edição não commitada de outra sessão, não vira falsa regressão.
+- **Fila**: trava entre processos com espera de até 10 min (não mais o "Resource deadlock avoided" do msvcrt em
+  10 s); leitura sem trava (gravação atômica); leitura momentaneamente bloqueada nunca vira fila vazia;
+  ferramentas externas usam `fila.atualizar(paths, fn)`.
+- **Autoria**: `tools/integrar_implementacoes.py --autor chatgpt|codex|claude` (ou arquivo `implementacoes/AUTOR`);
+  o commit do portão diz "implementação Codex/ChatGPT/Claude" ou "IA local <modelo>" + trailer `Implementado-por:`.
+  A checagem estática barra só chamadas proibidas que a implementação ACRESCENTA.
