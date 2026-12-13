@@ -39,3 +39,62 @@ Nenhum código, token ou sessão nova; nenhum bot alterado; nada baixado dos bot
   só para descoberta (pesquisa, ficha, ranking). A cadeia automática (arquivo → qBittorrent → instalação →
   destino) vale para fontes com autorização verificável: o catálogo verificado, o distribuidor próprio e as pastas e
   equipamentos do dono.
+
+---
+
+# Tarde de 13/12: download real, NSW, sessão persistente e pesquisa
+
+## Download real ponta a ponta (conteúdo autorizado; commit da6c1cf, publicado 3495d20)
+Fonte autorizada: o **próprio bot do Commander** passou a distribuir o acervo autorizado (homebrew com licença
+verificada do catálogo `CD.autorizados`) com `/acervo`, `/distribuir` (torrent v1 com *web seed* BEP19 apontando
+para a URL oficial) e `/distribuirarq` (o arquivo, ≤ 49 MB). Não criei bot nem canal novo. Os bots de terceiros
+continuam só como descoberta.
+
+| Passo | Blocktrap (torrent) | Bridge Racer (arquivo direto) |
+|---|---|---|
+| pesquisa real no Telegram | `Airball` e `Blocktrap` → ofertas `acervo-torrent`/`acervo-arquivo` | idem |
+| pedido ao bot e recebimento | `.torrent` validado (v1, um arquivo, nome/tamanho) | documento com SHA-256 do item conferido |
+| qBittorrent | tag `dc-telegram-verificado`, baixou pelo web seed, stalledUP | não se aplica |
+| plataforma e biblioteca | GBA, `rom_instalada` ok | GBA, `rom_instalada` ok |
+| destino | Deck, op `b59923770f32`, ~2 min | **PC**, op `fc5386d4554f` |
+| entrega | `/home/deck/Emulation/roms/gba/Blocktrap/` | `D:\Nova pasta\Jogos\Deck Commander\Bridge Racer.gba` |
+
+SHA-256 do Bridge Racer no Deck e no PC: `1b0eacfc…d681` (iguais). A entrega ao PC usa a camada compartilhada
+(API do agente de arquivos, a mesma do Bloodborne do Codex); a fila antiga `dc/transferir` estava desativada e
+apontava para `C:\dev\deck-commander`.
+
+## Bot NSW (11º bot)
+- Causa: o título "NSW Torrent Library" não era reconhecido como Switch (a abreviação "NSW" não existia), então caía
+  em "outras" na descoberta. Corrigido com `ABREVIACOES` (commit 8b4d52b).
+- Cadastrado no Deck em 13/12 15:45 (`Switch_library_bot`, id `8c5ff9459a`, backup `bibliotecas.json.antes-nsw-*`).
+- O formato real é diferente ("Tamanho: 2.66 GB" e "Download: /download411 /cover411" em linhas próprias;
+  "Torrents encontrados para você: 13"). Antes do ajuste: 0 itens; ajuste no commit ef2c0e9, com teste usando o
+  texto real. Tag `[🇧🇷MOD]` vira idioma "Português (BR)" com `traducao_fas`.
+- `NSWTL.INFO` (`little_bastrd_bot`) aparece na descoberta, mas não é biblioteca de pesquisa; ficou de fora.
+- A arquitetura não tem limite de bots: qualquer conversa cadastrada entra na pesquisa.
+
+## Sessão persistente (commit c931839, publicado 02d5141)
+Medição real no Deck (PSP_libr_bot, ler 20 mensagens):
+
+| | antes (processo por operação) | depois (serviço) |
+|---|---|---|
+| primeira operação | 1,43–1,85 s | 1,57 s (sobe o serviço) |
+| seguintes | 1,43–1,85 s | **0,17 s** |
+| conversa durante uma pesquisa em 12 fontes | "ocupado" | **0,16–0,17 s, sem "ocupado"** |
+
+O serviço usa um socket Unix (0600) e segura a trava da sessão. Sai depois de 15 min ocioso ou quando o código muda.
+A autenticação continua no processo dedicado.
+
+## Pesquisa unificada (commit 25dd360, publicado d7bd4ab)
+- Progressiva: cada fonte aparece quando responde; a pesquisa pode ser cancelada; as fontes que faltam aparecem como "Consultando X…".
+- Nada é omitido em silêncio: a fonte informa o total anunciado e quantas páginas existem. As páginas seguintes vêm
+  sob demanda ("Carregar mais de NDS Library (60 de 142)"), entram no cache e não repetem a consulta.
+- Região, idiomas, versão e demo são lidos do próprio título, com facetas e filtros. Ofertas repetidas são removidas
+  (contadas em "duplicadas"). Dentro de cada jogo, as autorizadas vêm primeiro.
+- Cache: até 2 h é usado direto; de 2 a 6 h aparece na hora e se renova em segundo plano. Há intervalo mínimo de
+  3 s por bot. FloodWait devolve `espera_s`.
+
+## APK
+Fonte `mobile/` 0.6.1 (versionCode 10) = `app-release.apk` compilado = APK servido em `/app/commander.apk`
+(SHA-256 `0dc4652b…c259`, 20.932.743 bytes, assinatura v2/v3 presente). A instalação por cima no celular e no
+RG505 é física.

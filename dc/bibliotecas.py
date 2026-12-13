@@ -79,6 +79,7 @@ _ENTRADA_12_12 = (r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n]+?)\s*\[(?P<t
                   r"\s*(?P<cmd_download>/download\d+)\s+(?P<cmd_cover>/cover\d+)")
 _ENTRADA_13_12 = (r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n]+?)\s*(?:\[(?P<tamanho>[\d.,]+\s*[KMGT]?B)\])?[ \t]*\n"
                   r"\s*(?P<cmd_download>/download\d+)(?:\s+(?P<cmd_cover>/cover\d+)|[ \t]+/[a-z]+\d+)?")
+_TOTAIS_ANTIGOS = {r"(?i)(?:encontrados|found)\D{0,4}(?P<v>\d+)"}
 _ENTRADAS_ANTIGAS = {_ENTRADA_12_12, _ENTRADA_13_12,
                      _ENTRADA_12_12.replace(r"(?P<titulo>[^\n]+?)", r"(?P<titulo>[^\n\[]+?)", 1)}
 
@@ -87,6 +88,8 @@ def _formato_efetivo(formato: dict | None) -> dict:
     f = {**FORMATO_PADRAO, **(formato or {})}
     if f.get("entrada") in _ENTRADAS_ANTIGAS:  # bibliotecas salvas com um padrão anterior ganham o atual
         f["entrada"] = FORMATO_PADRAO["entrada"]
+    if f.get("total") in _TOTAIS_ANTIGOS:
+        f["total"] = FORMATO_PADRAO["total"]
     return f
 
 
@@ -739,7 +742,7 @@ def pesquisar_em(paths, b: dict, termo: str, usar_cache: bool = True, cache_s: i
             idade = time.time() - c["em"]
             if idade < cache_s:
                 _atualizar_disponibilidade(paths, b, c["r"]["itens"])
-                if idade > FRESCO_S and b.get("tipo") == "telegram":
+                if (idade > FRESCO_S or "meta" not in c["r"]) and b.get("tipo") == "telegram":
                     _renovar(paths, b, termo)  # mostra já e atualiza sozinho para a próxima
                 return {**c["r"], "cache": True, "idade_s": int(idade)}
         except (OSError, ValueError, KeyError):
@@ -779,7 +782,7 @@ def pesquisar(paths, termo: str, plataformas: list[str] | None = None, bibliotec
               timeout: float = 45, filtros: dict | None = None, ao_progredir=None, cancelado=None) -> dict:
     """Uma consulta, todas as bibliotecas ativas em paralelo (fila própria por fonte); resultado consolidado.
     ao_progredir(resultado parcial) a cada fonte que responde; cancelado() interrompe a espera (o que já chegou fica)."""
-    from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FTimeout
+    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     detectada = None
     if not plataformas:  # "God of War PSP" -> "God of War" só nas bibliotecas de PSP
         termo, detectada = plataforma_no_termo(paths, termo)
@@ -799,8 +802,10 @@ def pesquisar(paths, termo: str, plataformas: list[str] | None = None, bibliotec
                      if lote and b in tg else None): b for b in alvo}
     fontes = {b["id"]: {"nome": b.get("nome"), "ok": None, "n": 0, "pendente": True} for b in alvo}
     itens: list = []
-    try:
-        for f in as_completed(fut, timeout=timeout):
+    fim, falta = time.monotonic() + timeout, set(fut)
+    while falta and time.monotonic() < fim and not (cancelado and cancelado()):
+        prontos, falta = wait(falta, timeout=min(0.5, max(0.01, fim - time.monotonic())), return_when=FIRST_COMPLETED)
+        for f in prontos:
             b = fut[f]
             r = f.result()
             fontes[b["id"]] = {"nome": b.get("nome"), "ok": r["ok"], "n": len(r["itens"]), "erro": r.get("erro"),
@@ -810,10 +815,6 @@ def pesquisar(paths, termo: str, plataformas: list[str] | None = None, bibliotec
             itens += r["itens"]
             if ao_progredir:
                 ao_progredir(montar(termo, detectada, fontes, itens, filtros))
-            if cancelado and cancelado():
-                break
-    except FTimeout:
-        pass
     ex.shutdown(wait=False, cancel_futures=True)
     motivo = "pesquisa cancelada" if cancelado and cancelado() else "sem resposta no tempo"
     for bid, f in fontes.items():

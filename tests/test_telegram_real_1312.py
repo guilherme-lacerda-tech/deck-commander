@@ -226,11 +226,16 @@ def test_pesquisa_progressiva_mostra_parcial_e_cancela(paths, monkeypatch):
         time.sleep(0.05)
     assert e["jogos"] and e["pendentes"] == ["Lento"] and not e["terminada"]
     B.cancelar_pesquisa(jid)
-    solta.set()
-    fim = time.time() + 5
+    fim = time.time() + 2  # o cancelamento vale na hora, mesmo com a fonte lenta ainda presa
     while not B.estado_pesquisa(jid)["terminada"] and time.time() < fim:
         time.sleep(0.05)
-    assert B.estado_pesquisa(jid)["terminada"]
+    e = B.estado_pesquisa(jid)
+    solta.set()
+    assert e["terminada"] and e["fontes"][[k for k, f in e["fontes"].items() if f["nome"] == "Lento"][0]]["erro"] == "pesquisa cancelada"
+
+
+def test_total_salvo_com_padrao_antigo_entende_o_nsw():
+    assert B.meta_telegram([{"id": 1, "texto": NSW}], {"total": next(iter(B._TOTAIS_ANTIGOS))})["total"] == 13
 
 
 NSW = ("Para evitar problemas de instalação, use KEFIR!\nJogos com tag [🇧🇷MOD] têm mod de tradução PTBR na página \"COVER\".\n\n"
