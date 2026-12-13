@@ -12,6 +12,7 @@ Regras (pedido 12/12, itens 7 e 8):
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -254,7 +255,32 @@ async def _guardar_descritor(cli, msg, target, fonte, item):
     return True
 
 
-async def _entrega_dinamica(cli, entity, fonte, item, target, espera_s=45):
+async def _guardar_arquivo(cli, msg, fonte, item, paths):
+    """O distribuidor mandou o próprio arquivo: aceito só com o tamanho e o SHA-256 do catálogo autorizado."""
+    from . import telegram_catalogo as TC
+    import tempfile
+    if paths is None or not msg.document or (msg.file.size or 0) != item["size"]:
+        return False
+    alvo = TC.payload_path(paths, fonte, item)
+    alvo.parent.mkdir(parents=True, exist_ok=True)
+    if alvo.is_symlink() or alvo.parent.is_symlink():
+        raise ValueError("cache inseguro")
+    with tempfile.TemporaryDirectory(dir=alvo.parent) as tmp:
+        local = Path(tmp) / "payload"
+        await cli.download_media(msg, file=str(local))
+        if not local.is_file() or local.stat().st_size != item["size"]:
+            return False
+        h = hashlib.sha256()
+        with local.open("rb") as f:
+            for bloco in iter(lambda: f.read(1 << 20), b""):
+                h.update(bloco)
+        if h.hexdigest() != item["sha256"]:
+            return False
+        local.replace(alvo)
+    return True
+
+
+async def _entrega_dinamica(cli, entity, fonte, item, target, espera_s=45, paths=None):
     """Envia apenas comando preconfigurado para conteúdo distribuível verificado."""
     if not getattr(entity, "bot", False) or str(getattr(entity, "id", "")) != fonte["conversa"]:
         raise ValueError("fonte dinâmica não é o bot cadastrado")
@@ -272,6 +298,8 @@ async def _entrega_dinamica(cli, entity, fonte, item, target, espera_s=45):
                 continue
             candidatos += 1
             if await _guardar_descritor(cli, msg, target, fonte, item):
+                return True
+            if await _guardar_arquivo(cli, msg, fonte, item, paths):
                 return True
             if candidatos >= 8:
                 return False
@@ -382,12 +410,12 @@ async def _executar(paths, op: str, d: dict) -> dict:
                 return {"ok": False, "erro": "fonte não é bot ou canal"}
             target = TC.descritor_path(paths, fonte)
             if fonte.get("modo", "mensagem") == "bot":
-                ok = await _entrega_dinamica(cli, entity, fonte, item, target)
+                ok = await _entrega_dinamica(cli, entity, fonte, item, target, espera_s=90, paths=paths)
             else:
                 msg = await cli.get_messages(entity, ids=fonte["mensagem"])
                 ok = await _guardar_descritor(cli, msg, target, fonte, item)
             if not ok:
-                return {"ok": False, "erro": "descritor verificado não recebido"}
+                return {"ok": False, "erro": "nem torrent nem arquivo verificado recebido"}
             return {"ok": True}
         if op == "catalogo_distribuidor":
             from . import telegram_inventario as TI

@@ -79,7 +79,7 @@ def _distribuidor(paths, ident, dists=None):
         if not item:
             raise ValueError("título não consta de fonte autorizada")
     item = CD._validate(item)
-    if item.get("archive_member") or b.get("plataforma") != item["console"]:
+    if item.get("archive_member") or (b.get("plataforma") and b.get("plataforma") != item["console"]):
         raise ValueError("formato ou plataforma não suportado pelo transporte")
     fonte = {"id": ident, "biblioteca": d["biblioteca"], "conversa": d["conversa"], "modo": "bot", "comando": comando,
              "catalogo_id": cat_id, "torrent_sha256": None, "info_sha1": None, "distribuidor": did,
@@ -143,7 +143,7 @@ def resolver(paths, ident, *, _entries=None):
     if not found:
         raise ValueError("título não consta do catálogo distribuível incorporado")
     item = CD._validate({k: v for k, v in found.items() if k not in ("fonte_id", "fonte")})
-    if item.get("archive_member") or b.get("plataforma") != item["console"]:
+    if item.get("archive_member") or (b.get("plataforma") and b.get("plataforma") != item["console"]):
         raise ValueError("formato ou plataforma não suportado pelo transporte")
     x["biblioteca_nome"] = b["nome"]
     return x, item
@@ -230,6 +230,22 @@ def descritor_path(paths, fonte):
     return paths.data / "telegram-verificado" / (nome + ".torrent")
 
 
+def payload_path(paths, fonte, item):
+    """Arquivo recebido direto pelo Telegram (sem torrent): só existe depois de conferido pelo SHA-256."""
+    return paths.data / "telegram-verificado" / ("p-" + fingerprint(fonte)) / item["filename"]
+
+
+def _payload_ok(paths, fonte, item):
+    from . import catalogo_downloads as CD
+    f = payload_path(paths, fonte, item)
+    if f.is_symlink() or f.parent.is_symlink() or not f.is_file():
+        return None
+    if f.stat().st_size != item["size"] or CD._digest(f) != item["sha256"]:
+        f.unlink()  # corrompido: pede de novo
+        return None
+    return f
+
+
 def validar_descritor(raw, fonte, item):
     # Bencode estrito, v1, um único arquivo. Limites evitam consumo excessivo.
     if not 0 < len(raw) <= MAX_TORRENT:
@@ -310,10 +326,16 @@ def baixar(paths, ident, expected, expected_fingerprint):
     descriptor.parent.mkdir(parents=True, exist_ok=True)
     if descriptor.is_symlink() or descriptor.parent.is_symlink():
         raise ValueError("cache inseguro")
+    direto = _payload_ok(paths, fonte, item)
+    if direto:  # o bot mandou o próprio arquivo, já conferido: não passa pelo qBittorrent
+        return direto
     if not descriptor.exists():
         with OperationLock(paths.state / "telegram-verified.lock", "tg-verified", "telegram", timeout=10):
             if not descriptor.exists():
-                reply = B.telegram(paths, "documento_verificado", {"id": ident}, timeout=90)
+                reply = B.telegram(paths, "documento_verificado", {"id": ident}, timeout=150)
+                direto = _payload_ok(paths, fonte, item)
+                if direto:
+                    return direto
                 if not reply.get("ok") or not descriptor.is_file():
                     raise OSError("documento Telegram indisponível")
     if descriptor.stat().st_size > MAX_TORRENT:

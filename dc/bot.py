@@ -399,6 +399,9 @@ class Bot:
             return self._iniciar_descoberta(uid, chat, pedido_desc)
         if cmd == "/dp":  # página da lista de melhores
             return self._pagina_descoberta(uid, args)
+        if cmd in ("/acervo", "/distribuir", "/distribuirarq"):  # acervo autorizado (dc.telegram_distribuidor)
+            from . import telegram_distribuidor as TD
+            return TD.comando(self, chat, cmd, args)
         if cmd == "/ports":
             return self._iniciar_ports(uid, chat)
         if cmd == "/port":

@@ -243,7 +243,8 @@ def interpretar(msgs: list[dict], formato: dict, plataforma: str | None = None) 
                 out.append({k: v for k, v in {"titulo": titulo[:200], "titulo_base": base.strip()[:200], "edicao": edicao.strip()[:120] or None,
                             "tamanho": g.get("tamanho"), "cmd_download": g.get("cmd_download"), "cmd_cover": g.get("cmd_cover"),
                             "id_fonte": re.sub(r"\D", "", g.get("cmd_download") or "") or None,
-                            "plataforma": plataforma, "msg_id": m.get("id"), "foto": False}.items() if v is not None or k == "plataforma"})
+                            "plataforma": g.get("plataforma") or plataforma,  # acervo de várias plataformas: vem na linha
+                            "msg_id": m.get("id"), "foto": False}.items() if v is not None or k == "plataforma"})
             continue
         if ent and re.search(r"(?i)(?:(?:torrents?|jogos)\s+encontrados|(?:torrents?|games)\s+found)", texto):
             continue  # cabeçalho sem entradas reconhecidas não é um jogo
