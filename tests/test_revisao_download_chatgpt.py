@@ -29,7 +29,8 @@ def ctx(tmp_path, monkeypatch):
 def test_titulo_com_ano_e_tamanho_preserva_edicoes():
     texto = ("Torrents encontrados: 2\nDemo [2020][42.98 GB]\n/download101 /cover101\n"
              "Demo [2020][43.18 GB]\n/download102 /cover102")
-    antigo = B.FORMATO_PADRAO["entrada"].replace(r"(?P<titulo>[^\n]+?)", r"(?P<titulo>[^\n\[]+?)", 1)
+    # padrão que ficou salvo nas bibliotecas antes de 12/12 (sem colchete no título): migra para o atual
+    antigo = B._ENTRADA_12_12.replace(r"(?P<titulo>[^\n]+?)", r"(?P<titulo>[^\n\[]+?)", 1)
     for formato in ({}, {"entrada": antigo}):
         itens = B.interpretar([{"id": 1, "texto": texto}], formato, "nes")
         assert [(i["titulo"], i["tamanho"], i["id_fonte"]) for i in itens] == [

@@ -140,7 +140,7 @@ def test_so_fala_com_conversa_cadastrada(ctx, telethon, monkeypatch):
 def test_painel_usa_a_conversa_da_biblioteca_e_nao_a_do_cliente(ctx, monkeypatch):
     paths, lib = ctx
     chamadas = []
-    monkeypatch.setattr(B, "telegram", lambda p, op, d, timeout=90: chamadas.append((op, d)) or {"ok": True, "mensagens": []})
+    monkeypatch.setattr(B, "telegram", lambda p, op, d, **k: chamadas.append((op, d)) or {"ok": True, "mensagens": []})
     cod, r = W.bibliotecas_web(paths, "POST", "/v1/web/telegram/conversa_enviar", {},
                                {"biblioteca": lib["id"], "conversa": "outra", "texto": "olá", "extra": 1})
     assert cod == 200 and r["ok"]

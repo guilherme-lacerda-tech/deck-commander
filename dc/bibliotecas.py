@@ -66,16 +66,22 @@ FORMATO_PADRAO = {  # o assistente mostra a prévia com isto; o dono ajusta
     "espera_s": 20, "silencio_s": 4,
     # Formato "lista com comandos" (bibliotecas Torrent Library, 12/12): várias entradas por mensagem,
     #   "Título, edição [7.95 GB]\n/download1728 /cover1728". Quando a entrada casa, vale ela (sem IA, sem chute).
-    "entrada": r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n]+?)\s*\[(?P<tamanho>[\d.,]+\s*[KMGT]?B)\]\s*\n"
-               r"\s*(?P<cmd_download>/download\d+)\s+(?P<cmd_cover>/cover\d+)",
+    #   Variação real (NDS/3DS Library, 13/12): sem "[tamanho]" e com "/rate150" no lugar do /cover.
+    "entrada": r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n]+?)\s*(?:\[(?P<tamanho>[\d.,]+\s*[KMGT]?B)\])?[ \t]*\n"
+               r"\s*(?P<cmd_download>/download\d+)(?:\s+(?P<cmd_cover>/cover\d+)|[ \t]+/[a-z]+\d+)?",
     "total": r"(?i)(?:encontrados|found)\D{0,4}(?P<v>\d+)",
     "cover_idiomas": r"(?i)(?:idiomas?|languages?|tradu[cç][aãõo]+e?s?)\s*[:\-]\s*(?P<v>[^\n]+)",
     "cover_avaliacao": r"(?i)(?:avalia[cç][aã]o|rating|nota)\s*[:\-]?\s*(?P<v>[\d.,]+(?:\s*/\s*\d+)?)",
 }
+_ENTRADA_12_12 = (r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n]+?)\s*\[(?P<tamanho>[\d.,]+\s*[KMGT]?B)\]\s*\n"
+                  r"\s*(?P<cmd_download>/download\d+)\s+(?P<cmd_cover>/cover\d+)")
+_ENTRADAS_ANTIGAS = {_ENTRADA_12_12,
+                     _ENTRADA_12_12.replace(r"(?P<titulo>[^\n]+?)", r"(?P<titulo>[^\n\[]+?)", 1)}
+
+
 def _formato_efetivo(formato: dict | None) -> dict:
     f = {**FORMATO_PADRAO, **(formato or {})}
-    anterior = FORMATO_PADRAO["entrada"].replace(r"(?P<titulo>[^\n]+?)", r"(?P<titulo>[^\n\[]+?)", 1)
-    if f.get("entrada") == anterior:
+    if f.get("entrada") in _ENTRADAS_ANTIGAS:  # bibliotecas salvas com um padrão anterior ganham o atual
         f["entrada"] = FORMATO_PADRAO["entrada"]
     return f
 
@@ -239,7 +245,7 @@ def interpretar(msgs: list[dict], formato: dict, plataforma: str | None = None) 
                             "id_fonte": re.sub(r"\D", "", g.get("cmd_download") or "") or None,
                             "plataforma": plataforma, "msg_id": m.get("id"), "foto": False}.items() if v is not None or k == "plataforma"})
             continue
-        if ent and re.search(r"(?i)(?:torrents?\s+encontrados|torrents?\s+found)", texto):
+        if ent and re.search(r"(?i)(?:(?:torrents?|jogos)\s+encontrados|(?:torrents?|games)\s+found)", texto):
             continue  # cabeçalho sem entradas reconhecidas não é um jogo
         blocos = [texto] if f.get("um_por_mensagem", True) else [ln for ln in texto.splitlines() if ln.strip()]
         for bloco in blocos:
@@ -319,8 +325,21 @@ def previa(paths, dados: dict) -> dict:
 VENV_PY = Path.home() / ".local/share/deck-commander/venv/bin/python"
 
 
-def telegram(paths, op: str, dados: dict | None = None, timeout: int = 90) -> dict:
-    """Roda dc.telegram_fontes no venv (Telethon). JSON entra pelo stdin e sai pelo stdout; credenciais ficam em secrets."""
+def telegram(paths, op: str, dados: dict | None = None, timeout: int = 90, espera_sessao: float = 90) -> dict:
+    """Roda dc.telegram_fontes no venv (Telethon). JSON entra pelo stdin e sai pelo stdout; credenciais ficam em secrets.
+
+    A sessão do Telegram é um arquivo SQLite: dois processos ao mesmo tempo davam "database is locked" (13/12, 7 de 10
+    bots falhando numa pesquisa). Uma trava entre processos (bot, API, painel) deixa um usar a sessão por vez; a
+    pesquisa em várias bibliotecas vai num lote só (pesquisar_varias)."""
+    from .lock import LockTimeout, OperationLock
+    try:
+        with OperationLock(Path(paths.state) / "telegram-sessao.lock", "tg-sessao", "telegram", timeout=espera_sessao):
+            return _telegram_processo(op, dados, timeout)
+    except LockTimeout:
+        return {"ok": False, "ocupado": True, "erro": "o Telegram está ocupado com outra consulta; tente de novo"}
+
+
+def _telegram_processo(op: str, dados: dict | None, timeout: int) -> dict:
     py = VENV_PY if VENV_PY.exists() else Path("python3")
     try:
         r = subprocess.run([str(py), "-m", "dc.telegram_fontes", op], input=json.dumps(dados or {}), text=True,
@@ -460,9 +479,12 @@ def conversa(paths, op: str, corpo: dict) -> dict:
     if not trava.acquire(timeout=1 if op == "conversa" else 30):
         return {"ok": True, "ocupado": True, "mensagens": None}
     try:
-        r = telegram(paths, op, {"conversa": b["conversa"], **dados}, timeout=60)
+        r = telegram(paths, op, {"conversa": b["conversa"], **dados}, timeout=60,
+                     espera_sessao=2 if op == "conversa" else 45)
     finally:
         trava.release()
+    if op == "conversa" and r.get("ocupado"):
+        return {"ok": True, "ocupado": True, "mensagens": None}
     if op != "conversa":
         _registrar(paths, b["id"], "conversa", ok=bool(r.get("ok")), erro=r.get("erro"))
     return r
@@ -541,7 +563,43 @@ def agendar_catalogo_verificado(paths, catalogo_id: str, titulo: str, plataforma
         return {"ok": False, "erro": "Não foi possível agendar o catálogo. Consulte os diagnósticos."}
 
 
-def pesquisar_em(paths, b: dict, termo: str, usar_cache: bool = True, cache_s: int = 6 * 3600) -> dict:
+def plataforma_no_termo(paths, termo: str) -> tuple[str, str | None]:
+    """Última palavra do termo que é uma plataforma cadastrada (id ou nome curto: "PSP", "PS2", "3DS")."""
+    from . import plataformas as P
+    partes = termo.strip().split()
+    if len(partes) < 2:
+        return termo, None
+    nomes = {}
+    for x in P.todas(paths):
+        for n in (x.get("id"), x.get("curto")):
+            if n:
+                nomes[_norm(str(n)).replace(" ", "")] = x["id"]
+    pid = nomes.get(_norm(partes[-1]).replace(" ", ""))
+    return (" ".join(partes[:-1]), pid) if pid else (termo, None)
+
+
+def _do_cache(paths, b: dict, termo: str, cache_s: int = 6 * 3600) -> bool:
+    try:
+        c = json.loads(_cache_arq(paths, f"{b['id']}|{b.get('atualizada')}|{_norm(termo)}").read_text("utf-8"))
+        return time.time() - c["em"] < cache_s
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def _pesq_telegram_lote(paths, libs: list[dict], termo: str, timeout: float = 40) -> dict:
+    """Uma chamada à sessão para todas as bibliotecas do Telegram: {conversa: {"ok", "mensagens"|"erro"}}."""
+    pedidos = [{"conversa": b["conversa"], "comando": b.get("comando_pesquisa") or "{q}", "termo": termo,
+                "espera_s": (b.get("formato") or {}).get("espera_s", 20),
+                "silencio_s": (b.get("formato") or {}).get("silencio_s", 4)} for b in libs if b.get("conversa")]
+    r = telegram(paths, "pesquisar_varias", {"pedidos": pedidos}, timeout=int(timeout) + 30, espera_sessao=timeout)
+    if not r.get("ok"):
+        return {p["conversa"]: {"ok": False, "erro": r.get("erro") or "falha no Telegram"} for p in pedidos}
+    return r.get("resultados") or {}
+
+
+def pesquisar_em(paths, b: dict, termo: str, usar_cache: bool = True, cache_s: int = 6 * 3600,
+                 _resposta: dict | None = None) -> dict:
+    """_resposta: o que o lote do Telegram já trouxe para esta biblioteca (não consulta de novo)."""
     arq = _cache_arq(paths, f"{b['id']}|{b.get('atualizada')}|{_norm(termo)}")
     if usar_cache:
         try:
@@ -553,7 +611,12 @@ def pesquisar_em(paths, b: dict, termo: str, usar_cache: bool = True, cache_s: i
             pass
     ini = time.time()
     try:
-        itens = ADAPTADORES[b["tipo"]](paths, b, termo)
+        if _resposta is not None:
+            if not _resposta.get("ok"):
+                raise RuntimeError(_resposta.get("erro") or "falha no Telegram")
+            itens = interpretar(_resposta.get("mensagens", []), b.get("formato") or {}, b.get("plataforma"))
+        else:
+            itens = ADAPTADORES[b["tipo"]](paths, b, termo)
         for x in itens:
             x.update(biblioteca=b["id"], biblioteca_nome=b.get("nome"), icone=b.get("icone") or "",
                      aquisicao=b["tipo"] in AQUISICAO_AUTORIZADA)
@@ -576,14 +639,25 @@ def _marcar_estado(paths, bid: str, estado: str) -> None:
 
 
 def pesquisar(paths, termo: str, plataformas: list[str] | None = None, bibliotecas: list[str] | None = None,
-              timeout: float = 30) -> dict:
+              timeout: float = 45) -> dict:
     """Uma consulta, todas as bibliotecas ativas em paralelo (fila própria por fonte); resultado consolidado."""
     from concurrent.futures import ThreadPoolExecutor, wait
+    detectada = None
+    if not plataformas:  # "God of War PSP" -> "God of War" só nas bibliotecas de PSP
+        termo, detectada = plataforma_no_termo(paths, termo)
+        plataformas = [detectada] if detectada else None
     alvo = [b for b in listar(paths) if b.get("ativa", True) and TIPOS.get(b.get("tipo"), {}).get("pesquisa")
             and (not bibliotecas or b["id"] in bibliotecas)
             and (not plataformas or not b.get("plataforma") or b.get("plataforma") in plataformas)]
+    # Telegram: as que não estão no cache vão num lote só (uma sessão, todos os bots ao mesmo tempo)
+    tg = [b for b in alvo if b.get("tipo") == "telegram" and not _do_cache(paths, b, termo)]
+    lote = {}
+    if len(tg) > 1:
+        lote = _pesq_telegram_lote(paths, tg, termo, timeout=max(timeout - 3, 10))
     ex = ThreadPoolExecutor(max_workers=max(1, min(8, len(alvo))), thread_name_prefix="biblio")
-    fut = {ex.submit(pesquisar_em, paths, b, termo): b for b in alvo}
+    fut = {ex.submit(pesquisar_em, paths, b, termo, True, 6 * 3600, (lote.get(b["conversa"]) or {"ok": False, "erro": "o Telegram não respondeu por esta conversa"})
+                     if lote and b in tg else None): b
+           for b in alvo}
     feito, _ = wait(fut, timeout=timeout)
     ex.shutdown(wait=False)
     fontes, itens = {}, []
@@ -603,7 +677,8 @@ def pesquisar(paths, termo: str, plataformas: list[str] | None = None, bibliotec
     # o resto fica em "relacionados", separado, nunca misturado com o resultado.
     melhor = jogos[0]["relevancia"] if jogos else 0
     corte = 0.9 if melhor >= 0.9 else 0.6
-    return {"termo": termo, "fontes": fontes, "jogos": [g for g in jogos if g["relevancia"] >= corte],
+    return {"termo": termo, "plataforma": detectada, "fontes": fontes,
+            "jogos": [g for g in jogos if g["relevancia"] >= corte],
             "relacionados": [g for g in jogos if g["relevancia"] < corte][:30]}
 
 

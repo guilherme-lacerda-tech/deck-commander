@@ -91,13 +91,15 @@ def foto_conversa(paths, conversa: str, msg_id: int) -> Path:
 
 
 def _tipo_botao(b) -> str:
-    from telethon.tl import types as T
+    """Pelo nome do tipo, que vale nas duas gerações do Telethon: até 1.4x (KeyboardButtonUrl/Callback/KeyboardButton)
+    e 1.46+ (button.type = InlineButtonTypeUrl/InlineButtonTypeCallback/ButtonTypeDefault). Real: Deck, 13/12."""
     bt = getattr(b, "button", None)
-    if isinstance(bt, T.KeyboardButtonUrl) or getattr(b, "url", None):
+    nome = type(getattr(bt, "type", None) or bt).__name__
+    if "Url" in nome or getattr(b, "url", None):
         return "url"
-    if isinstance(bt, T.KeyboardButtonCallback):
+    if "Callback" in nome:
         return "callback"
-    if type(bt) is T.KeyboardButton:  # teclado de resposta: tocar manda o texto do botão
+    if nome in ("KeyboardButton", "ButtonTypeDefault"):  # teclado de resposta: tocar manda o texto do botão
         return "texto"
     return "outro"  # telefone, localização, pagamento, jogo, inline...: não é acionado pelo Commander
 
@@ -134,7 +136,7 @@ async def _conversa(cli, paths, conversa, d) -> dict:
             return {"ok": False, "erro": "botão não encontrado (a mensagem mudou?)"}
         if _tipo_botao(m.buttons[i][j]) not in ("callback", "texto"):
             return {"ok": False, "erro": "esse tipo de botão não é acionado pelo Commander"}
-        r = await m.click(i, j)
+        r = await _tocar(m, i, j)
         return {"ok": True, "resposta": getattr(r, "message", None) if r is not None else None}
     # conversa: as últimas mensagens (as nossas e as do bot), na ordem em que chegaram
     limite = max(1, min(int(d.get("limite") or 40), 100))
@@ -148,6 +150,59 @@ async def _conversa(cli, paths, conversa, d) -> dict:
                 await cli.download_media(m, file=str(f), thumb=-1)
         out.append(x)
     return {"ok": True, "mensagens": out}
+
+
+async def _tocar(m, i, j, espera_s: float = 4):
+    """Toca no botão sem ficar preso: bots como as Library editam a mensagem mas não respondem ao callback, e o
+    Telethon esperaria o tempo-limite inteiro (real, 13/12). O toque já foi enviado quando o prazo acaba."""
+    try:
+        return await asyncio.wait_for(m.click(i, j), espera_s)
+    except asyncio.TimeoutError:
+        return None
+
+
+_PAGINA = re.compile(r"^\s*-?\s*(\d{1,3})\s*-?\s*$")
+
+
+async def _paginas(cli, peer, msgs: list, max_paginas: int = 5, prazo_s: float = 14) -> list:
+    """Lista paginada (13/12, NDS/PSP Library: "Jogos encontrados: 42" + botões -1- 2 3 4 que editam a mesma
+    mensagem): toca nas páginas seguintes e junta o texto de cada uma na mesma mensagem, para a pesquisa ver tudo."""
+    fim = time.monotonic() + prazo_s
+    for d in msgs:
+        if not re.search(r"(?i)encontrad|found", d.get("texto") or ""):
+            continue
+        vistas, textos = set(), [d["texto"]]
+        for _ in range(max_paginas - 1):
+            if time.monotonic() > fim:
+                break
+            m = await cli.get_messages(peer, ids=d["id"])
+            if not m or not m.buttons:
+                break
+            atual = next((int(_PAGINA.match(b.text).group(1)) for ln in m.buttons for b in ln
+                          if _PAGINA.match(b.text or "") and "-" in b.text), 1)
+            vistas.add(atual)
+            prox = sorted((int(_PAGINA.match(b.text).group(1)), i, j) for i, ln in enumerate(m.buttons)
+                          for j, b in enumerate(ln) if _PAGINA.match(b.text or "")
+                          and int(_PAGINA.match(b.text).group(1)) not in vistas
+                          and int(_PAGINA.match(b.text).group(1)) > atual)
+            if not prox:
+                break
+            antes = m.message
+            toque = asyncio.ensure_future(_tocar(m, prox[0][1], prox[0][2]))
+            try:
+                while time.monotonic() < fim:  # espera o bot editar a mensagem com a página nova
+                    await asyncio.sleep(1)
+                    m2 = await cli.get_messages(peer, ids=d["id"])
+                    if m2 and m2.message != antes:
+                        textos.append(m2.message or "")
+                        break
+                else:
+                    break
+            finally:
+                toque.cancel()
+        d["texto"] = "\n\n".join(textos)
+        d["paginas"] = len(textos)
+    return msgs
 
 
 async def _coletar(cli, peer, depois_de: int, espera_s: float, silencio_s: float, pasta=None) -> list:
@@ -343,6 +398,24 @@ async def _executar(paths, op: str, d: dict) -> dict:
             if not await _catalogo_dinamico(cli, entity, dist, TI.recebido_path(paths, dist["id"])):
                 return {"ok": False, "erro": "o bot não enviou o catálogo (documento JSON)"}
             return {"ok": True}
+        if op == "pesquisar_varias":  # um cliente, todos os bots ao mesmo tempo (a sessão é uma só)
+            cad = _cadastradas(paths)
+
+            async def uma(p):
+                c = str(p.get("conversa") or "").lstrip("@")
+                if c.lower() not in cad:
+                    return c, {"ok": False, "erro": "conversa não cadastrada"}
+                try:
+                    peer = _peer(c)
+                    texto = str(p.get("comando") or "{q}").replace("{q}", str(p.get("termo", "")).strip())[:200]
+                    enviada = await cli.send_message(peer, texto)
+                    msgs = await _coletar(cli, peer, enviada.id, float(p.get("espera_s", 20)),
+                                          float(p.get("silencio_s", 4)))
+                    return c, {"ok": True, "mensagens": await _paginas(cli, peer, msgs)}
+                except Exception as e:  # noqa: BLE001 - um bot fora do ar não derruba os outros
+                    return c, {"ok": False, "erro": f"{type(e).__name__}: {e}"[:200]}
+            pares = await asyncio.gather(*(uma(p) for p in (d.get("pedidos") or [])[:30]))
+            return {"ok": True, "resultados": dict(pares)}
         conversa = str(d.get("conversa") or "").lstrip("@")
         if op in ("conversa", "conversa_enviar", "conversa_clicar"):
             if conversa.lower() not in _cadastradas(paths):
@@ -367,7 +440,7 @@ async def _executar(paths, op: str, d: dict) -> dict:
             texto = str(d.get("comando") or "{q}").replace("{q}", str(d.get("termo", "")).strip())[:200]
             enviada = await cli.send_message(peer, texto)
             msgs = await _coletar(cli, peer, enviada.id, float(d.get("espera_s", 20)), float(d.get("silencio_s", 4)))
-            return {"ok": True, "mensagens": msgs}
+            return {"ok": True, "mensagens": await _paginas(cli, peer, msgs)}
         if op == "cover":
             pasta = Path(d["pasta_fotos"]) if d.get("pasta_fotos") else None
             if d.get("comando"):

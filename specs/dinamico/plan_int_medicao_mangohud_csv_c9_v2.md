@@ -1,0 +1,1 @@
+Teste de resumo de benchmark com dados CSV. Função `resumir_csv_benchmark` deve validar dados, calcular estatísticas e detectar duração insuficiente. Casos: dados válidos, duração curta, dados vazios. Valores esperados calculados manualmente.
