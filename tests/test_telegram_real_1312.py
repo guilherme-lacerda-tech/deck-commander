@@ -150,3 +150,11 @@ def test_paginas_junta_o_texto_das_paginas_seguintes():
     msgs = asyncio.run(asyncio.wait_for(rodar(), 9))
     assert msgs[0]["paginas"] == 3
     assert "pagina 2" in msgs[0]["texto"] and "pagina 3" in msgs[0]["texto"]
+
+
+def test_descoberta_reconhece_abreviacoes_dos_bots(paths):
+    """13/12: "NSW Torrent Library" ficava fora das candidatas porque só "Switch" era reconhecido."""
+    assert B.adivinhar_plataforma(paths, "NSW Torrent Library") == "switch"
+    assert B.adivinhar_plataforma(paths, "PS2 Torrent Library") == "ps2"
+    assert B.adivinhar_plataforma(paths, "3DS Library") == "3ds"
+    assert B.adivinhar_plataforma(paths, "Xbox 360 Torrent Library") == "x360"

@@ -921,13 +921,20 @@ def adquirir(paths, oferta: dict, aviso=None) -> str:
 
 
 # ------------------------------------------------------------------------------- cadastro por seleção (12/12)
+# Abreviações usadas nos nomes de bots e canais (13/12: "NSW Torrent Library" ficava fora da descoberta porque só
+# "Switch"/"Nintendo Switch" eram reconhecidos). Mesmo vocabulário que dc/bot.py e dc/content.py já usam.
+ABREVIACOES = {"switch": ["nsw", "ns"], "switch2": ["nsw2", "ns2"], "psx": ["ps1", "psone"],
+               "genesis": ["md", "mega drive", "megadrive"], "gba": ["gameboy advance"], "x360": ["xbox 360"]}
+
+
 def adivinhar_plataforma(paths, texto: str) -> str | None:
     """Nome da conversa -> plataforma ("PS2 Brasil Bot" -> ps2). O mais longo que casar vence; nada casou = None."""
     from . import plataformas as P
     alvo = " " + re.sub(r"[^a-z0-9]+", " ", _norm(texto)) + " "
     melhor, tam = None, 0
     for p in P.todas(paths):
-        for nome in {p["id"], p.get("nome") or "", p.get("curto") or "", *(p.get("apelidos") or [])}:
+        for nome in {p["id"], p.get("nome") or "", p.get("curto") or "", *(p.get("apelidos") or []),
+                     *ABREVIACOES.get(p["id"], [])}:
             n = re.sub(r"[^a-z0-9]+", " ", _norm(nome)).strip()
             if len(n) >= 2 and (" " + n + " ") in alvo and len(n) > tam:
                 melhor, tam = p["id"], len(n)

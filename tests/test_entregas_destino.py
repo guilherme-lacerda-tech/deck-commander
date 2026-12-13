@@ -257,20 +257,68 @@ def test_rg505_so_conclui_quando_o_agente_confirma(ctx):
         store.close()
 
 
-def test_pc_so_conclui_quando_transferencia_fica_pronta(ctx):
+class AgentePC:
+    """Agente de arquivos do PC falso (contrato de tools/pc/agente_arquivos.py: POST/GET /transferencias)."""
+    def __init__(self):
+        self.lista, self.ligado, self.criadas = [], True, []
+
+    def __call__(self, paths, metodo, caminho, corpo=None, timeout=15):
+        if not self.ligado:
+            raise OSError("agente de arquivos do PC não respondeu")
+        if metodo == "POST":
+            t = {"id": f"t{len(self.lista)}", "estado": "fila", "bytes": 10, "feito": 0, "corpo": corpo}
+            self.lista.append(t); self.criadas.append(corpo)
+            return t
+        return {"transferencias": self.lista}
+
+
+def test_pc_usa_a_camada_compartilhada_e_so_conclui_com_hash_conferido(ctx, monkeypatch):
+    from dc import commander_web as W
     paths, tmp_path = ctx
+    agente = AgentePC()
+    monkeypatch.setattr(W, "_pc", agente)
     store = Store(paths.db)
     try:
         _, origem = instalar(paths, tmp_path, store)
         eid = pedido(paths, store, "pc", origem_op=origem)
+        agente.ligado = False  # PC desligado: fica na fila, não falha
         ED.processar(paths, store)
-        f = transferir.ler_fila()
-        assert len(f) == 1 and f[0]["game_id"] == "g1" and store.get(eid).state == "pending"
-        transferir.marcar(f[0]["id"], "pronto") if hasattr(transferir, "marcar") else None
-        if transferir.ler_fila()[0]["status"] != "pronto":
-            f[0]["status"] = "pronto"; transferir._gravar_fila(f)
+        assert store.get(eid).state == "pending" and not agente.criadas
+        agente.ligado = True
         ED.processar(paths, store)
-        assert store.get(eid).state == "done"
+        assert len(agente.criadas) == 1
+        c = agente.criadas[0]
+        assert c["itens"][0]["dispositivo"] == "deck" and c["destino"] == {"dispositivo": "pc", "fonte": "jogos_pc",
+                                                                        "caminho": "Deck Commander"}
+        agente.lista[0].update(estado="transferindo", feito=5)
+        ED.processar(paths, store)
+        assert store.get(eid).state == "pending" and "50%" in ED.estado(store, eid)["mensagem"]
+        agente.ligado = False  # caiu no meio: espera, não duplica
+        ED.processar(paths, store)
+        agente.ligado = True
+        assert len(agente.criadas) == 1
+        agente.lista[0]["estado"] = "concluida"
+        ED.processar(paths, store)
+        assert store.get(eid).state == "done" and len(agente.criadas) == 1
+    finally:
+        store.close()
+
+
+def test_pc_com_erro_tenta_de_novo_e_depois_falha_avisando(ctx, monkeypatch):
+    from dc import commander_web as W
+    paths, tmp_path = ctx
+    agente = AgentePC()
+    monkeypatch.setattr(W, "_pc", agente)
+    store = Store(paths.db)
+    try:
+        _, origem = instalar(paths, tmp_path, store)
+        eid = pedido(paths, store, "pc", origem_op=origem)
+        for _ in range(ED.MAX_FALHAS + 1):
+            ED.processar(paths, store)
+            for t in agente.lista:
+                t.update(estado="erro", erro="disco cheio")
+        assert store.get(eid).state in ("failed", "error")
+        assert len(agente.criadas) == ED.MAX_FALHAS
     finally:
         store.close()
 
@@ -448,7 +496,6 @@ def test_entrega_antiga_nao_e_abandonada_por_muitas_operacoes_recentes(ctx):
         for i in range(150):  # muitas operações mais novas de outros tipos
             store.enqueue("outra_coisa", {"i": i})
         assert eid in ED.processar(paths, store)
-        assert transferir.ler_fila()[0]["game_id"] == "g1"
     finally:
         store.close()
 

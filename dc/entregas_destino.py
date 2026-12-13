@@ -116,27 +116,53 @@ def _rg505(paths, x, anterior: dict) -> dict:
             "job": r["id"], "falhas": falhas}
 
 
+PC_DESTINO_PADRAO = {"fonte": "jogos_pc", "caminho": "Deck Commander"}
+
+
+def _pc_destino(paths) -> dict:
+    """Pasta do PC que recebe as entregas (commander-web.json -> "entregas_pc"); padrão: subpasta própria dentro da
+    pasta autorizada do agente, para não misturar com a organização pessoal do dono."""
+    from .arquivo_json import ler
+    d = ler(Path(paths.config) / "commander-web.json", {}).get("entregas_pc") or {}
+    return {"dispositivo": "pc", "fonte": str(d.get("fonte") or PC_DESTINO_PADRAO["fonte"]),
+            "caminho": str(d.get("caminho") if d.get("caminho") is not None else PC_DESTINO_PADRAO["caminho"])}
+
+
 def _pc(paths, rom: Path, titulo: str, anterior: dict) -> dict:
-    from . import transferir as tr
+    """Deck -> PC pela camada compartilhada de transferências (API /transferencias do agente de arquivos do PC:
+    blocos, retomada do parcial e SHA-256 dos dois lados antes de renomear). Concluída só quando o agente diz
+    "concluida". 13/12: antes usava a fila antiga dc/transferir, cuja tarefa no PC estava desativada."""
+    from . import commander_web as W
+    tid = anterior.get("transferencia")
+    falhas = int(anterior.get("falhas", 0))
+    if tid:
+        try:
+            lista = W._pc(paths, "GET", "/transferencias", timeout=8).get("transferencias", [])
+        except (OSError, ValueError):
+            return {"phase": "waiting_device", "message": "PC desligado ou agente parado: continua sozinho quando ele voltar.",
+                    "transferencia": tid, "falhas": falhas}
+        t = next((x for x in lista if x.get("id") == tid), None)
+        if t and t.get("estado") == "concluida":
+            return {"ok": True, "message": f"{titulo} no PC (SHA-256 conferido pelo agente).", "transferencia": tid}
+        if t and t.get("estado") not in ("erro", "cancelada"):
+            pct = int(100 * (t.get("feito") or 0) / max(1, t.get("bytes") or 1))
+            msg = {"aguardando_equipamento": "Aguardando o PC ficar disponível."}.get(t.get("estado"), f"Copiando para o PC: {pct}%.")
+            return {"phase": "copying" if t.get("estado") == "transferindo" else "waiting_device", "message": msg,
+                    "transferencia": tid, "falhas": falhas, "progresso": pct}
+        if t and t.get("estado") == "cancelada":
+            return {"falha": "PC: transferência cancelada"}
+        falhas += 1  # erro definitivo ou sumiu do agente: cria outra (o agente retoma do parcial pelo nome)
+        if falhas >= MAX_FALHAS:
+            return {"falha": "PC: " + ((t or {}).get("erro") or "transferência falhou")}
     try:
-        lm = json.loads((Path(paths.data) / "launch-map.json").read_text("utf-8"))
-    except (OSError, ValueError):
-        lm = {}
-    gid = next((g for g, j in lm.items() if isinstance(j, dict) and _mesmo(j.get("rom"), rom)), None)
-    if not gid:
-        return {"phase": "waiting_library", "message": "Aguardando o jogo entrar na biblioteca do Deck."}
-    pedido = next((e for e in tr.ler_fila() if e["id"] == anterior.get("pedido")), None)
-    if pedido and pedido["status"] == "pronto":
-        return {"ok": True, "message": f"{titulo} no PC (cópia conferida pelo agente).", "pedido": pedido["id"]}
-    if pedido and pedido["status"] == "falhou":
-        if int(anterior.get("falhas", 0)) + 1 >= MAX_FALHAS:
-            return {"falha": "PC: " + (pedido.get("nota") or "transferência falhou")}
-        anterior = dict(anterior, falhas=int(anterior.get("falhas", 0)) + 1)
-        pedido = None
-    if not pedido:
-        pedido = tr.enfileirar(gid, titulo)
-    return {"phase": "waiting_device", "message": "Na fila do PC: copia quando ele estiver ligado.",
-            "pedido": pedido["id"], "falhas": anterior.get("falhas", 0)}
+        t = W._pc(paths, "POST", "/transferencias", {"itens": [{"dispositivo": "deck", "absoluto": str(rom)}],
+                                                       "destino": _pc_destino(paths), "pedido_por": "entrega"}, timeout=20)
+    except OSError:
+        return {"phase": "waiting_device", "message": "Na fila do PC: copia quando ele estiver ligado.", "falhas": falhas}
+    except ValueError as e:  # o agente recusou (pasta não existe, destino não autorizado): avisa o motivo exato
+        return {"phase": "waiting_device", "message": f"O PC recusou: {e}.", "falhas": falhas + 1} \
+            if falhas + 1 < MAX_FALHAS else {"falha": f"PC: {e}"}
+    return {"phase": "copying", "message": "Copiando para o PC.", "transferencia": t.get("id"), "falhas": falhas}
 
 
 def _passo(paths, store, op) -> dict:
