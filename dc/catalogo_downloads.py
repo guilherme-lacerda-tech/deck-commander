@@ -74,11 +74,41 @@ def _validate(item):
     return item
 
 
+def autorizados(paths):
+    """Catálogo incorporado + edições importadas de fontes autorizadas (catalogo_autorizado). Não inclui a
+    sobreposição local do usuário: é a base usada para aceitar transportes como o Telegram."""
+    from . import catalogo_autorizado
+    data = json.loads(DEFAULT_CATALOG.read_text("utf-8"))
+    entries = {e["id"]: e for e in (_validate(x) for x in data["games"])}
+    conteudos = {(e["console"], _file_hash(e)) for e in entries.values()}
+    for e in catalogo_autorizado.carregar(paths):
+        if (e["console"], _file_hash(e)) not in conteudos:  # mesmo conteúdo já incorporado: uma edição só
+            conteudos.add((e["console"], _file_hash(e)))
+            entries.setdefault(e["id"], e)
+    return entries
+
+
+def item_por_id(paths, ident):
+    return autorizados(paths).get(ident)
+
+
+def rom_instalada(paths, item):
+    """Caminho exato onde _install publica o item, se já está lá com o mesmo SHA-256 (não baixa de novo)."""
+    try:
+        root = Path(syncer._cfg(paths)["roms_root"]).expanduser().resolve()
+        dest = root / item["console"] / item["titulo"] / item["filename"]
+        if dest.is_file() and not dest.is_symlink() and dest.stat().st_size == item.get("file_size", item["size"]) \
+                and _digest(dest) == _file_hash(item):
+            return dest
+    except (OSError, KeyError, ValueError):
+        pass
+    return None
+
+
 def pesquisar(paths, titulo, console=None):
-    entries = {}
-    for file in (DEFAULT_CATALOG, paths.config / "download-catalog.json"):
-        if not file.exists():
-            continue
+    entries = dict(autorizados(paths))
+    file = paths.config / "download-catalog.json"
+    if file.exists():
         data = json.loads(file.read_text("utf-8"))
         if data.get("version") != 1 or not isinstance(data.get("games"), list):
             raise ValueError("versão de catálogo incompatível")
@@ -395,6 +425,12 @@ def run_pending(paths, store):
                 completed.append(op.id)
     except LockTimeout:
         pass
+    if completed:  # entregas ao destino escolhido que esperavam estes downloads andam já
+        try:
+            from . import entregas_destino
+            entregas_destino.processar(paths, store)
+        except Exception:  # noqa: BLE001 - a manutenção do bot retoma
+            pass
     return completed
 
 

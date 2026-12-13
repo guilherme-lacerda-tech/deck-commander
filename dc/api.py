@@ -186,6 +186,21 @@ def _rotear_autenticado(paths, metodo, rota, q, corpo, dispositivo):
     if metodo == "GET" and rota == "/v1/oquejogar":
         ds = U.dispositivos(paths)
         return 200, {"jogos": [_jogo_publico(x, ds) for x in U.o_que_jogar(paths, n=int(q.get("n", 8) or 8))]}
+    if rota in ("/v1/entregas", "/v1/entregas/confirmar"):  # entregas DESTE aparelho (dc.entregas_destino)
+        from . import entregas_destino as ED
+        from .store import Store
+        store = Store(paths.db)
+        try:
+            if metodo == "GET" and rota == "/v1/entregas":
+                return 200, {"entregas": ED.para_aparelho(store, dispositivo)}
+            if metodo == "POST" and rota == "/v1/entregas/confirmar":
+                sha, tam = corpo.get("sha256"), corpo.get("bytes")
+                if not isinstance(sha, str) or not isinstance(tam, int) or isinstance(tam, bool):
+                    return 400, {"erro": "confirmação exige sha256 e bytes"}
+                ok, msg = ED.confirmar(store, str(corpo.get("id") or ""), dispositivo, sha.lower(), tam)
+                return (200 if ok else 409), {"ok": ok, "mensagem": msg}
+        finally:
+            store.close()
     if metodo == "POST" and rota == "/v1/batimento":
         if corpo.get("id") != dispositivo:
             return 403, {"erro": "um aparelho só publica o próprio estado"}

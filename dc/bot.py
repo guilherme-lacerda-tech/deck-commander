@@ -11,6 +11,7 @@ import re
 import secrets as pysecrets
 import shutil
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -1370,9 +1371,38 @@ class Bot:
         return (f"⬆️ {quem} {pend['jogo']}: {pend['instalada']} → {pend['nova']}. Leva alguns minutos (o port é "
                 "recompilado com o seu jogo). Seus saves são copiados antes e conferidos depois. Aviso aqui quando terminar.")
 
+    def _manter_entregas(self) -> None:
+        """Retoma sozinho: downloads do catálogo à espera, entregas a aparelhos desligados e a importação diária
+        das fontes autorizadas (nada disso depende de um novo pedido)."""
+        from . import catalogo_downloads as CD, entregas_destino as ED
+        try:
+            store = Store(self.paths.db)  # conexão própria: roda no laço de manutenção, fora da thread do bot
+            try:
+                pend = store.conn.execute("SELECT COUNT(*) FROM operations WHERE type=? AND state='pending'",
+                                          (CD.TYPE,)).fetchone()[0]
+                if pend:
+                    CD.iniciar(self.paths)
+                ED.processar(self.paths, store)
+            finally:
+                store.close()
+        except Exception as e:  # noqa: BLE001
+            self.log(f"entregas: {type(e).__name__}: {e}")
+        agora = time.time()
+        if agora - getattr(self, "_import_autorizado", 0) > 3600:
+            self._import_autorizado = agora
+            threading.Thread(target=self._importar_autorizado, daemon=True).start()
+
+    def _importar_autorizado(self) -> None:
+        from . import catalogo_autorizado
+        try:
+            catalogo_autorizado.importar_se_preciso(self.paths)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"catálogo autorizado: {type(e).__name__}")
+
     def notify_dispositivos(self) -> None:
         """Resultado das instalações em outros aparelhos (fila do RG505, feita pelo agente no PC)."""
         from . import universal
+        self._manter_entregas()
         if self.cfg.get("notify_chat"):
             for m in universal.processar_encaminhamentos(self.paths):
                 self.send(self.cfg["notify_chat"], m)

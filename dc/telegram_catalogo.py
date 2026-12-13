@@ -18,20 +18,64 @@ TAG = "dc-telegram-verificado"
 MAX_TORRENT = 1024 * 1024
 
 
-def _config(paths):
+def _dados(paths):
     f = paths.config / "telegram-catalog-transport.json"
     if not f.exists():
-        return []
+        return {"version": 1, "entregas": []}
     data = json.loads(f.read_text("utf-8"))
-    if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("entregas"), list):
+    if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("entregas"), list) \
+            or not isinstance(data.get("distribuidores", []), list):
         raise ValueError("configuração de transporte inválida")
-    return data["entregas"]
+    return data
+
+
+def _config(paths):
+    return _dados(paths)["entregas"]
+
+
+MODELO = re.compile(r"/[A-Za-z][A-Za-z0-9_]{0,31}( \{catalogo_id\})?")
+COMANDO = re.compile(r"/[A-Za-z][A-Za-z0-9_]{0,31}( [a-z0-9-]{1,100})?")
+
+
+def _distribuidor(paths, ident, dists=None):
+    """Distribuidor = biblioteca Telegram cadastrada UMA vez com um comando-modelo revisado pelo dono. Vale para
+    qualquer edição autorizada (catálogo incorporado + fontes autorizadas importadas) da plataforma da biblioteca,
+    sem hashes do torrent por jogo: a âncora é o SHA-256 do conteúdo no catálogo, conferido antes de instalar."""
+    from . import bibliotecas as B, catalogo_downloads as CD
+    did, cat_id = ident.split(".", 1)
+    ds = [d for d in (_dados(paths).get("distribuidores", []) if dists is None else dists)
+          if isinstance(d, dict) and d.get("id") == did]
+    if len(ds) != 1:
+        raise ValueError("distribuidor inexistente ou duplicado")
+    d = ds[0]
+    if not isinstance(d.get("conversa"), str) or not re.fullmatch(r"\d{5,20}", d["conversa"]):
+        raise ValueError("distribuidor exige ID numérico de bot")
+    if not isinstance(d.get("comando_modelo"), str) or not MODELO.fullmatch(d["comando_modelo"]):
+        raise ValueError("comando-modelo inválido")
+    comando = d["comando_modelo"].replace("{catalogo_id}", cat_id)
+    if not COMANDO.fullmatch(comando):
+        raise ValueError("comando de entrega inválido")
+    b = B.obter(paths, d.get("biblioteca", ""))
+    if not b or b.get("tipo") != "telegram" or not b.get("ativa", True) or b.get("conversa") != d["conversa"]:
+        raise ValueError("biblioteca não cadastrada ou alterada")
+    item = CD.item_por_id(paths, cat_id)
+    if not item:
+        raise ValueError("título não consta de fonte autorizada")
+    item = CD._validate(item)
+    if item.get("archive_member") or b.get("plataforma") != item["console"]:
+        raise ValueError("formato ou plataforma não suportado pelo transporte")
+    fonte = {"id": ident, "biblioteca": d["biblioteca"], "conversa": d["conversa"], "modo": "bot", "comando": comando,
+             "catalogo_id": cat_id, "torrent_sha256": None, "info_sha1": None, "distribuidor": did,
+             "biblioteca_nome": b["nome"]}
+    return fonte, {k: v for k, v in item.items() if k not in ("fonte_id", "fonte")}
 
 
 def resolver(paths, ident, *, _entries=None):
     from . import bibliotecas as B, catalogo_downloads as CD
-    if not isinstance(ident, str) or not re.fullmatch(r"[a-z0-9-]{1,80}", ident):
+    if not isinstance(ident, str) or not re.fullmatch(r"[a-z0-9-]{1,80}(\.[a-z0-9-]{1,100})?", ident):
         raise ValueError("identificador inválido")
+    if "." in ident:
+        return _distribuidor(paths, ident)
     entries = [x for x in (_config(paths) if _entries is None else _entries) if isinstance(x, dict) and x.get("id") == ident]
     if len(entries) != 1:
         raise ValueError("entrega inexistente ou duplicada")
@@ -61,11 +105,10 @@ def resolver(paths, ident, *, _entries=None):
         raise ValueError("biblioteca não cadastrada ou alterada")
     # Não aceita a sobreposição de catálogo feita pelo usuário nem o título da mensagem
     # como prova: apenas entradas distribuíveis incorporadas e revisão explícita do descritor.
-    cat = json.loads(CD.DEFAULT_CATALOG.read_text("utf-8"))
-    matches = [i for i in cat["games"] if i["id"] == x.get("catalogo_id")]
-    if len(matches) != 1:
+    found = CD.item_por_id(paths, x.get("catalogo_id")) if isinstance(x.get("catalogo_id"), str) else None
+    if not found:
         raise ValueError("título não consta do catálogo distribuível incorporado")
-    item = CD._validate(matches[0])
+    item = CD._validate({k: v for k, v in found.items() if k not in ("fonte_id", "fonte")})
     if item.get("archive_member") or b.get("plataforma") != item["console"]:
         raise ValueError("formato ou plataforma não suportado pelo transporte")
     x["biblioteca_nome"] = b["nome"]
@@ -74,6 +117,8 @@ def resolver(paths, ident, *, _entries=None):
 
 def fingerprint(fonte):
     keys = ("id", "biblioteca", "conversa", "torrent_sha256", "info_sha1", "catalogo_id")
+    if fonte.get("distribuidor"):
+        keys += ("distribuidor",)
     # Mantém o fingerprint legado das entregas por mensagem.
     if fonte.get("modo", "mensagem") == "bot":
         keys += ("modo", "comando")
@@ -98,6 +143,17 @@ def ofertas(paths, biblioteca, oferta):
                                 "fingerprint": fingerprint(fonte)})
             except (ValueError, OSError, KeyError, TypeError):
                 continue
+        for d in _dados(paths).get("distribuidores", []):
+            if not isinstance(d, dict) or d.get("biblioteca") != biblioteca["id"]:
+                continue
+            for item in CD.pesquisar(paths, oferta.get("titulo") or "", oferta.get("plataforma")):
+                try:
+                    fonte, item = resolver(paths, f"{d['id']}.{item['id']}")
+                except (ValueError, OSError, KeyError, TypeError):
+                    continue
+                if all(o["id"] != fonte["id"] for o in out):
+                    out.append({"id": fonte["id"], "titulo": item["titulo"], "plataforma": item["console"],
+                                "fingerprint": fingerprint(fonte)})
     except (ValueError, OSError, KeyError, TypeError):
         pass
     return out
@@ -123,12 +179,15 @@ def agendar(paths, ident, expected_fingerprint=None):
 
 
 def descritor_path(paths, fonte):
-    return paths.data / "telegram-verificado" / (fonte["torrent_sha256"] + ".torrent")
+    nome = fonte["torrent_sha256"] or ("d-" + fingerprint(fonte))
+    return paths.data / "telegram-verificado" / (nome + ".torrent")
 
 
 def validar_descritor(raw, fonte, item):
     # Bencode estrito, v1, um único arquivo. Limites evitam consumo excessivo.
-    if not 0 < len(raw) <= MAX_TORRENT or hashlib.sha256(raw).hexdigest() != fonte["torrent_sha256"]:
+    if not 0 < len(raw) <= MAX_TORRENT:
+        raise ValueError("descritor de tamanho inválido")
+    if fonte["torrent_sha256"] is not None and hashlib.sha256(raw).hexdigest() != fonte["torrent_sha256"]:
         raise ValueError("descritor não corresponde ao SHA-256 aprovado")
     info_range = None
     def parse(pos, depth=0):
@@ -188,8 +247,10 @@ def validar_descritor(raw, fonte, item):
     if type(plen) is not int or plen <= 0 or not isinstance(pieces, bytes) or len(pieces) != 20 * ((item["size"]+plen-1)//plen):
         raise ValueError("peças inválidas")
     start, finish = info_range
-    if hashlib.sha1(raw[start:finish]).hexdigest() != fonte["info_sha1"]:
+    infohash = hashlib.sha1(raw[start:finish]).hexdigest()
+    if fonte["info_sha1"] is not None and infohash != fonte["info_sha1"]:
         raise ValueError("infohash divergente")
+    return infohash
 
 
 def baixar(paths, ident, expected, expected_fingerprint):
@@ -211,7 +272,8 @@ def baixar(paths, ident, expected, expected_fingerprint):
     if descriptor.stat().st_size > MAX_TORRENT:
         raise ValueError("descritor excede limite")
     raw = descriptor.read_bytes()
-    validar_descritor(raw, fonte, item)
+    infohash = validar_descritor(raw, fonte, item)
+    fonte = dict(fonte, info_sha1=infohash)
     root = Path(syncer._cfg(paths)["downloads_root"]).expanduser().resolve()
     stage = root / TAG / fonte["info_sha1"]
     stage.mkdir(parents=True, exist_ok=True)

@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
         }
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         AvisosWorker.agendar(applicationContext)
+        EntregasWorker.agendar(applicationContext)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Azul, background = Fundo, surface = Cartao,
                 onBackground = Texto, onSurface = Texto)) {

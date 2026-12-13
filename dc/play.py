@@ -624,7 +624,27 @@ def abrir_jogo(gid: str, popen=None) -> bool:
     return False
 
 
-DESTINOS_DOWNLOAD = {"deck": "Steam Deck"}  # bibliotecas e catálogo instalam no Deck (de lá: Enviar para RG505/celular)
+DESTINOS_DOWNLOAD = {"deck": "Steam Deck", "pc": "PC", "rg505": "RG505", "celular": "Celular"}
+
+
+def destinos_download(paths, console: str | None, catalogo: bool) -> list[dict]:
+    """Destinos compatíveis mostrados ANTES do Aprovar. O download sempre chega ao Deck; os outros recebem a cópia
+    exata pela entrega (dc.entregas_destino). Fonte própria sem SHA-256 do catálogo só vai ao Deck."""
+    from . import api, universal as U
+    from . import dispositivos as D
+    out = [{"id": "deck", "nome": "Steam Deck", "como": "Baixa e instala no Deck"}]
+    if not catalogo or not console:
+        return out
+    c = {"mastersystem": "sms", "3ds": "n3ds"}.get(console, console)
+    out.append({"id": "pc", "nome": "PC", "como": "Baixa no Deck e o PC copia quando estiver ligado"})
+    if D.compatibilidade("rg505", c)[0] in ("bom", "varia") and c not in U.IMPOSSIVEL_RG505:
+        out.append({"id": "rg505", "nome": "RG505", "como": "Baixa no Deck e o RG505 recebe quando estiver ligado"})
+    if c in api.CELULAR or console in api.CELULAR:
+        for d in U.dispositivos(paths):
+            if d.get("tipo") == "celular":
+                out.append({"id": "celular:" + d["id"], "nome": "Celular (" + str(d.get("nome") or d["id"]) + ")",
+                            "como": "Baixa no Deck e o app do celular recebe no Wi-Fi"})
+    return out
 PENDENTE_S = 15 * 60
 
 
@@ -655,8 +675,8 @@ def preparar_download(paths, corpo: dict, titulo: str, console: str | None) -> d
     download; o pedido validado fica no servidor e o Aprovar só o executa (o cliente não troca a oferta depois)."""
     from . import bibliotecas as B
     destino = str(corpo.get("destino") or "deck")
-    if destino not in DESTINOS_DOWNLOAD:
-        return {"ok": False, "erro": "Por enquanto o download vai para o Steam Deck; de lá, use Enviar para o RG505 ou o celular."}
+    if destino.split(":", 1)[0] not in DESTINOS_DOWNLOAD:
+        return {"ok": False, "erro": "Destino desconhecido."}
     if corpo.get("telegram_verificado_id"):
         from . import telegram_catalogo as TC
         try:
@@ -670,6 +690,7 @@ def preparar_download(paths, corpo: dict, titulo: str, console: str | None) -> d
                 "autorizacao": "Catálogo distribuível — " + item["license"], "plataforma": item["console"]}
         exec_corpo = {"acao": "baixar_telegram_verificado", "telegram_verificado_id": fonte["id"],
                       "fingerprint": TC.fingerprint(fonte)}
+        alvo = item
     elif corpo.get("catalogo_id"):
         from . import catalogo_downloads as CD
         item = next((c for c in CD.pesquisar(paths, titulo, console or "") if c["id"] == corpo["catalogo_id"]), None)
@@ -680,6 +701,7 @@ def preparar_download(paths, corpo: dict, titulo: str, console: str | None) -> d
                 "plataforma": item.get("console")}
         exec_corpo = {"acao": "baixar_catalogo_verificado", "catalogo_id": item["id"], "titulo": item["titulo"],
                       "console": item.get("console")}
+        alvo = item
     else:
         o = corpo.get("oferta") or {}
         b = B.obter(paths, str(o.get("biblioteca") or "")) if isinstance(o, dict) else None
@@ -693,10 +715,63 @@ def preparar_download(paths, corpo: dict, titulo: str, console: str | None) -> d
                 "autorizacao": "Autorizada — fonte sua, registrada em Bibliotecas (sem nova comprovação)",
                 "plataforma": o.get("plataforma") or b.get("plataforma") or console}
         exec_corpo = {"acao": "baixar_biblioteca", "oferta": o, "console": conf["plataforma"], "titulo": titulo}
-    conf["destino"] = DESTINOS_DOWNLOAD[destino]
-    conf["depois"] = "Baixa, instala, cria o atalho e procura a tradução PT-BR automaticamente."
-    p = _pendentes(paths, {"corpo": exec_corpo, "conf": conf})
-    return {"ok": True, "confirmacao": {**conf, "pedido": p["id"], "expira_min": PENDENTE_S // 60}}
+        alvo = None
+    ds = destinos_download(paths, conf.get("plataforma"), alvo is not None)
+    if destino not in {d["id"] for d in ds}:
+        destino = "deck"
+    instalado = None
+    if alvo is not None:
+        from . import catalogo_downloads as CD
+        instalado = CD.rom_instalada(paths, alvo)
+    conf["destino"] = next(d["nome"] for d in ds if d["id"] == destino)
+    conf["destinos"] = ds
+    conf["ja_no_deck"] = bool(instalado)
+    conf["depois"] = ("Já está no Deck (conteúdo conferido): só envia ao destino escolhido, sem baixar de novo."
+                      if instalado else "Baixa, instala, cria o atalho e procura a tradução PT-BR automaticamente.")
+    alvo_min = {k: alvo[k] for k in ("id", "titulo", "console", "sha256", "size")} if alvo else None
+    if alvo and alvo.get("file_sha256"):
+        alvo_min.update(sha256=alvo["file_sha256"], size=alvo["file_size"])
+    p = _pendentes(paths, {"corpo": exec_corpo, "conf": conf, "destinos_ok": [d["id"] for d in ds],
+                           "alvo": alvo_min, "rom": str(instalado) if instalado else None})
+    return {"ok": True, "confirmacao": {**conf, "destino_id": destino, "pedido": p["id"], "expira_min": PENDENTE_S // 60}}
+
+
+def _aprovar(paths, p: dict, destino: str) -> dict:
+    """Executa o pedido guardado e registra a entrega ao destino escolhido (o mesmo validado na confirmação)."""
+    from . import entregas_destino as ED
+    from .store import Store
+    if destino not in p.get("destinos_ok", ["deck"]):
+        return {"ok": False, "erro": "Destino não disponível para este jogo; toque em Baixar de novo."}
+    tipo, _, aparelho = destino.partition(":")
+    alvo = p.get("alvo")
+    if tipo != "deck" and p.get("rom") and alvo:  # já instalado: entrega a cópia que está no Deck
+        store = Store(paths.db)
+        try:
+            eid = ED.pedir(paths, store, destino=tipo, aparelho=aparelho or None, titulo=alvo["titulo"],
+                           console=alvo["console"], sha256=alvo["sha256"], size=alvo["size"], rom=p["rom"],
+                           catalogo_id=alvo["id"])
+            ED.processar(paths, store)
+            est = ED.estado(store, eid)
+        finally:
+            store.close()
+        return {"ok": True, "entrega": eid, "texto": f"{alvo['titulo']}: já estava no Deck. {est['mensagem'] or ''}".strip()}
+    if p["corpo"].get("acao") == "baixar_telegram_verificado":
+        from . import telegram_catalogo as TC
+        r = TC.agendar(paths, p["corpo"].get("telegram_verificado_id"), p["corpo"].get("fingerprint"))
+    else:
+        r = acao(paths, p["corpo"])
+    if tipo == "deck" or not r.get("ok") or not alvo or not r.get("operacao"):
+        return r
+    store = Store(paths.db)
+    try:
+        eid = ED.pedir(paths, store, destino=tipo, aparelho=aparelho or None, titulo=alvo["titulo"],
+                       console=alvo["console"], sha256=alvo["sha256"], size=alvo["size"], origem_op=r["operacao"],
+                       catalogo_id=alvo["id"])
+    finally:
+        store.close()
+    nome = next((d for d in DESTINOS_DOWNLOAD if d == tipo), tipo)
+    return r | {"entrega": eid, "texto": (r.get("texto") or "") +
+                f" Depois do Deck, vai para {DESTINOS_DOWNLOAD[nome]} (aguarda o aparelho, se estiver desligado)."}
 
 
 def acao(paths, corpo: dict) -> dict:
@@ -746,10 +821,7 @@ def acao(paths, corpo: dict) -> dict:
         p = _pendentes(paths, tirar=str(corpo.get("pedido") or ""))
         if not p:
             return {"ok": False, "erro": "Confirmação expirada ou já usada: toque em Baixar de novo."}
-        if p["corpo"].get("acao") == "baixar_telegram_verificado":
-            from . import telegram_catalogo as TC
-            return TC.agendar(paths, p["corpo"].get("telegram_verificado_id"), p["corpo"].get("fingerprint"))
-        return acao(paths, p["corpo"])
+        return _aprovar(paths, p, str(corpo.get("destino") or "deck"))
     if a == "baixar_catalogo_verificado":
         from . import bibliotecas as B
         return B.agendar_catalogo_verificado(paths, corpo.get("catalogo_id"), titulo, console)

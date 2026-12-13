@@ -34,7 +34,7 @@ async function bibliotecasTela(){
     <div class="row-actions"><button data-b="aprovar">Aprovar selecionadas</button><button class="ghost" data-b="fechar_desc">Fechar</button></div>
     ${bib.desc.outras.length?`<details><summary>Outros bots e canais (${bib.desc.outras.length})</summary>${bib.desc.outras.map(c=>`<button class="ghost item-b" data-b="escolher" data-id="${esc(c.conversa)}">${esc(c.titulo)} <small>${c.tipo}</small></button>`).join('')}</details>`:''}</section>`:'';
   let entregasBox=`<section class="block"><h2>Entregas Telegram verificadas</h2>
-    <p class="sub">Apenas entregas de títulos distribuíveis do catálogo incorporado.</p>
+    <p class="sub">Apenas títulos com distribuição autorizada (catálogo incorporado e fontes autorizadas importadas).</p>
     <button data-e="ver">Atualizar entregas</button><button data-e="nova">Adicionar entrega</button>
     ${(bib.entregas||[]).map(x=>`<div class="cartao-b"><b>${esc(x.id)}</b> · ${esc(x.catalogo_id)}
       <button data-e="editar" data-id="${esc(x.id)}">Editar</button>
@@ -45,7 +45,17 @@ async function bibliotecasTela(){
       <label>Conversa numérica<input id="e-conversa" value="${esc(bib.entregaForm.conversa||'')}"></label>
       <label>Modo<select id="e-modo">${opt([['mensagem','Mensagem fixa'],['bot','Comando revisado']],bib.entregaForm.modo||'mensagem')}</select></label>
       ${[['mensagem','ID da mensagem'],['comando','Comando revisado'],['catalogo_id','ID no catálogo'],['torrent_sha256','SHA-256 do descritor'],['info_sha1','Infohash']].map(([k,t])=>`<label>${t}<input id="e-${k}" value="${esc(bib.entregaForm[k]??'')}"></label>`).join('')}
-      </div><button data-e="salvar">Salvar entrega</button><button data-e="cancelar">Cancelar</button>`:''}</section>`;
+      </div><button data-e="salvar">Salvar entrega</button><button data-e="cancelar">Cancelar</button>`:''}
+    <h3>Distribuidores (sem cadastrar cada jogo)</h3>
+    <p class="sub">Um bot seu, cadastrado uma vez, entrega qualquer edição das fontes autorizadas da plataforma dele. O Commander manda o comando abaixo trocando {catalogo_id} pelo ID da edição e confere o conteúdo pelo SHA-256 do catálogo antes de instalar.</p>
+    ${(bib.distribuidores||[]).map(x=>`<div class="cartao-b"><b>${esc(x.id)}</b> · ${esc(x.comando_modelo)}
+      <button data-e="remover_distribuidor" data-id="${esc(x.id)}">Remover</button></div>`).join('')}
+    <div class="grid2">
+      <label>ID do distribuidor<input id="d-id" placeholder="meubot"></label>
+      <label>Biblioteca<select id="d-biblioteca">${opt([['','Escolha'],...d.bibliotecas.filter(x=>x.tipo==='telegram'&&x.ativa!==false).map(x=>[x.id,x.nome])],'')}</select></label>
+      <label>ID numérico do bot<input id="d-conversa" inputmode="numeric"></label>
+      <label>Comando-modelo<input id="d-comando_modelo" value="/get {catalogo_id}"></label>
+    </div><button data-e="salvar_distribuidor">Salvar distribuidor</button></section>`;
   let escolha=bib.conversas?`<section class="block"><h2>Escolha a conversa (${bib.conversas.length})</h2>
     <input id="c-filtro" placeholder="Filtrar pelo nome" value="${esc(bib.filtro)}" style="width:100%"><div class="lista-conv" id="lista-conv">${listaConv()}</div>
     <div class="row-actions"><button class="ghost" data-b="fechar_lista">Fechar</button></div></section>`:'';
@@ -180,6 +190,16 @@ async function entregasAcao(a,id){
       if(!/^\d{5,20}$/.test(dados.conversa)||!/^\/[A-Za-z][A-Za-z0-9_]{0,31}$/.test(dados.comando))return toast('Bot ou comando inválido');
     }else return toast('Modo inválido');
     body={acao:'salvar',id_original:bib.entregaForm.id||null,entrega:dados};
+  }else if(a==='salvar_distribuidor'){
+    const dados={};
+    for(const k of ['id','biblioteca','conversa','comando_modelo'])dados[k]=v('d-'+k).trim();
+    if(!/^[a-z0-9-]{1,40}$/.test(dados.id))return toast('ID do distribuidor inválido');
+    if(!/^\d{5,20}$/.test(dados.conversa))return toast('Informe o ID numérico do bot');
+    if(!/^\/[A-Za-z][A-Za-z0-9_]{0,31}( \{catalogo_id\})?$/.test(dados.comando_modelo))return toast('Comando-modelo inválido');
+    body={acao:'salvar_distribuidor',distribuidor:dados};
+  }else if(a==='remover_distribuidor'){
+    if(!confirm('Remover distribuidor?'))return;
+    body={acao:'remover_distribuidor',id};
   }else if(a==='remover'){
     if(!confirm('Remover entrega?'))return;
     body={acao:'remover',id};
@@ -188,7 +208,7 @@ async function entregasAcao(a,id){
   try{
     const r=await (body?api('/telegram/entregas',{method:'POST',body}):api('/telegram/entregas'));
     if(!r?.ok)return toast(r?.erro||'Falha na operação');
-    bib.entregas=r.entregas||[];
+    bib.entregas=r.entregas||[];bib.distribuidores=r.distribuidores||[];
     if(body)bib.entregaForm=null;
   }catch(e){return toast(e.message||'Falha na operação')}
   finally{bib.ocupado=''}

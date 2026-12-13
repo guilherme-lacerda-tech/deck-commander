@@ -104,6 +104,11 @@ class Api(private val ctx: Context) {
 
     fun avisos(desde: Double): JSONObject = chamar("GET", "/v1/web/avisos?desde=$desde")
 
+    /** Entregas pedidas no Commander PARA ESTE celular (o Deck filtra pelo token do aparelho). */
+    fun entregas(): JSONObject = chamar("GET", "/v1/entregas")
+    fun confirmarEntrega(id: String, sha256: String, bytes: Long): JSONObject =
+        chamar("POST", "/v1/entregas/confirmar", JSONObject().put("id", id).put("sha256", sha256).put("bytes", bytes))
+
     /** Estado deste celular para o /dispositivos do bot (só o que o Android mostra sem permissão especial). */
     fun publicarBatimento(info: JSONObject) {
         val id = nomeAparelho ?: return

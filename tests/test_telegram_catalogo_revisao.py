@@ -72,9 +72,14 @@ def test_confirmacao_consumida_uma_vez_em_concorrencia(ctx):
     assert sum(r["ok"] for r in results) == 1
     store = Store(paths.db)
     try:
-        op = store.list()[0]
-        assert len(store.list()) == 1
+        downloads = [o for o in store.list() if o.type == CD.TYPE]
+        entregas = [o for o in store.list() if o.type == "entrega_destino"]
+        op = downloads[0]
+        assert len(downloads) == 1
         assert op.params["telegram_id"] == source["id"]
+        # o destino escolhido na aprovação fica registrado numa única entrega ligada ao download
+        assert len(entregas) == 1 and entregas[0].params["destino"] == "pc"
+        assert entregas[0].params["origem_op"] == op.id
     finally:
         store.close()
 

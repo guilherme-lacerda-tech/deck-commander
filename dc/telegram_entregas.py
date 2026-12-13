@@ -4,6 +4,7 @@ Usar somente através das rotas autenticadas do Commander.
 from __future__ import annotations
 
 import json
+import re
 
 from . import telegram_catalogo as TC
 from .arquivo_json import gravar
@@ -17,7 +18,7 @@ def _arq(paths):
 def _ler(paths):
     arq = _arq(paths)
     if not arq.exists():
-        return {"version": 1, "entregas": []}
+        return {"version": 1, "entregas": [], "distribuidores": []}
     data = json.loads(arq.read_text("utf-8"))
     if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("entregas"), list):
         raise ValueError("configuração de transporte inválida")
@@ -26,12 +27,21 @@ def _ler(paths):
         if not isinstance(x, dict) or not isinstance(x.get("id"), str) or x["id"] in ids:
             raise ValueError("configuração contém entrega inválida ou duplicada")
         ids.add(x["id"])
+    dist = data.setdefault("distribuidores", [])
+    if not isinstance(dist, list):
+        raise ValueError("configuração de transporte inválida")
+    dids = set()
+    for x in dist:
+        if not isinstance(x, dict) or not isinstance(x.get("id"), str) or x["id"] in dids:
+            raise ValueError("configuração contém distribuidor inválido ou duplicado")
+        dids.add(x["id"])
     return data
 
 
 def get_entregas(paths):
     try:
-        return {"ok": True, "entregas": _ler(paths)["entregas"]}
+        d = _ler(paths)
+        return {"ok": True, "entregas": d["entregas"], "distribuidores": d["distribuidores"]}
     except (OSError, ValueError, TypeError):
         return {"ok": False, "erro": "Configuração de entregas ilegível ou inválida."}
 
@@ -67,6 +77,27 @@ def post_entregas(paths, corpo):
                 # sem escrever no disco nem confiar no catálogo do cliente.
                 TC.resolver(paths, ident, _entries=[candidate])
                 data["entregas"] = [x for x in entries if x["id"] != ident] + [candidate]
+            elif acao == "salvar_distribuidor":
+                raw = corpo.get("distribuidor")
+                if not isinstance(raw, dict) or set(raw) - {"id", "biblioteca", "conversa", "comando_modelo"}:
+                    raise ValueError("Distribuidor inválido.")
+                ident = raw.get("id")
+                if not isinstance(ident, str) or not re.fullmatch(r"[a-z0-9-]{1,40}", ident):
+                    raise ValueError("ID do distribuidor inválido.")
+                # mesma validação da execução, com um item autorizado qualquer da plataforma da biblioteca
+                from . import bibliotecas as B, catalogo_downloads as CD
+                b = B.obter(paths, raw.get("biblioteca", "")) or {}
+                amostra = next((i for i in CD.autorizados(paths).values()
+                                if i["console"] == b.get("plataforma") and not i.get("archive_member")), None)
+                if not amostra:
+                    raise ValueError("Nenhuma edição autorizada da plataforma desta biblioteca.")
+                TC._distribuidor(paths, f"{ident}.{amostra['id']}", dists=[raw])
+                data["distribuidores"] = [x for x in data["distribuidores"] if x["id"] != ident] + [dict(raw)]
+            elif acao == "remover_distribuidor":
+                ident = corpo.get("id")
+                if not any(x["id"] == ident for x in data["distribuidores"]):
+                    raise ValueError("Distribuidor não encontrado.")
+                data["distribuidores"] = [x for x in data["distribuidores"] if x["id"] != ident]
             elif acao == "remover":
                 ident = corpo.get("id")
                 if not isinstance(ident, str) or not any(x["id"] == ident for x in entries):
@@ -75,7 +106,7 @@ def post_entregas(paths, corpo):
             else:
                 raise ValueError("Ação desconhecida.")
             gravar(_arq(paths), data)
-            return {"ok": True, "entregas": data["entregas"]}
+            return {"ok": True, "entregas": data["entregas"], "distribuidores": data["distribuidores"]}
     except (ValueError, TypeError, KeyError, OSError) as exc:
         # Não devolver caminhos locais ou dados de exceções de sistema.
         return {"ok": False, "erro": str(exc)[:240] if type(exc) is ValueError else "Não foi possível atualizar as entregas."}

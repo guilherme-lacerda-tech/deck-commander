@@ -404,10 +404,26 @@ function renderPagina(j) {
     const fundo = el("div", { class: "conf-fundo" });
     const fechar = () => { fundo.remove(); if (foco?.isConnected) foco.focus(); else focarPrimeiro(); };
     fundo._fechar = fechar;
+    // destino escolhido ANTES do Aprovar; só os compatíveis vêm do servidor (que confere de novo na aprovação)
+    const destinos = Array.isArray(c.destinos) && c.destinos.length ? c.destinos : [{ id: "deck", nome: c.destino || "Steam Deck", como: "" }];
+    let destinoId = destinos.some((d) => d.id === c.destino_id) ? c.destino_id : destinos[0].id;
+    const comoDestino = el("p", { class: "apoio" }, (destinos.find((d) => d.id === destinoId) || {}).como || "");
+    const chipsDestino = destinos.map((d) => {
+      const b = el("button", { class: "chip f" + (d.id === destinoId ? " on" : ""), role: "radio",
+        "aria-checked": String(d.id === destinoId), onclick: () => {
+          destinoId = d.id;
+          chipsDestino.forEach((x) => { const on = x._id === d.id; x.classList.toggle("on", on); x.setAttribute("aria-checked", String(on)); });
+          comoDestino.textContent = d.como || "";
+        } }, d.nome);
+      b._id = d.id;
+      return b;
+    });
+    const seletor = destinos.length > 1 ? el("div", { class: "secao" }, el("span", { class: "apoio" }, "Destino"),
+      el("div", { class: "chips", role: "radiogroup" }, chipsDestino), comoDestino) : null;
     const aprovar = el("button", { class: "btn f principal", onclick: async () => {
       aprovar.disabled = true; aprovar.textContent = "Iniciando…";
       try {
-        const x = await api("/v1/play/acao", { acao: "aprovar_download", pedido: c.pedido });
+        const x = await api("/v1/play/acao", { acao: "aprovar_download", pedido: c.pedido, destino: destinoId });
         fechar(); aviso(x.texto || x.erro || "Sem resposta da operação", x.ok !== true);
       } catch (e) {
         fechar(); aviso("Conexão interrompida. Confira a fila antes de solicitar novamente.", true);
@@ -416,7 +432,7 @@ function renderPagina(j) {
     fundo.append(el("div", { class: "conf-caixa", role: "dialog", "aria-modal": "true" },
       el("h3", null, "Confirmar download"),
       linha("Jogo", c.jogo), linha("Edição", c.edicao), linha("Plataforma", (c.plataforma || "").toUpperCase()), linha("Tamanho", c.tamanho),
-      linha("Origem", c.origem), linha("Destino", c.destino), linha("Autorização", c.autorizacao),
+      linha("Origem", c.origem), seletor ? null : linha("Destino", c.destino), linha("Autorização", c.autorizacao), seletor,
       el("p", { class: "apoio" }, c.depois),
       el("div", { class: "botoes" }, aprovar, el("button", { class: "btn f", onclick: fechar }, "Cancelar"))));
     document.body.append(fundo);

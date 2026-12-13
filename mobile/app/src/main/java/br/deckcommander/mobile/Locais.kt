@@ -156,6 +156,22 @@ class Locais(private val ctx: Context, private val api: Api) {
         return "Liberado ${"%.1f".format(tam / 1e9)} GB. Seu save continua no emulador e o jogo continua no catálogo."
     }
 
+    /** Arquivo pronto (download terminado) desta chave, para conferir a entrega. */
+    fun pronto(chave: String): File? = indice().optJSONObject(chave)?.takeIf { situacaoDownload(it.optLong("id")) == "pronto" }
+        ?.let { File(it.getString("arquivo")) }?.takeIf { it.exists() }
+
+    /** Download desta chave falhou ou sumiu (pode pedir de novo). */
+    fun falhou(chave: String): Boolean = indice().optJSONObject(chave)?.let { situacaoDownload(it.optLong("id")) in setOf("falhou", "sumiu") } ?: false
+
+    /** Descarta uma cópia que não confere (o DownloadManager apaga o arquivo que ele mesmo criou). */
+    fun descartar(chave: String) {
+        val idx = indice()
+        val e = idx.optJSONObject(chave) ?: return
+        runCatching { (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(e.optLong("id")) }
+        runCatching { File(e.getString("arquivo")).delete() }
+        idx.remove(chave); gravar(idx)
+    }
+
     /** Jogos realmente presentes, para o /dispositivos e a biblioteca única. */
     fun paraBatimento(): JSONArray {
         val out = JSONArray()
