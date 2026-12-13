@@ -405,7 +405,9 @@ function renderPagina(j) {
     const fechar = () => { fundo.remove(); if (foco?.isConnected) foco.focus(); else focarPrimeiro(); };
     fundo._fechar = fechar;
     // destino escolhido ANTES do Aprovar; só os compatíveis vêm do servidor (que confere de novo na aprovação)
-    const destinos = Array.isArray(c.destinos) && c.destinos.length ? c.destinos : [{ id: "deck", nome: c.destino || "Steam Deck", como: "" }];
+    // sem a lista não há escolha segura: avisa em vez de mandar para o Deck sem o dono saber
+    if (!Array.isArray(c.destinos) || !c.destinos.length) return aviso("Não consegui consultar os destinos. Tente de novo.", true);
+    const destinos = c.destinos;
     let destinoId = destinos.some((d) => d.id === c.destino_id) ? c.destino_id : destinos[0].id;
     const comoDestino = el("p", { class: "apoio" }, (destinos.find((d) => d.id === destinoId) || {}).como || "");
     const chipsDestino = destinos.map((d) => {

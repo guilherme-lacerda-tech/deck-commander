@@ -113,3 +113,36 @@ def converter(path,destino,*,texture_id=None,linear_mips='auto',argb_ordem='ARGB
         if created:dest.unlink(missing_ok=True)
         raise
     return dict(t,dds=str(dest),bytes_dds=128+tight,layout_bc=bc_layout,ordem_argb=argb_ordem,validado_visual=False)
+
+
+def _rgb565(r: int, g: int, b: int) -> int:
+    return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+
+
+def codificar_rgba_bc3(data: bytes, w: int, h: int) -> bytes:
+    """Codifica pixels RGBA em blocos BC3 de 4 por 4 pixels."""
+    if w <= 0 or h <= 0 or w % 4 or h % 4 or len(data) != w * h * 4:
+        raise ValueError("imagem RGBA deve conter blocos 4x4 completos")
+
+    saida = bytearray()
+    for bloco_y in range(0, h, 4):
+        for bloco_x in range(0, w, 4):
+            pixels = [data[((bloco_y + y) * w + bloco_x + x) * 4:
+                          ((bloco_y + y) * w + bloco_x + x + 1) * 4]
+                      for y in range(4) for x in range(4)]
+            alfas = [pixel[3] for pixel in pixels]
+            alfa_0, alfa_1 = max(alfas), min(alfas)
+            mascara_alfa = 0
+            for indice, alfa in enumerate(alfas):
+                codigo = 0 if alfa == alfa_0 else 1 if alfa == alfa_1 else 0
+                mascara_alfa |= codigo << (3 * indice)
+
+            cores = [(pixel[0], pixel[1], pixel[2]) for pixel in pixels]
+            cor_0 = _rgb565(*max(cores, key=lambda cor: sum(cor)))
+            cor_1 = _rgb565(*min(cores, key=lambda cor: sum(cor)))
+            saida.extend(bytes((alfa_0, alfa_1)))
+            saida.extend(mascara_alfa.to_bytes(6, "little"))
+            saida.extend(cor_0.to_bytes(2, "little"))
+            saida.extend(cor_1.to_bytes(2, "little"))
+            saida.extend(bytes(4))
+    return bytes(saida)

@@ -97,6 +97,29 @@ def run(paths: Paths, game_id: str, seconds: int = 120, log=print) -> dict | Non
     return d
 
 
+def atalho_bench_experimental(nome: str, exe: str, perfil: str) -> dict:
+    """Monta um atalho Steam isolado para a bancada experimental."""
+    if not isinstance(nome, str) or not nome.strip():
+        raise ValueError("nome vazio")
+    if not isinstance(exe, str) or not isinstance(perfil, str):
+        raise ValueError("caminhos inválidos")
+    executavel = Path(exe)
+    if not executavel.is_absolute() or not Path(perfil).is_absolute():
+        raise ValueError("caminhos devem ser absolutos")
+    caminho = str(executavel.resolve())
+    appid = steam_gameid(sum((indice + 1) * ord(valor) for indice, valor in enumerate(nome + caminho)))
+    return {
+        "AppName": nome,
+        "Exe": f'"{exe}"',
+        "StartDir": f'"{executavel.resolve().parent}"',
+        "appid": appid,
+        "tags": ["COMMANDER — TESTES EXPERIMENTAIS"],
+        "LaunchOptions": "MANGOHUD=1\n"
+                         f"output_folder={perfil}/bench\n"
+                         "autostart_log=1\n%command%",
+    }
+
+
 def calibrate(paths: Paths, game_id: str, seconds: int = 90, log=print, max_rounds: int = 6) -> str:
     """Roda benchmarks seguidos até o auto-ajuste fixar a qualidade do jogo (sobe até travar, volta um)."""
     from . import autotune

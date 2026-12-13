@@ -1,0 +1,1 @@
+Teste de função que calcula média móvel de 3 valores. Função deve retornar None se menos de 3 valores. Média móvel de [1,2,3,4,5] deve ser [2,3,4]. Valores negativos devem ser tratados. Caso limite: [1,1,1] retorna [1].

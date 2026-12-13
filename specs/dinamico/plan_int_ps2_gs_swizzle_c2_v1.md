@@ -1,0 +1,1 @@
+Função `extrair_pixels_lineares(buffer, largura, altura, formato)` deve converter texturas PSMT4 swizzled para linear. Entrada: bytes com dados swizzled. Saída: bytes com pixels lineares, 1 byte por pixel. Casos: 16x16, 32x32, formato PSMT4. Limite: buffer deve ter tamanho correto para dimensões.

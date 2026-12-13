@@ -782,6 +782,35 @@
     1,
     2
    ]
+  },
+  {
+   "id": "INT-PS2-GS-SWIZZLE",
+   "plataforma": "outros",
+   "marco": 16,
+   "modulo": "dc/handler_gs.py",
+   "funcao": "extrair_pixels_lineares",
+   "contexto": [
+    "dc/ps2_gs_swizzle.py"
+   ],
+   "origem": {
+    "tipo": "integracao",
+    "orfao": "dc/ps2_gs_swizzle.py"
+   },
+   "consumidor": "dc/handler_gs.py",
+   "descricao": "Integrar dc/ps2_gs_swizzle.py em dc/handler_gs.py: Permite que a fábrica de ports do Deck Commander decodifique texturas em memória bruta do Graphics Synthesizer (PS2) dispostas em layout swizzled, convertendo-as para arranjos lineares de pixels para inspeção, exportação e substituição por pacotes HD.",
+   "criterios": [
+    "regressão: test_m06_handler_gs.py::test_gs continua passando",
+    "Processa um buffer bruto de textura swizzled PSMT4 e retorna a representação deswizzlada em ordem linear com um byte por pixel.",
+    "Lança exceção apropriada (ValueError ou KeyError) ao receber um formato de textura GS não suportado."
+   ],
+   "ancoras": [
+    "import inspect, pathlib, tempfile\n_src = \"import pytest\\nfrom dc import handler_gs as m\\nimport os\\ndef test_gs():\\n    p=dict(plataforma='ps2',serial='SCUS_973.99',gs='pcsx2',escala=2,texturas='/tmp/t'); before=dict(os.environ);assert m.variaveis(p)==dict(PS2_GS='pcsx2',PS2_SCALE='2',PS2_PCSX2GS_SERIAL='SCUS-97399',PS2_PCSX2GS_TEX='/tmp/t');assert dict(os.environ)==before\\n    p['escala']=None\\n    with pytest.raises(ValueError):m.variaveis(p)\\n\"\n_ns = {}\nexec(compile(_src, '<teste existente tests/test_m06_handler_gs.py>', 'exec'), _ns)\n_f = _ns['test_gs']\n_f(**{p: pathlib.Path(tempfile.mkdtemp()) for p in inspect.signature(_f).parameters})",
+    "from dc.handler_gs import extrair_pixels_lineares\n\ndados_entrada = bytes([(i * 7) % 256 for i in range(128)])\npixels_lineares = extrair_pixels_lineares(dados_entrada, 16, 16, \"PSMT4\")\nassert len(pixels_lineares) == 256\nassert isinstance(pixels_lineares, bytes)",
+    "import pytest\nfrom dc.handler_gs import extrair_pixels_lineares\n\nwith pytest.raises((ValueError, KeyError)):\n    extrair_pixels_lineares(bytes(128), 16, 16, \"FORMATO_INVALIDO\")"
+   ],
+   "sem_import": [
+    1
+   ]
   }
  ]
 }

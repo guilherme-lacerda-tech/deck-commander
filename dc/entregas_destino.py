@@ -96,30 +96,24 @@ def _na_biblioteca(paths, rom: Path):
 
 
 def _rg505(paths, x, anterior: dict) -> dict:
+    """Pedido EXATO na fila existente do RG505 (universal.pedir_item, atômico); acompanha só o id que guardou."""
     from . import universal as U
-    from .arquivo_json import gravar, ler
-    import time
-    arq = U._fila_path(paths, "rg505")
-    fila = ler(arq, [])
-    job = next((j for j in fila if j.get("id") == anterior.get("job")), None)
+    falhas = int(anterior.get("falhas", 0))
+    job = U.pedido(paths, "rg505", anterior["job"]) if anterior.get("job") else None
     if job and job["estado"] == "feito":
         return {"ok": True, "message": f"{x['titulo']} instalado no RG505 (confirmado pelo agente).", "job": job["id"]}
     if job and job["estado"] in ("pendente", "copiando"):
-        return {"phase": "waiting_device", "message": "Na fila do RG505: copia quando ele estiver ligado.", "job": job["id"]}
+        return {"phase": "waiting_device", "message": "Na fila do RG505: copia quando ele estiver ligado.",
+                "job": job["id"], "falhas": falhas}
     if job and job["estado"] == "erro":
-        if int(anterior.get("falhas", 0)) + 1 >= MAX_FALHAS:
+        falhas += 1
+        if falhas >= MAX_FALHAS:
             return {"falha": "RG505: " + (job.get("msg") or "falhou")}
-        anterior = dict(anterior, falhas=int(anterior.get("falhas", 0)) + 1)
-    existente = next((j for j in fila if j["chave"] == x["chave"] and j["estado"] in ("pendente", "copiando")), None)
-    if existente:
-        return {"phase": "waiting_device", "message": "Na fila do RG505.", "job": existente["id"],
-                "falhas": anterior.get("falhas", 0)}
-    jid = f"{int(time.time())}-{len(fila)}"
-    fila.append({"id": jid, "chave": x["chave"], "titulo": x["titulo"], "console": x["console"],
-                 "origem": x["aparelhos"]["deck"], "estado": "pendente", "criado": time.time()})
-    gravar(arq, fila)
-    return {"phase": "waiting_device", "message": "Na fila do RG505: copia quando ele estiver ligado.", "job": jid,
-            "falhas": anterior.get("falhas", 0)}
+    r = U.pedir_item(paths, "rg505", x)
+    if r["situacao"] == "instalado":
+        return {"ok": True, "message": f"{x['titulo']} já está no RG505.", "job": None}
+    return {"phase": "waiting_device", "message": "Na fila do RG505: copia quando ele estiver ligado.",
+            "job": r["id"], "falhas": falhas}
 
 
 def _pc(paths, rom: Path, titulo: str, anterior: dict) -> dict:
@@ -164,7 +158,12 @@ def _passo(paths, store, op) -> dict:
         return base | {"phase": "waiting_library", "message": "Aguardando o jogo entrar na biblioteca do Deck."}
     if p["destino"] == "rg505":
         return base | _rg505(paths, x, anterior)
-    # celular: o app do aparelho escolhido busca e confirma (confirmar)
+    # celular: o app do aparelho escolhido busca pela chave e confirma (confirmar); a chave tem de servir ESTE arquivo
+    from .api import arquivo_do_jogo
+    f, motivo = arquivo_do_jogo(paths, x["chave"])
+    if f is None or not _mesmo(f, rom):
+        return {"falha": "o celular não consegue receber este arquivo: " + (motivo if f is None else
+                                                                          "a chave aponta para outro arquivo")}
     return base | {"phase": "waiting_device", "chave": x["chave"],
                    "message": "Aguardando o celular baixar (abre o app no Wi-Fi da casa ou do Tailscale)."}
 

@@ -366,3 +366,94 @@ def test_entrega_interrompida_e_retomada(ctx):
         assert store.get(eid).state == "pending" and len(ler(U._fila_path(paths, "rg505"), [])) == 1
     finally:
         store.close()
+
+
+# ---- integração final (pacote COMMANDER_ENTREGA_FINAL): fila RG505 atômica, ids exatos, histórico, celular --------
+
+def test_rg505_pedido_exato_atomico_e_situacoes_distintas(ctx):
+    paths, tmp_path = ctx
+    store = Store(paths.db)
+    try:
+        rom, _ = instalar(paths, tmp_path, store)
+        [x] = [j for j in U.biblioteca(paths) if j["aparelhos"].get("deck") == str(rom)]
+        novo = U.pedir_item(paths, "rg505", x)
+        assert novo["situacao"] == "novo" and novo["id"]
+        assert U.pedir_item(paths, "rg505", x) == {"situacao": "na_fila", "id": novo["id"]}
+        # outro pedido qualquer depois na fila: a entrega acompanha o SEU id, não o último da fila
+        fila = ler(U._fila_path(paths, "rg505"), [])
+        fila.append({"id": "outro", "chave": "zzz", "titulo": "Outro", "console": "nes", "origem": "/x",
+                     "estado": "feito", "criado": 0})
+        gravar(U._fila_path(paths, "rg505"), fila)
+        assert U.pedido(paths, "rg505", novo["id"])["chave"] == x["chave"]
+        assert U.pedir_item(paths, "rg505", dict(x, aparelhos={**x["aparelhos"], "rg505": "/sd/x.nes"}))["situacao"] \
+            == "instalado"
+        # chamador antigo (bot/API) continua com a mesma resposta
+        msg, _ = U.pedir_instalacao(paths, "rg505", "Jogo Livre")
+        assert "já está na fila" in msg
+    finally:
+        store.close()
+
+
+def test_rg505_erro_do_agente_repede_e_entrega_segue_o_novo_id(ctx):
+    paths, tmp_path = ctx
+    store = Store(paths.db)
+    try:
+        _, origem = instalar(paths, tmp_path, store)
+        eid = pedido(paths, store, "rg505", origem_op=origem)
+        ED.processar(paths, store)
+        j1 = ED._res(store.get(eid))["job"]
+        U.concluir(paths, "rg505", j1, False, "cartão cheio")
+        ED.processar(paths, store)
+        r = ED._res(store.get(eid))
+        assert store.get(eid).state == "pending" and r["job"] != j1 and r["falhas"] == 1
+        U.concluir(paths, "rg505", r["job"], True, "ok")
+        ED.processar(paths, store)
+        assert store.get(eid).state == "done"
+    finally:
+        store.close()
+
+
+def test_limpeza_do_historico_rg505_nunca_tira_pendente(ctx):
+    paths, _ = ctx
+    antigo = {"id": "p0", "chave": "c0", "titulo": "Antigo", "console": "nes", "origem": "/a", "estado": "pendente"}
+    feitos = [{"id": f"f{i}", "chave": f"k{i}", "titulo": "T", "console": "nes", "origem": f"/{i}", "estado": "feito"}
+              for i in range(250)]
+    gravar(U._fila_path(paths, "rg505"), [antigo] + feitos)
+    U.concluir(paths, "rg505", "f249", True)
+    fila = ler(U._fila_path(paths, "rg505"), [])
+    assert fila[0]["id"] == "p0" and len(fila) == 201 and fila[-1]["id"] == "f249"
+
+
+def test_celular_so_recebe_se_a_chave_serve_o_mesmo_arquivo(ctx, monkeypatch):
+    paths, tmp_path = ctx
+    store = Store(paths.db)
+    try:
+        _, origem = instalar(paths, tmp_path, store)
+        outro = tmp_path / "outro.nes"
+        outro.write_bytes(b"outro")
+        monkeypatch.setattr(api, "arquivo_do_jogo", lambda p, chave: (outro, outro.name))
+        eid = pedido(paths, store, "celular", aparelho="poco", origem_op=origem)
+        ED.processar(paths, store)
+        assert store.get(eid).state == "failed" and ED.para_aparelho(store, "poco") == []
+    finally:
+        store.close()
+
+
+def test_entrega_antiga_nao_e_abandonada_por_muitas_operacoes_recentes(ctx):
+    paths, tmp_path = ctx
+    store = Store(paths.db)
+    try:
+        _, origem = instalar(paths, tmp_path, store)
+        eid = pedido(paths, store, "pc", origem_op=origem)
+        for i in range(150):  # muitas operações mais novas de outros tipos
+            store.enqueue("outra_coisa", {"i": i})
+        assert eid in ED.processar(paths, store)
+        assert transferir.ler_fila()[0]["game_id"] == "g1"
+    finally:
+        store.close()
+
+
+def test_testes_de_entrega_nao_tocam_filas_reais(ctx):
+    paths, tmp_path = ctx
+    assert str(U._fila_path(paths, "rg505")).startswith(str(tmp_path))
+    assert str(transferir.fila_path()).startswith(str(tmp_path))

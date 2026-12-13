@@ -352,15 +352,50 @@ def pedir_instalacao(paths, destino: str, consulta: str, agora: float | None = N
     nivel, por = D.compatibilidade(destino, console)
     if console in IMPOSSIVEL_RG505:  # PS2/GameCube "variam" (o dono já joga vários lá); estes não rodam
         return f"Não mando {x['titulo']} para o RG505: o RG505 não roda {CONSOLES.get(x['console'], x['console'])}.", []
-    fila = ler(_fila_path(paths, destino), [])
-    if any(j["chave"] == x["chave"] and j["estado"] in ("pendente", "copiando") for j in fila):
+    r = pedir_item(paths, destino, x, agora)
+    if r["situacao"] == "na_fila":
         return f"{x['titulo']} já está na fila do RG505.", []
-    jid = f"{int(agora or time.time())}-{len(fila)}"
-    fila.append({"id": jid, "chave": x["chave"], "titulo": x["titulo"], "console": x["console"],
-                 "origem": x["aparelhos"]["deck"], "estado": "pendente", "criado": agora or time.time()})
-    gravar(_fila_path(paths, destino), fila)
     aviso = "" if nivel == "bom" else f" (atenção: {por})"
     return (f"Na fila do RG505: {x['titulo']}{aviso}. O PC copia assim que o RG505 estiver ligado e avisa aqui.", [])
+
+
+def _trava_fila(paths, destino: str):
+    """A fila é lida e regravada pelo bot, pela API e pelo agente do PC (via ssh): uma escrita por vez."""
+    from .lock import OperationLock
+    return OperationLock(_pasta(paths) / f"{destino}-fila.lock", "fila", destino, timeout=15)
+
+
+def pedir_item(paths, destino: str, x: dict, agora: float | None = None) -> dict:
+    """Pede a cópia do jogo EXATO x (item de biblioteca(), com aparelhos["deck"]) de forma atômica.
+
+    Devolve {"situacao": "instalado"|"na_fila"|"novo", "id": <id do pedido ou None>}; quem chama guarda o id e
+    acompanha o estado desse pedido (nunca o último da fila)."""
+    if destino in x["aparelhos"]:
+        return {"situacao": "instalado", "id": None}
+    origem = x["aparelhos"]["deck"]
+    with _trava_fila(paths, destino):
+        fila = ler(_fila_path(paths, destino), [])
+        j = next((j for j in fila if j["estado"] in ("pendente", "copiando")
+                  and (j["chave"] == x["chave"] or j.get("origem") == origem)), None)
+        if j:
+            return {"situacao": "na_fila", "id": j["id"]}
+        import uuid
+        jid = f"{int(agora or time.time())}-{uuid.uuid4().hex[:6]}"
+        fila.append({"id": jid, "chave": x["chave"], "titulo": x["titulo"], "console": x["console"],
+                     "origem": origem, "estado": "pendente", "criado": agora or time.time()})
+        gravar(_fila_path(paths, destino), fila)
+    return {"situacao": "novo", "id": jid}
+
+
+def pedido(paths, destino: str, jid: str) -> dict | None:
+    return next((j for j in ler(_fila_path(paths, destino), []) if j.get("id") == jid), None)
+
+
+def _aparar(fila: list[dict], manter: int = 200) -> list[dict]:
+    """Limpa o histórico sem nunca tirar pedido em aberto (pendente/copiando)."""
+    fechados = [i for i, j in enumerate(fila) if j["estado"] not in ("pendente", "copiando")]
+    fora = set(fechados[:-manter]) if len(fechados) > manter else set()
+    return [j for i, j in enumerate(fila) if i not in fora]
 
 
 def pendentes(paths, destino: str) -> list[dict]:
@@ -368,23 +403,25 @@ def pendentes(paths, destino: str) -> list[dict]:
 
 
 def concluir(paths, destino: str, jid: str, ok: bool, msg: str = "") -> None:
-    fila = ler(_fila_path(paths, destino), [])
-    for j in fila:
-        if j["id"] == jid:
-            j.update(estado="feito" if ok else "erro", msg=msg[:300], fim=time.time(), avisar=True)
-    gravar(_fila_path(paths, destino), fila[-200:])
+    with _trava_fila(paths, destino):
+        fila = ler(_fila_path(paths, destino), [])
+        for j in fila:
+            if j["id"] == jid:
+                j.update(estado="feito" if ok else "erro", msg=msg[:300], fim=time.time(), avisar=True)
+        gravar(_fila_path(paths, destino), _aparar(fila))
 
 
 def avisos(paths, destino: str) -> list[str]:
-    fila = ler(_fila_path(paths, destino), [])
-    out = []
-    for j in fila:
-        if j.get("avisar"):
-            out.append(f"RG505: {j['titulo']} instalado." if j["estado"] == "feito"
-                       else f"RG505: não consegui instalar {j['titulo']} ({j.get('msg') or 'erro'}).")
-            j["avisar"] = False
-    if out:
-        gravar(_fila_path(paths, destino), fila)
+    with _trava_fila(paths, destino):
+        fila = ler(_fila_path(paths, destino), [])
+        out = []
+        for j in fila:
+            if j.get("avisar"):
+                out.append(f"RG505: {j['titulo']} instalado." if j["estado"] == "feito"
+                           else f"RG505: não consegui instalar {j['titulo']} ({j.get('msg') or 'erro'}).")
+                j["avisar"] = False
+        if out:
+            gravar(_fila_path(paths, destino), fila)
     return out
 
 

@@ -159,6 +159,21 @@ def resumo(paths, store=None) -> dict:
             "labels": {c: CONSOLES[c]["label"] for c in set(por) | set(imp) if c in CONSOLES}}
 
 
+def listar_prontos_e_pendentes(raizes) -> dict:
+    """Separa pacotes NUP ainda brutos dos dumps já prontos para executar."""
+    prontos, pendentes = [], []
+    for raiz in (Path(item) for item in raizes):
+        if not raiz.is_dir():
+            continue
+        for pacote in raiz.rglob("*.nup"):
+            if pacote.is_file():
+                pendentes.append(pacote)
+        for executavel in raiz.rglob("base/exefs/main"):
+            if executavel.is_file():
+                prontos.append(executavel.parent.parent.parent)
+    return {"prontos": sorted(prontos), "pendentes": sorted(pendentes)}
+
+
 def main(argv: list[str]) -> int:
     from .paths import get_paths
     from .store import Store

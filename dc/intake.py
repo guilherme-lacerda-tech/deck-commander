@@ -254,6 +254,20 @@ def main(argv=None):
 if __name__=='__main__': raise SystemExit(main())
 
 
+def inventariar_stfs(fonte) -> dict:
+    """Inventaria somente a árvore pública de um contêiner STFS/LIVE."""
+    from .stfs_multibloco import listar
+
+    entradas = listar(fonte)
+    arquivos = [entrada for entrada in entradas if not entrada["diretorio"]]
+    return {
+        "formato": "stfs",
+        "entradas": entradas,
+        "total_arquivos_bytes": sum(entrada["tamanho"] for entrada in arquivos),
+        "quantidade_arquivos": len(arquivos),
+    }
+
+
 # Resumo de entradas por tipo (Empresa Virtual, PLAN-INT-ACERVO-CARGA-ESTATICA C3-C5). Restaurado junto do intake
 # universal em 12/12: a versão da IA tinha apagado process/parse_sfo/batch e quebrado tests/test_intake.py.
 def resumir_entradas(entradas):

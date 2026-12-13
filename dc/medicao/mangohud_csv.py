@@ -1,122 +1,67 @@
+"""Leitura das amostras CSV exportadas pelo MangoHud."""
+
 import csv
 import io
-from typing import Dict, List, Tuple
+import math
+
 
 def resumir(texto: str, minimo_s: float = 60.0) -> dict:
-    # Ler linhas do CSV
+    """Resume as amostras que sucedem o cabeçalho MangoHud válido."""
     linhas = list(csv.reader(io.StringIO(texto)))
-    if len(linhas) < 3:
-        return {
-            'amostras': 0,
-            'duracao_s': 0.0,
-            'fps_medio': 0.0,
-            'low_1pct': 0.0,
-            'frametime_p99_ms': 0.0,
-            'cpu_temp_max': 0.0,
-            'gpu_temp_max': 0.0,
-            'valido': False,
-            'motivo': 'Dados insuficientes'
-        }
-
-    # Encontrar linha de cabeçalho
-    cabecalho = None
-    for i, linha in enumerate(linhas):
-        if 'fps' in linha and 'frametime' in linha:
-            cabecalho = i
-            break
-
+    cabecalho = next(
+        (indice for indice, linha in enumerate(linhas)
+         if "fps" in linha and "frametime" in linha),
+        None,
+    )
     if cabecalho is None:
-        return {
-            'amostras': 0,
-            'duracao_s': 0.0,
-            'fps_medio': 0.0,
-            'low_1pct': 0.0,
-            'frametime_p99_ms': 0.0,
-            'cpu_temp_max': 0.0,
-            'gpu_temp_max': 0.0,
-            'valido': False,
-            'motivo': 'Cabeçalho inválido'
-        }
+        raise ValueError("Cabeçalho MangoHud com fps e frametime não encontrado")
 
-    # Mapear colunas
     colunas = linhas[cabecalho]
-    idx_fps = colunas.index('fps')
-    idx_frametime = colunas.index('frametime')
-    idx_cpu_temp = colunas.index('cpu_temp') if 'cpu_temp' in colunas else -1
-    idx_gpu_temp = colunas.index('gpu_temp') if 'gpu_temp' in colunas else -1
-    idx_elapsed = colunas.index('elapsed')
+    obrigatorias = ("fps", "frametime", "elapsed")
+    if any(nome not in colunas for nome in obrigatorias):
+        raise ValueError("Cabeçalho MangoHud incompleto")
 
-    # Extrair dados
+    indices = {nome: colunas.index(nome) for nome in colunas}
+    tem_cpu_temp = "cpu_temp" in indices
+    tem_gpu_temp = "gpu_temp" in indices
     dados = []
-    for i in range(cabecalho + 1, len(linhas)):
-        linha = linhas[i]
+    for linha in linhas[cabecalho + 1:]:
         try:
-            fps = float(linha[idx_fps])
-            frametime = float(linha[idx_frametime])
-            cpu_temp = float(linha[idx_cpu_temp]) if idx_cpu_temp != -1 else 0.0
-            gpu_temp = float(linha[idx_gpu_temp]) if idx_gpu_temp != -1 else 0.0
-            elapsed = int(linha[idx_elapsed])
-            dados.append((fps, frametime, cpu_temp, gpu_temp, elapsed))
-        except (ValueError, IndexError):
+            frametime = float(linha[indices["frametime"]])
+            elapsed = int(linha[indices["elapsed"]])
+            if frametime <= 0:
+                continue
+            cpu_temp = float(linha[indices["cpu_temp"]]) if tem_cpu_temp else None
+            gpu_temp = float(linha[indices["gpu_temp"]]) if tem_gpu_temp else None
+        except (IndexError, ValueError):
             continue
+        dados.append((frametime, elapsed, cpu_temp, gpu_temp))
 
-    if len(dados) < 100:
-        return {
-            'amostras': len(dados),
-            'duracao_s': 0.0,
-            'fps_medio': 0.0,
-            'low_1pct': 0.0,
-            'frametime_p99_ms': 0.0,
-            'cpu_temp_max': 0.0,
-            'gpu_temp_max': 0.0,
-            'valido': False,
-            'motivo': 'Amostras insuficientes'
-        }
-
-    # Calcular métricas
     amostras = len(dados)
-    primeiro = dados[0][4]
-    ultimo = dados[-1][4]
-    duracao_s = (ultimo - primeiro) / 1e9
+    duracao_s = ((dados[-1][1] - dados[0][1]) / 1e9) if dados else 0.0
+    frametimes = [dado[0] for dado in dados]
+    if frametimes:
+        p99 = sorted(frametimes)[math.ceil(0.99 * amostras) - 1]
+        fps_medio = sum(1000 / valor for valor in frametimes) / amostras
+        low_1pct = 1000 / p99
+    else:
+        p99 = fps_medio = low_1pct = 0.0
 
+    valido = duracao_s >= minimo_s and amostras >= 100
+    motivos = []
+    if amostras < 100:
+        motivos.append("Amostras insuficientes")
     if duracao_s < minimo_s:
-        return {
-            'amostras': amostras,
-            'duracao_s': duracao_s,
-            'fps_medio': 0.0,
-            'low_1pct': 0.0,
-            'frametime_p99_ms': 0.0,
-            'cpu_temp_max': 0.0,
-            'gpu_temp_max': 0.0,
-            'valido': False,
-            'motivo': f'Duração insuficiente: {duracao_s:.2f}s'
-        }
-
-    # Calcular FPS médio
-    frametimes = [d[1] for d in dados]
-    fps_medio = sum(1000 / ft for ft in frametimes) / amostras
-
-    # Percentil 99 de frametime
-    sorted_ft = sorted(frametimes)
-    n = len(sorted_ft)
-    idx_99 = max(0, int(n * 0.99) - 1)
-    frametime_p99_ms = sorted_ft[idx_99]
-    low_1pct = 1000 / frametime_p99_ms
-
-    # Máximos de temperatura
-    cpu_temps = [d[2] for d in dados]
-    gpu_temps = [d[3] for d in dados]
-    cpu_temp_max = max(cpu_temps) if cpu_temps else 0.0
-    gpu_temp_max = max(gpu_temps) if gpu_temps else 0.0
+        motivos.append(f"Duração insuficiente: {duracao_s:.2f}s")
 
     return {
-        'amostras': amostras,
-        'duracao_s': duracao_s,
-        'fps_medio': round(fps_medio, 2),
-        'low_1pct': round(low_1pct, 2),
-        'frametime_p99_ms': round(frametime_p99_ms, 2),
-        'cpu_temp_max': cpu_temp_max,
-        'gpu_temp_max': gpu_temp_max,
-        'valido': True,
-        'motivo': ''
+        "amostras": amostras,
+        "duracao_s": round(duracao_s, 2),
+        "fps_medio": round(fps_medio, 2),
+        "low_1pct": round(low_1pct, 2),
+        "frametime_p99_ms": round(p99, 2),
+        "cpu_temp_max": max(dado[2] for dado in dados) if tem_cpu_temp and dados else None,
+        "gpu_temp_max": max(dado[3] for dado in dados) if tem_gpu_temp and dados else None,
+        "valido": valido,
+        "motivo": "" if valido else "; ".join(motivos),
     }
