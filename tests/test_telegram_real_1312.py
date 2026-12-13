@@ -231,3 +231,22 @@ def test_pesquisa_progressiva_mostra_parcial_e_cancela(paths, monkeypatch):
     while not B.estado_pesquisa(jid)["terminada"] and time.time() < fim:
         time.sleep(0.05)
     assert B.estado_pesquisa(jid)["terminada"]
+
+
+NSW = ("Para evitar problemas de instalação, use KEFIR!\nJogos com tag [🇧🇷MOD] têm mod de tradução PTBR na página \"COVER\".\n\n"
+       "✅Torrents encontrados para você: 13✅\n\n"
+       "Cadence of Hyrule - Crypt of the NecroDancer featuring The Legend of Zelda [🇧🇷MOD]\nTamanho: 2.66 GB\n"
+       "Download: /download411 /cover411\n\nThe Legend of Zelda - Breath of the Wild\nTamanho: 10.66 GB\n"
+       "Download: /download2792 /cover2792\n")
+
+
+def test_formato_real_do_bot_nsw():
+    itens = B.interpretar([{"id": 7995, "texto": NSW}], {}, "switch")
+    assert [(i["titulo"], i["tamanho"], i["cmd_download"], i["cmd_cover"]) for i in itens] == [
+        ("Cadence of Hyrule - Crypt of the NecroDancer featuring The Legend of Zelda [🇧🇷MOD]", "2.66 GB", "/download411", "/cover411"),
+        ("The Legend of Zelda - Breath of the Wild", "10.66 GB", "/download2792", "/cover2792")]
+    assert B.meta_telegram([{"id": 7995, "texto": NSW}], {})["total"] == 13
+    m = B.metadados_titulo(itens[0]["titulo"])
+    assert m["idiomas"] == ["Português (BR)"] and m["traducao_fas"]
+    # a biblioteca salva hoje cedo (padrão anterior) passa a entender o formato novo
+    assert len(B.interpretar([{"id": 1, "texto": NSW}], {"entrada": B._ENTRADA_13_12}, "switch")) == 2

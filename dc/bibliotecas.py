@@ -67,15 +67,19 @@ FORMATO_PADRAO = {  # o assistente mostra a prévia com isto; o dono ajusta
     # Formato "lista com comandos" (bibliotecas Torrent Library, 12/12): várias entradas por mensagem,
     #   "Título, edição [7.95 GB]\n/download1728 /cover1728". Quando a entrada casa, vale ela (sem IA, sem chute).
     #   Variação real (NDS/3DS Library, 13/12): sem "[tamanho]" e com "/rate150" no lugar do /cover.
+    #   Variação real (NSW Torrent Library, 13/12): "Título\nTamanho: 2.66 GB\nDownload: /download411 /cover411".
     "entrada": r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n]+?)\s*(?:\[(?P<tamanho>[\d.,]+\s*[KMGT]?B)\])?[ \t]*\n"
-               r"\s*(?P<cmd_download>/download\d+)(?:\s+(?P<cmd_cover>/cover\d+)|[ \t]+/[a-z]+\d+)?",
-    "total": r"(?i)(?:encontrados|found)\D{0,4}(?P<v>\d+)",
+               r"(?:[ \t]*(?:Tamanho|Size)[ \t]*:[ \t]*(?P<tamanho2>[\d.,]+\s*[KMGT]?B)[ \t]*\n)?"
+               r"\s*(?:Download[ \t]*:[ \t]*)?(?P<cmd_download>/download\d+)(?:\s+(?P<cmd_cover>/cover\d+)|[ \t]+/[a-z]+\d+)?",
+    "total": r"(?i)(?:encontrados|found)(?: para voc[eê]| for you)?\D{0,4}(?P<v>\d+)",
     "cover_idiomas": r"(?i)(?:idiomas?|languages?|tradu[cç][aãõo]+e?s?)\s*[:\-]\s*(?P<v>[^\n]+)",
     "cover_avaliacao": r"(?i)(?:avalia[cç][aã]o|rating|nota)\s*[:\-]?\s*(?P<v>[\d.,]+(?:\s*/\s*\d+)?)",
 }
 _ENTRADA_12_12 = (r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n]+?)\s*\[(?P<tamanho>[\d.,]+\s*[KMGT]?B)\]\s*\n"
                   r"\s*(?P<cmd_download>/download\d+)\s+(?P<cmd_cover>/cover\d+)")
-_ENTRADAS_ANTIGAS = {_ENTRADA_12_12,
+_ENTRADA_13_12 = (r"(?m)^(?:(?P<pos>\d{1,2})\.\s+)?(?P<titulo>[^\n]+?)\s*(?:\[(?P<tamanho>[\d.,]+\s*[KMGT]?B)\])?[ \t]*\n"
+                  r"\s*(?P<cmd_download>/download\d+)(?:\s+(?P<cmd_cover>/cover\d+)|[ \t]+/[a-z]+\d+)?")
+_ENTRADAS_ANTIGAS = {_ENTRADA_12_12, _ENTRADA_13_12,
                      _ENTRADA_12_12.replace(r"(?P<titulo>[^\n]+?)", r"(?P<titulo>[^\n\[]+?)", 1)}
 
 
@@ -241,7 +245,7 @@ def interpretar(msgs: list[dict], formato: dict, plataforma: str | None = None) 
                 titulo = (g.get("titulo") or "").strip(" *_`-•")
                 base, _, edicao = titulo.partition(", ")
                 out.append({k: v for k, v in {"titulo": titulo[:200], "titulo_base": base.strip()[:200], "edicao": edicao.strip()[:120] or None,
-                            "tamanho": g.get("tamanho"), "cmd_download": g.get("cmd_download"), "cmd_cover": g.get("cmd_cover"),
+                            "tamanho": g.get("tamanho") or g.get("tamanho2"), "cmd_download": g.get("cmd_download"), "cmd_cover": g.get("cmd_cover"),
                             "id_fonte": re.sub(r"\D", "", g.get("cmd_download") or "") or None,
                             "plataforma": g.get("plataforma") or plataforma,  # acervo de várias plataformas: vem na linha
                             "msg_id": m.get("id"), "foto": False}.items() if v is not None or k == "plataforma"})
@@ -529,6 +533,12 @@ def metadados_titulo(titulo: str) -> dict:
     """Região, idiomas, versão e tipo de edição escritos no título (padrão No-Intro e afins). Só o que está escrito."""
     out: dict = {}
     for grupo in re.findall(r"[(\[]([^)\]]{1,60})[)\]]", titulo or ""):
+        if re.search(r"(?i)🇧🇷|\bpt-?br\b", grupo) and not re.fullmatch(r"(?i)\s*pt-?br\s*", grupo):
+            out.setdefault("idiomas", [])  # "[🇧🇷MOD]": tradução PT-BR de fãs indicada pela própria fonte
+            if "Português (BR)" not in out["idiomas"]:
+                out["idiomas"].append("Português (BR)")
+            out["traducao_fas"] = True
+            continue
         partes = [x.strip() for x in grupo.split(",") if x.strip()]
         baixo = [x.lower() for x in partes]
         if partes and all(x.replace("+", "").lower() in _IDIOMAS for x in partes):
