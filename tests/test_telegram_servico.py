@@ -82,3 +82,37 @@ def test_versao_diferente_e_autenticacao_fazem_o_servico_sair(servico, monkeypat
     while TS.sock_path(paths).exists() and time.monotonic() < fim:
         time.sleep(0.05)
     assert not TS.sock_path(paths).exists()
+
+
+def test_varios_pedidos_no_reinicio_esperam_o_servico_novo(tmp_path, monkeypatch):
+    """Validação real 13/12: 12 pesquisas logo após publicar caíram todas no 'reiniciar'; agora esperam juntas o
+    serviço novo (subido uma vez só) em vez de cair no processo dedicado."""
+    monkeypatch.setenv("DC_ROOT", str(tmp_path))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    paths = get_paths().ensure()
+
+    async def operar(cli, p, op, d):
+        await asyncio.sleep(0.2)
+        return {"ok": True, "conversa": d.get("conversa")}
+    monkeypatch.setattr(TG, "_cliente", lambda p: Cliente())
+    monkeypatch.setattr(TG, "_operar", operar)
+    monkeypatch.setattr(TG, "_protege", lambda p: None)
+    subidas = []
+
+    def subir(p):  # no lugar do Popen: sobe o serviço numa thread
+        with TS._SUBINDO:
+            if not subidas:
+                loop = asyncio.new_event_loop()
+                threading.Thread(target=lambda: loop.run_until_complete(TS._servir(paths)), daemon=True).start()
+            subidas.append(1)
+        fim = time.monotonic() + 5
+        while not TS.sock_path(paths).exists() and time.monotonic() < fim:
+            time.sleep(0.05)
+    monkeypatch.setattr(TS, "_subir", subir)
+    res = {}
+    ts = [threading.Thread(target=lambda c=c: res.__setitem__(c, TS.pedir(paths, "pesquisar", {"conversa": c}, 10)))
+          for c in (f"bot{i}" for i in range(12))]
+    [t.start() for t in ts]
+    [t.join(20) for t in ts]
+    assert all(r and r["ok"] for r in res.values()) and len(res) == 12
+    TS.parar(paths, 5)

@@ -20,6 +20,7 @@ import asyncio
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -119,7 +120,6 @@ def main() -> int:
 def pedir(paths, op: str, dados: dict | None, timeout: float) -> dict | None:
     """Pede ao serviço (sobe se preciso). None = serviço indisponível: quem chamou usa o processo dedicado."""
     import socket
-    import subprocess
     sp = sock_path(paths)
 
     def conversar() -> dict:
@@ -136,31 +136,50 @@ def pedir(paths, op: str, dados: dict | None, timeout: float) -> dict | None:
                 buf += parte
         return json.loads(buf or b"{}")
 
-    for tentativa in range(2):
+    # Prazo único: no reinício (versão nova) vários pedidos chegam juntos; todos esperam o mesmo serviço novo
+    # subir, e só uma thread por processo o dispara (antes: 2 tentativas e queda para o processo dedicado,
+    # que ficava preso na trava do serviço novo; 11 de 13 fontes estouraram 60 s na validação de 13/12).
+    fim = time.monotonic() + 25
+    while True:
         try:
             r = conversar()
         except (FileNotFoundError, ConnectionRefusedError):
-            if tentativa:
+            if time.monotonic() > fim:
                 return None
-            from .bibliotecas import VENV_PY
-            subprocess.Popen([str(VENV_PY), "-m", "dc.telegram_servico"], cwd=str(Path(__file__).resolve().parents[1]),
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             start_new_session=True)
-            fim = time.monotonic() + 12
-            while time.monotonic() < fim and not sp.exists():
-                time.sleep(0.2)
+            _subir(paths)
             continue
         except (OSError, ValueError):
             return None
         if r.get("reiniciar"):  # versão nova do código ou pedido administrativo: o serviço está saindo
-            if tentativa or op in _admin():
+            if op in _admin() or time.monotonic() > fim:
                 return None
-            fim = time.monotonic() + 10
-            while time.monotonic() < fim and sp.exists():
+            ate = time.monotonic() + 10
+            while time.monotonic() < ate and sp.exists():
                 time.sleep(0.2)
             continue
         return r
-    return None
+
+
+_SUBINDO = threading.Lock()
+_SUBIU_EM = [0.0]
+
+
+def _subir(paths) -> None:
+    """Sobe o serviço (uma vez por processo a cada 15 s) e espera o socket aparecer."""
+    import subprocess
+    sp = sock_path(paths)
+    with _SUBINDO:
+        if not sp.exists() and time.monotonic() - _SUBIU_EM[0] > 15:
+            from .bibliotecas import VENV_PY
+            subprocess.Popen([str(VENV_PY), "-m", "dc.telegram_servico"], cwd=str(Path(__file__).resolve().parents[1]),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+            _SUBIU_EM[0] = time.monotonic()
+    ate = time.monotonic() + 12
+    while time.monotonic() < ate and not sp.exists():
+        time.sleep(0.2)
+    if not sp.exists():
+        time.sleep(1)
 
 
 def _admin() -> set:
