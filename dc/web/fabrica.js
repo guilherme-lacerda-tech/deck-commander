@@ -23,6 +23,15 @@ function projetosHtml(p,qa){
     <div class="row-actions">${[[60,40],[70,30],[50,50],[40,60]].map(([a,b])=>`<button class="ghost" data-cotas="${a}">Commander ${a}% · GL ${b}%</button>`).join('')}</div></section>${emp}${q}`;
 }
 
+function governancaHtml(g){
+  if(!g)return '';
+  let p=g.percent||{},m=g.metas||{};
+  return `<section class="block"><h2>Governança das IAs pagas <small>${g.integradas_elegiveis} tarefas integradas em ${g.janela_h} h · ${quando(g.ts)}</small></h2>
+    <p>Local ${p.local??'—'}% (meta ${m.local}%) · Gratuita ${p.free??'—'}% (meta ${m.free}%) · Claude/Codex ${p.paid??'—'}% (até ${m.paid}%)</p>
+    <p><small>${esc(g.recomendacao||'')}</small></p>
+    ${(g.alertas||[]).length?`<ul>${g.alertas.slice(0,8).map(a=>`<li><small>${esc(a)}</small></li>`).join('')}</ul>`:'<p><span class="tag ok">sem alertas</span></p>'}</section>`;
+}
+
 async function ia(){
   let d=await fabricaDados();
   if(!d.disponivel)return `<h1>Commander AI</h1><p class="notice">${esc(d.motivo)}</p>`;
@@ -35,6 +44,7 @@ async function ia(){
   let val=(d.validacoes||[]).slice().reverse().map(v=>({...v,periodo:`${quando(v.inicio)} → ${quando(v.fim)}`}));
   let ev=Object.entries(d.planejador.eventos_24h||{}).map(([k,v])=>`${esc(k)}: ${v}`).join(' · ')||'—';
   return `<h1>Commander AI — Empresa Virtual</h1><p class="sub">Estado real enviado pelo worker do PC (${quando(d.ts)}). Heartbeat não conta como produtividade.</p>${velho}
+  ${governancaHtml(d.governanca)}
   ${projetosHtml(d.projetos,d.qa)}
   <div class="grid">${cards}</div>
   <div class="row-actions"><button class="ghost" data-f="pausar">Pausar tudo</button><button class="ghost" data-f="retomar">Retomar tudo</button><button class="ghost" data-f="reiniciar_seguro" data-confirma="Reiniciar o worker esperando as tarefas em andamento terminarem?">Reiniciar com segurança</button></div>

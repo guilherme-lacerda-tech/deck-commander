@@ -167,6 +167,15 @@ def main() -> int:
             log(f"caixa {ev}")
     except Exception as e:
         log(f"caixa ERRO {e!r}")
+    try:  # governança global das IAs pagas (fora do repo): monitor determinístico, sem rede externa nem tokens
+        gov = Path(os.environ.get("IA_GOVERNANCA_DIR", r"C:\dev\IA-GOVERNANCA")) / "ciclo.py"
+        if gov.is_file():
+            r = subprocess.run([sys.executable, "-I", str(gov)], cwd=str(gov.parent), timeout=120,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if r.returncode:
+                log(f"governanca rc={r.returncode}")
+    except Exception as e:  # nunca derruba o supervisor
+        log(f"governanca ERRO {e!r}")
     return 0
 
 

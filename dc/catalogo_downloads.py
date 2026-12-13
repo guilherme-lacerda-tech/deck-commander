@@ -100,7 +100,7 @@ def _file_hash(item):
     return item.get("file_sha256", item["sha256"])
 
 
-def agendar(paths, store, item, chat=None, *, telegram_id=None):
+def agendar(paths, store, item, chat=None, *, telegram_id=None, expected_fingerprint=None):
     if ops.in_safe_mode(paths):
         raise RuntimeError("Safe-mode ativo")
     item = _validate(item)
@@ -109,6 +109,8 @@ def agendar(paths, store, item, chat=None, *, telegram_id=None):
         from . import telegram_catalogo as TC
         fonte, trusted = TC.resolver(paths, telegram_id)
         telegram_fingerprint = TC.fingerprint(fonte)
+        if expected_fingerprint is not None and telegram_fingerprint != expected_fingerprint:
+            raise ValueError("entrega alterada após a confirmação")
         if item != trusted:
             raise ValueError("item Telegram diverge do catálogo distribuível")
     # Serializa a verificação e inclusão para pedidos simultâneos do mesmo jogo.
@@ -271,6 +273,8 @@ def _install(paths, store, op, source):
     item = op.params["item"]
     root = Path(syncer._cfg(paths)["roms_root"]).expanduser().resolve()
     destination = root / item["console"] / item["titulo"] / item["filename"]
+    if not destination.resolve().is_relative_to(root):
+        raise ValueError("destino fora da pasta de jogos")
     for part in (destination.parent.parent, destination.parent, destination):
         if part.is_symlink():
             raise ValueError("destino de instalação contém link simbólico")
@@ -279,6 +283,8 @@ def _install(paths, store, op, source):
         if _digest(destination) != _file_hash(item):
             raise FileExistsError("arquivo existente diferente, preservado")
     else:
+        if shutil.disk_usage(destination.parent).free < source.stat().st_size + 16 * 1024**2:
+            raise OSError("espaço insuficiente para instalar o jogo")
         # Publicação por link é atômica e falha se outra operação criou o destino.
         fd, name = tempfile.mkstemp(prefix=".dc-", suffix=".part", dir=destination.parent)
         temporary = Path(name)
@@ -287,6 +293,8 @@ def _install(paths, store, op, source):
                 shutil.copyfileobj(incoming, output)
                 output.flush()
                 os.fsync(output.fileno())
+            if _digest(temporary) != _file_hash(item) or temporary.stat().st_size != item.get("file_size", item["size"]):
+                raise ValueError("cópia final não corresponde ao catálogo")
             os.link(temporary, destination)
         finally:
             temporary.unlink(missing_ok=True)
@@ -302,8 +310,11 @@ def _install(paths, store, op, source):
 
 def _defer(store, op_id, result):
     with store.tx(critical=True) as db:
-        db.execute("UPDATE operations SET state='pending',result=?,finished_at=? WHERE id=? AND state='running'",
-                   (json.dumps(result), datetime.now(timezone.utc).isoformat(), op_id))
+        wait = result.get("phase") in ("waiting_torrent", "waiting_game", "waiting_steam")
+        db.execute("UPDATE operations SET state='pending',result=?,finished_at=?,"
+                   "attempts=CASE WHEN ? AND attempts>0 THEN attempts-1 ELSE attempts END "
+                   "WHERE id=? AND state='running'",
+                   (json.dumps(result), datetime.now(timezone.utc).isoformat(), int(wait), op_id))
 
 
 def executar(paths, store, op):
@@ -370,7 +381,8 @@ def run_pending(paths, store):
                 log_operation(paths, {"op": op.id, "type": TYPE, "event": "start"})
                 try:
                     result = executar(paths, store, op)
-                    store.finish(op.id, True, result=result)
+                    if result["phase"] not in ("waiting_torrent", "waiting_game", "waiting_steam"):
+                        store.finish(op.id, True, result=result)
                     log_operation(paths, {"op": op.id, "type": TYPE, "event": result["phase"]})
                 except Exception as exc:
                     # URL e credenciais eventualmente contidas em erros de rede ficam fora do log.

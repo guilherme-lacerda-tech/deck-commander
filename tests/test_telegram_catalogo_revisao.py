@@ -54,8 +54,9 @@ def ctx(tmp_path, monkeypatch):
 
 def prepare(ctx):
     paths, item, *_ = ctx
+    fp = TC.fingerprint(TC.resolver(paths, "fixture-entrega")[0])
     return play.acao(paths, {"acao": "preparar_download", "telegram_verificado_id": "fixture-entrega",
-                            "titulo": item["titulo"], "console": "nes"})
+                            "titulo": item["titulo"], "console": "nes", "fingerprint": fp})
 
 
 def test_confirmacao_consumida_uma_vez_em_concorrencia(ctx):

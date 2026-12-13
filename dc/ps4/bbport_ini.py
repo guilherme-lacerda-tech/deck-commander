@@ -1,4 +1,4 @@
-def ler(texto: str) -> dict:
+def ler(texto: str) -> dict[str, str]:
     resultado = {}
     for linha in texto.splitlines():
         linha = linha.strip()
@@ -10,10 +10,10 @@ def ler(texto: str) -> dict:
     return resultado
 
 
-def mesclar(texto: str, novos: dict) -> str:
+def mesclar(texto: str, novos: dict[str, str]) -> str:
     linhas = texto.splitlines(keepends=True)
     resultado = []
-    chaves_atuais = {}
+    chaves_processadas = set()
 
     for linha in linhas:
         linha_original = linha
@@ -26,24 +26,26 @@ def mesclar(texto: str, novos: dict) -> str:
             chave, valor = linha_limpa.split('=', 1)
             chave = chave.strip()
             valor = valor.strip()
-            chaves_atuais[chave] = linha_original
+            chaves_processadas.add(chave)
             if chave in novos:
                 novo_valor = novos[chave]
-                nova_linha = f'{chave}={novo_valor}\n'
-                resultado.append(nova_linha)
+                resultado.append(f'{chave}={novo_valor}\n')
                 del novos[chave]
             else:
-                resultado.append(linha_original)
+                resultado.append(f'{chave}={valor}\n')
         else:
             resultado.append(linha_original)
 
     for chave, valor in novos.items():
         resultado.append(f'{chave}={valor}\n')
 
-    return ''.join(resultado)
+    saida = ''.join(resultado)
+    if not saida.endswith('\n'):
+        saida += '\n'
+    return saida
 
 
-def perfil_deck(nivel: str) -> dict:
+def perfil_deck(nivel: str) -> dict[str, str]:
     perfis = {
         'minimo': '960x540',
         'baixo': '1280x720',

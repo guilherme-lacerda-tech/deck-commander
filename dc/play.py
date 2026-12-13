@@ -663,6 +663,8 @@ def preparar_download(paths, corpo: dict, titulo: str, console: str | None) -> d
             fonte, item = TC.resolver(paths, corpo["telegram_verificado_id"])
         except (OSError, ValueError, KeyError, TypeError):
             return {"ok": False, "erro": "Entrega Telegram verificada indisponível."}
+        if corpo.get("fingerprint") != TC.fingerprint(fonte):
+            return {"ok": False, "erro": "Oferta desatualizada ou sem fingerprint. Reabra o jogo e tente de novo."}
         conf = {"jogo": item["titulo"], "edicao": item["id"], "tamanho": item["size"],
                 "origem": "Telegram: " + fonte["biblioteca_nome"],
                 "autorizacao": "Catálogo distribuível — " + item["license"], "plataforma": item["console"]}

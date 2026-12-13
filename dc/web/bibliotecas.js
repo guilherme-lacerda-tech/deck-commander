@@ -1,7 +1,7 @@
 // COMMANDER — BIBLIOTECAS E FONTES (12/12). Cadastro pelo dono, sem lista fixa: /v1/web/bibliotecas|plataformas|telegram|pesquisa|rankings.
 // Carregado antes de app.js; usa api, esc, toast, render, table, state. A mesma tela vale para Web, app Android (WebView) e Deck.
 // Celular primeiro: cartões (nada de tabela larga = sem rolagem lateral); estado do Telegram guardado (não reconsulta a cada toque).
-const bib={rascunho:null,desc:null,conversas:null,filtro:'',amostra:'',obs:null,editando:null,prev:null,teste:null,tg:null,tgPasso:null,pesq:null,plat:false,platForm:null,hist:null,ocupado:''};
+const bib={rascunho:null,desc:null,conversas:null,filtro:'',amostra:'',obs:null,editando:null,prev:null,teste:null,tg:null,tgPasso:null,pesq:null,plat:false,platForm:null,hist:null,ocupado:'',entregas:null,entregaForm:null};
 const CAPS=['pesquisa','metadados','capas','rankings','disponibilidade','idiomas','transferencia','instalacao'];
 const v=id=>document.getElementById(id)?.value??'';
 const opt=(l,sel)=>l.map(([k,t])=>`<option value="${esc(k)}"${k===sel?' selected':''}>${esc(t)}</option>`).join('');
@@ -33,6 +33,19 @@ async function bibliotecasTela(){
       ${c.cadastrada?'':`<select id="dp-${i}">${opt(platOpt,c.plataforma)}</select>`}</div>`).join('')||'<p class="empty">Nenhum bot ou canal com nome de console.</p>'}
     <div class="row-actions"><button data-b="aprovar">Aprovar selecionadas</button><button class="ghost" data-b="fechar_desc">Fechar</button></div>
     ${bib.desc.outras.length?`<details><summary>Outros bots e canais (${bib.desc.outras.length})</summary>${bib.desc.outras.map(c=>`<button class="ghost item-b" data-b="escolher" data-id="${esc(c.conversa)}">${esc(c.titulo)} <small>${c.tipo}</small></button>`).join('')}</details>`:''}</section>`:'';
+  let entregasBox=`<section class="block"><h2>Entregas Telegram verificadas</h2>
+    <p class="sub">Apenas entregas de títulos distribuíveis do catálogo incorporado.</p>
+    <button data-e="ver">Atualizar entregas</button><button data-e="nova">Adicionar entrega</button>
+    ${(bib.entregas||[]).map(x=>`<div class="cartao-b"><b>${esc(x.id)}</b> · ${esc(x.catalogo_id)}
+      <button data-e="editar" data-id="${esc(x.id)}">Editar</button>
+      <button data-e="remover" data-id="${esc(x.id)}">Remover</button></div>`).join('')}
+    ${bib.entregaForm?`<div class="grid2">
+      <label>ID<input id="e-id" value="${esc(bib.entregaForm.id||'')}"${bib.entregaForm.id?' readonly':''}></label>
+      <label>Biblioteca<select id="e-biblioteca">${opt([['','Escolha'],...d.bibliotecas.filter(x=>x.tipo==='telegram'&&x.ativa!==false).map(x=>[x.id,x.nome])],bib.entregaForm.biblioteca||'')}</select></label>
+      <label>Conversa numérica<input id="e-conversa" value="${esc(bib.entregaForm.conversa||'')}"></label>
+      <label>Modo<select id="e-modo">${opt([['mensagem','Mensagem fixa'],['bot','Comando revisado']],bib.entregaForm.modo||'mensagem')}</select></label>
+      ${[['mensagem','ID da mensagem'],['comando','Comando revisado'],['catalogo_id','ID no catálogo'],['torrent_sha256','SHA-256 do descritor'],['info_sha1','Infohash']].map(([k,t])=>`<label>${t}<input id="e-${k}" value="${esc(bib.entregaForm[k]??'')}"></label>`).join('')}
+      </div><button data-e="salvar">Salvar entrega</button><button data-e="cancelar">Cancelar</button>`:''}</section>`;
   let escolha=bib.conversas?`<section class="block"><h2>Escolha a conversa (${bib.conversas.length})</h2>
     <input id="c-filtro" placeholder="Filtrar pelo nome" value="${esc(bib.filtro)}" style="width:100%"><div class="lista-conv" id="lista-conv">${listaConv()}</div>
     <div class="row-actions"><button class="ghost" data-b="fechar_lista">Fechar</button></div></section>`:'';
@@ -87,7 +100,7 @@ async function bibliotecasTela(){
     ${bib.plat?p.plataformas.map(x=>`<div class="cartao-b"><b>${esc(x.icone||'')} ${esc(x.nome)}</b><small>${esc(x.fabricante||'')} · ${esc(x.execucao)}${(x.dispositivos||[]).length?' · '+esc(x.dispositivos.join(', ')):''}${x.personalizada?' · sua':''}</small>
       <div class="row-actions"><button class="ghost" data-p="editar" data-id="${esc(x.id)}">Editar</button><button class="ghost" data-p="remover" data-id="${esc(x.id)}">Remover</button></div></div>`).join(''):''}</section>`;
   return `<div class="bibl"><h1>Bibliotecas e fontes</h1>${aviso}
-   ${tgBox}${desc}${escolha}${form}${teste}${hist}
+   ${tgBox}${desc}${entregasBox}${escolha}${form}${teste}${hist}
    <section class="block"><h2>Suas bibliotecas (${d.bibliotecas.length})</h2>${cards||'<p class="empty">Nenhuma ainda. Use 🔎 Procurar minhas bibliotecas.</p>'}
    <div class="row-actions"><button class="ghost" data-b="nova">Adicionar manualmente</button><button class="ghost" data-b="exportar">Exportar</button><label class="btn ghost">Importar<input type="file" id="b-importar" accept=".json" hidden></label><button class="ghost" data-b="coletar_rankings">Coletar rankings</button></div></section>
    ${pesq}${plat}</div>`;
@@ -146,9 +159,44 @@ async function platAcao(a,id){
     await api('/plataformas',{method:'POST',body:{acao:'salvar',id:pid,dados}});bib.platForm=null;bib.plats=null;toast('Plataforma salva');return render()}
   if(a==='remover'){if(!confirm('Remover esta plataforma do catálogo? (dá para restaurar)'))return;await api('/plataformas',{method:'POST',body:{acao:'remover',id}});bib.plats=null;render()}
 }
-document.addEventListener('click',async e=>{let b=e.target.closest('[data-b],[data-tg],[data-p]');if(!b||state.tab!=='bibliotecas')return;
+async function entregasAcao(a,id){
+  if(a==='nova'){bib.entregaForm={modo:'mensagem'};return render()}
+  if(a==='editar'){bib.entregaForm=(bib.entregas||[]).find(x=>x.id===id)||null;return render()}
+  if(a==='cancelar'){bib.entregaForm=null;return render()}
+  let body;
+  if(a==='salvar'){
+    const dados={};
+    for(const k of ['id','biblioteca','conversa','modo','catalogo_id','torrent_sha256','info_sha1'])dados[k]=v('e-'+k).trim();
+    dados.torrent_sha256=dados.torrent_sha256.toLowerCase();dados.info_sha1=dados.info_sha1.toLowerCase();
+    if(!/^[a-z0-9-]{1,80}$/.test(dados.id)||!/^[a-z0-9-]{1,100}$/.test(dados.catalogo_id))return toast('ID inválido');
+    const b=(bib.dados?.bibliotecas||[]).find(x=>x.id===dados.biblioteca);
+    if(!b||b.tipo!=='telegram'||b.ativa===false||b.conversa!==dados.conversa||!/^-?\d{5,20}$/.test(dados.conversa))return toast('Biblioteca ou conversa inválida');
+    if(!/^[a-f0-9]{64}$/.test(dados.torrent_sha256)||!/^[a-f0-9]{40}$/.test(dados.info_sha1))return toast('Hashes inválidos');
+    if(dados.modo==='mensagem'){
+      dados.mensagem=Number(v('e-mensagem'));
+      if(!Number.isSafeInteger(dados.mensagem)||dados.mensagem<=0)return toast('Mensagem inválida');
+    }else if(dados.modo==='bot'){
+      dados.comando=v('e-comando').trim();
+      if(!/^\d{5,20}$/.test(dados.conversa)||!/^\/[A-Za-z][A-Za-z0-9_]{0,31}$/.test(dados.comando))return toast('Bot ou comando inválido');
+    }else return toast('Modo inválido');
+    body={acao:'salvar',id_original:bib.entregaForm.id||null,entrega:dados};
+  }else if(a==='remover'){
+    if(!confirm('Remover entrega?'))return;
+    body={acao:'remover',id};
+  }else if(a!=='ver')return;
+  bib.ocupado='Atualizando entregas…';
+  try{
+    const r=await (body?api('/telegram/entregas',{method:'POST',body}):api('/telegram/entregas'));
+    if(!r?.ok)return toast(r?.erro||'Falha na operação');
+    bib.entregas=r.entregas||[];
+    if(body)bib.entregaForm=null;
+  }catch(e){return toast(e.message||'Falha na operação')}
+  finally{bib.ocupado=''}
+  return render();
+}
+document.addEventListener('click',async e=>{let b=e.target.closest('[data-b],[data-tg],[data-p],[data-e]');if(!b||state.tab!=='bibliotecas')return;
   if(bib.ocupado)return toast('Aguarde: '+bib.ocupado);
-  try{if(b.dataset.b)await bibAcao(b.dataset.b,b.dataset.id);else if(b.dataset.tg)await tgAcao(b.dataset.tg);else await platAcao(b.dataset.p,b.dataset.id)}catch(x){bib.ocupado='';toast(x.message);render()}});
+  try{if(b.dataset.b)await bibAcao(b.dataset.b,b.dataset.id);else if(b.dataset.tg)await tgAcao(b.dataset.tg);else if(b.dataset.e)await entregasAcao(b.dataset.e,b.dataset.id);else await platAcao(b.dataset.p,b.dataset.id)}catch(x){bib.ocupado='';toast(x.message);render()}});
 document.addEventListener('input',e=>{if(state.tab==='bibliotecas'&&e.target.id==='c-filtro'){bib.filtro=e.target.value;let l=document.getElementById('lista-conv');if(l)l.innerHTML=listaConv()}});
 document.addEventListener('change',async e=>{if(state.tab!=='bibliotecas')return;
   if(e.target.id==='b-tipo'&&bib.editando!==null&&!bib.rascunho){let b=bib.dados.bibliotecas.find(x=>x.id===bib.editando);if(b)b.tipo=e.target.value;render()}

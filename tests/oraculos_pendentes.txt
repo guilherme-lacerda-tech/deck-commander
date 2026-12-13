@@ -23,7 +23,6 @@ test_m04_ps2_gs_swizzle.py
 test_m05_ps3_self_segmentos.py
 test_plan_bench_mangohud_c4_v1.py
 test_plan_bench_mangohud_c4_v2.py
-test_plan_ps4_bbini_c3_v1.py
 test_plan_ps4_bbini_c3_v2.py
 test_plan_ps4_dump_c1_v2.py
 test_deleg_deleg_ps4_eop_diagnostico.py

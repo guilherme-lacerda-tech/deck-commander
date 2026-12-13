@@ -103,7 +103,7 @@ def montar(base: Path, agora: float | None = None) -> dict:
             "planejador": {"pendentes": sum(1 for t in rows if t["estado"] == fila.PENDENTE), "eventos_24h": cont,
                            "ultimo": f"{ult.get('tipo', '-')} {ult.get('etapa') or ult.get('necessidade') or ''}".strip()},
             "roteador": roteador.resumo(base), "validacoes": validacoes, "ports": ports, "coordenacao": coord,
-            "projetos": _projetos(base, agora), "qa": _qa(base)}
+            "projetos": _projetos(base, agora), "qa": _qa(base), "governanca": _governanca()}
 
 
 def _projetos(base: Path, agora: float) -> dict | None:
@@ -112,6 +112,17 @@ def _projetos(base: Path, agora: float) -> dict | None:
         return projetos.painel(base, agora)
     except Exception:  # noqa: BLE001 — painel nunca derruba o resumo
         return None
+
+
+def _governanca() -> dict | None:
+    """Resumo do monitor global das IAs (C:/dev/IA-GOVERNANCA); só leitura, sem caminhos nem comandos."""
+    import os
+    try:
+        pn = json.loads((Path(os.environ.get("IA_GOVERNANCA_DIR", r"C:\dev\IA-GOVERNANCA")) / "estado" / "painel.json")
+                        .read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+    return {k: pn.get(k) for k in ("ts", "percent", "metas", "integradas_elegiveis", "janela_h", "alertas", "recomendacao")}
 
 
 def _qa(base: Path) -> dict | None:

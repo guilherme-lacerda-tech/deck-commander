@@ -23,16 +23,16 @@ def _config(paths):
     if not f.exists():
         return []
     data = json.loads(f.read_text("utf-8"))
-    if data.get("version") != 1 or not isinstance(data.get("entregas"), list):
+    if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("entregas"), list):
         raise ValueError("configuração de transporte inválida")
     return data["entregas"]
 
 
-def resolver(paths, ident):
+def resolver(paths, ident, *, _entries=None):
     from . import bibliotecas as B, catalogo_downloads as CD
     if not isinstance(ident, str) or not re.fullmatch(r"[a-z0-9-]{1,80}", ident):
         raise ValueError("identificador inválido")
-    entries = [x for x in _config(paths) if isinstance(x, dict) and x.get("id") == ident]
+    entries = [x for x in (_config(paths) if _entries is None else _entries) if isinstance(x, dict) and x.get("id") == ident]
     if len(entries) != 1:
         raise ValueError("entrega inexistente ou duplicada")
     x = dict(entries[0])
@@ -94,7 +94,8 @@ def ofertas(paths, biblioteca, oferta):
                 if oferta.get("plataforma") == item["console"] and CD._key(oferta.get("titulo") or "") in {
                     CD._key(t) for t in [item["titulo"], *item.get("aliases", [])]
                 }:
-                    out.append({"id": fonte["id"], "titulo": item["titulo"], "plataforma": item["console"]})
+                    out.append({"id": fonte["id"], "titulo": item["titulo"], "plataforma": item["console"],
+                                "fingerprint": fingerprint(fonte)})
             except (ValueError, OSError, KeyError, TypeError):
                 continue
     except (ValueError, OSError, KeyError, TypeError):
@@ -111,7 +112,7 @@ def agendar(paths, ident, expected_fingerprint=None):
             raise ValueError("entrega alterada após a confirmação")
         store = Store(paths.db)
         try:
-            op = CD.agendar(paths, store, item, telegram_id=fonte["id"])
+            op = CD.agendar(paths, store, item, telegram_id=fonte["id"], expected_fingerprint=fingerprint(fonte))
             state = store.get(op).state
         finally:
             store.close()

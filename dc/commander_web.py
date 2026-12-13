@@ -502,6 +502,12 @@ def bibliotecas_web(paths, metodo: str, rota: str, q: dict, corpo: dict) -> tupl
             return 200, B.pesquisar(paths, termo, plats, libs)
         if rota.startswith("/v1/web/telegram/"):
             op = rota.rsplit("/", 1)[-1]
+            if op == "entregas":
+                from . import telegram_entregas as TE
+                if metodo not in ("GET", "POST"):
+                    return 405, {"ok": False, "erro": "método não permitido"}
+                result = TE.get_entregas(paths) if metodo == "GET" else TE.post_entregas(paths, corpo)
+                return (200 if result.get("ok") else 400), result
             if op == "descobrir" and metodo == "POST":
                 return 200, B.descobrir(paths)
             if op == "aprovar" and metodo == "POST":

@@ -1,0 +1,81 @@
+"""Painel administrativo de entregas Telegram verificadas.
+Usar somente através das rotas autenticadas do Commander.
+"""
+from __future__ import annotations
+
+import json
+
+from . import telegram_catalogo as TC
+from .arquivo_json import gravar
+from .lock import OperationLock
+
+
+def _arq(paths):
+    return paths.config / "telegram-catalog-transport.json"
+
+
+def _ler(paths):
+    arq = _arq(paths)
+    if not arq.exists():
+        return {"version": 1, "entregas": []}
+    data = json.loads(arq.read_text("utf-8"))
+    if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("entregas"), list):
+        raise ValueError("configuração de transporte inválida")
+    ids = set()
+    for x in data["entregas"]:
+        if not isinstance(x, dict) or not isinstance(x.get("id"), str) or x["id"] in ids:
+            raise ValueError("configuração contém entrega inválida ou duplicada")
+        ids.add(x["id"])
+    return data
+
+
+def get_entregas(paths):
+    try:
+        return {"ok": True, "entregas": _ler(paths)["entregas"]}
+    except (OSError, ValueError, TypeError):
+        return {"ok": False, "erro": "Configuração de entregas ilegível ou inválida."}
+
+
+def post_entregas(paths, corpo):
+    if not isinstance(corpo, dict):
+        return {"ok": False, "erro": "Pedido inválido."}
+    try:
+        with OperationLock(paths.state / "telegram-entregas.lock", "tg-config", "telegram", timeout=10):
+            data = _ler(paths)
+            entries = data["entregas"]
+            acao = corpo.get("acao")
+            if acao == "salvar":
+                raw = corpo.get("entrega")
+                if not isinstance(raw, dict) or "id_original" not in corpo:
+                    raise ValueError("Informe a entrega e o modo de criação/edição.")
+                ident = raw.get("id")
+                original = corpo["id_original"]
+                if original is not None and (not isinstance(original, str) or original != ident):
+                    raise ValueError("O ID não pode ser alterado.")
+                existing = [x for x in entries if x["id"] == ident]
+                if original is None and existing:
+                    raise ValueError("Já existe uma entrega com esse ID.")
+                if original is not None and not existing:
+                    raise ValueError("Entrega não encontrada.")
+                allowed = {"id", "biblioteca", "conversa", "modo", "mensagem", "comando",
+                           "catalogo_id", "torrent_sha256", "info_sha1"}
+                if set(raw) - allowed:
+                    raise ValueError("Campos desconhecidos na entrega.")
+                candidate = dict(raw)
+                candidate.setdefault("modo", "mensagem")
+                # Mesma validação da execução, aplicada à configuração candidata,
+                # sem escrever no disco nem confiar no catálogo do cliente.
+                TC.resolver(paths, ident, _entries=[candidate])
+                data["entregas"] = [x for x in entries if x["id"] != ident] + [candidate]
+            elif acao == "remover":
+                ident = corpo.get("id")
+                if not isinstance(ident, str) or not any(x["id"] == ident for x in entries):
+                    raise ValueError("Entrega não encontrada.")
+                data["entregas"] = [x for x in entries if x["id"] != ident]
+            else:
+                raise ValueError("Ação desconhecida.")
+            gravar(_arq(paths), data)
+            return {"ok": True, "entregas": data["entregas"]}
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        # Não devolver caminhos locais ou dados de exceções de sistema.
+        return {"ok": False, "erro": str(exc)[:240] if type(exc) is ValueError else "Não foi possível atualizar as entregas."}

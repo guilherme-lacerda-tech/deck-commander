@@ -26,6 +26,28 @@ FRENTES = {
 }
 EMPRESAS = {"deck-commander": "Deck Commander", "gl-games": "GL Games"}
 PADRAO = {"cotas": {"deck-commander": 0.6, "gl-games": 0.4}, "ajuste_frente": {}, "janela_h": 6}
+
+
+def _carregar_frentes_extras() -> None:
+    """Projetos novos registrados pela governança global (gov.py projeto-novo) entram como frente/empresa extra.
+
+    Arquivo: <estado>/native/frentes_extras.json. Sem o arquivo nada muda. Empresa nova começa com cota 0
+    (usa só a sobra, nunca tira recurso do Deck Commander/GL Games) até o dono ajustar a cota.
+    """
+    import os
+    arq = Path(os.environ.get("DC_RETOMADA_DIR", r"C:\dev\dc-consolida\work\retomada-local")) / "estado" / "native" / "frentes_extras.json"
+    try:
+        extras = json.loads(arq.read_text("utf-8"))
+    except (OSError, ValueError):
+        return
+    for fid, f in (extras if isinstance(extras, dict) else {}).items():
+        if fid in FRENTES or not isinstance(f, dict) or not f.get("empresa"):
+            continue
+        FRENTES[fid] = {"empresa": f["empresa"], "nome": f.get("nome", fid), "repo": f.get("repo", "")}
+        EMPRESAS.setdefault(f["empresa"], f.get("empresa_nome", f["empresa"]))
+
+
+_carregar_frentes_extras()
 _PORTS = ("dc/ps4/", "dc/ps3/", "dc/ps3_", "dc/ps4_", "dc/native_engine", "native/", "tools/native/", "dc/native/backlog_p")
 
 
@@ -35,7 +57,7 @@ def config(state: Path) -> dict:
     except (OSError, ValueError):
         c = {}
     out = {**PADRAO, **{k: v for k, v in c.items() if k in PADRAO}}
-    cotas = {e: float(out["cotas"].get(e, PADRAO["cotas"][e])) for e in EMPRESAS}
+    cotas = {e: float(out["cotas"].get(e, PADRAO["cotas"].get(e, 0.0))) for e in EMPRESAS}
     total = sum(max(0.0, v) for v in cotas.values()) or 1.0
     out["cotas"] = {e: max(0.0, v) / total for e, v in cotas.items()}
     return out

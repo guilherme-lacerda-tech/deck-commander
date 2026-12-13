@@ -196,10 +196,17 @@ async function mostrarCarta() {
   for (const y of PILHA_D.slice(POS_D + 1, POS_D + 3)) { fichaCache(y); new Image().src = imgUrl(y); }
 }
 
-const FICHAS = new Map();  // ficha já pedida (a próxima carta abre sem esperar)
+const FICHAS = new Map();
+const chaveRef = x => JSON.stringify([x.ref || "", x.console || ""]);
 function fichaCache(x) {
-  if (!FICHAS.has(x.ref)) FICHAS.set(x.ref, api("/v1/play/jogo?" + new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" })));
-  return FICHAS.get(x.ref);
+  const k = chaveRef(x);
+  if (!FICHAS.has(k)) {
+    const pedido = api("/v1/play/jogo?" + new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" }))
+      .then(r => { if (r.erro && FICHAS.get(k) === pedido) FICHAS.delete(k); return r; })
+      .catch(() => { if (FICHAS.get(k) === pedido) FICHAS.delete(k); return { erro: "Conexão interrompida" }; });
+    FICHAS.set(k, pedido);
+  }
+  return FICHAS.get(k);
 }
 
 // ---------------------------------------------------------------------------------------------- o que jogar agora
@@ -330,7 +337,7 @@ async function abrirPagina(x) {
   p.replaceChildren(el("div", { class: "corpo" }, el("div"), el("p", { class: "carregando" }, "Carregando " + x.titulo + "…")));
   // 1º o que já está no Deck (instantâneo); a sinopse/ficha que faltar chega em seguida sem tirar o seu foco
   const q = new URLSearchParams({ ref: x.ref, titulo: x.titulo, console: x.console || "" });
-  const completo = FICHAS.get(x.ref);
+  const completo = FICHAS.get(chaveRef(x));
   const j = completo ? await completo : await api("/v1/play/jogo?" + q + "&rapido=1");
   if (p.hidden || PILHA[PILHA.length - 1] !== x) return;
   if (j.erro) { p.replaceChildren(el("div", { class: "corpo" }, el("div"), el("p", { class: "falha" }, j.erro))); return; }
@@ -375,15 +382,28 @@ function renderPagina(j) {
     aviso(r.texto || r.erro || "ok", !r.ok);
     if (r.ok && depois) depois(r);
   };
-  const recarregar = () => { HOME = null; FICHAS.delete(j.ref); abrirPaginaSemVolta(j); };
+  const recarregar = () => { HOME = null; FICHAS.delete(chaveRef(j)); if (p.contains(fundo)) abrirPaginaSemVolta(j); };
   // Baixar -> confirmação no próprio Commander (jogo, edição, tamanho, origem, destino, autorização) -> Aprovar
+  const paginaFundo = fundo;
   const confirmarDownload = async (extra) => {
-    const r = await api("/v1/play/acao", Object.assign({ ref: j.ref, titulo: j.titulo, console: j.console, acao: "preparar_download", destino: "deck" }, extra));
-    if (!r.ok) return aviso(r.erro || "não deu", true);
+    if (confirmarDownload.emAndamento || $(".conf-fundo")) return;
+    confirmarDownload.emAndamento = true;
+    const foco = document.activeElement;
+    let r;
+    try {
+      r = await api("/v1/play/acao", Object.assign({ ref: j.ref, titulo: j.titulo, console: j.console, acao: "preparar_download", destino: "deck" }, extra));
+    } catch (e) {
+      return aviso("Conexão interrompida ao preparar.", true);
+    } finally {
+      confirmarDownload.emAndamento = false;
+    }
+    if (!p.contains(paginaFundo) || p.hidden || $(".conf-fundo")) return;
+    if (!r.ok || !r.confirmacao?.pedido) return aviso(r.erro || "Confirmação inválida", true);
     const c = r.confirmacao;
     const linha = (k, v) => v ? el("div", { class: "conf-linha" }, el("span", { class: "apoio" }, k), el("b", null, String(v))) : null;
     const fundo = el("div", { class: "conf-fundo" });
-    const fechar = () => fundo.remove();
+    const fechar = () => { fundo.remove(); if (foco?.isConnected) foco.focus(); else focarPrimeiro(); };
+    fundo._fechar = fechar;
     const aprovar = el("button", { class: "btn f principal", onclick: async () => {
       aprovar.disabled = true; aprovar.textContent = "Iniciando…";
       try {
@@ -441,23 +461,30 @@ function renderPagina(j) {
   const libRes = el("div", null, el("p", { class: "apoio" }, "Consultando suas bibliotecas…"));
   const secLib = el("div", { class: "secao" }, el("h3", null, "Nas suas bibliotecas"), libRes);
   api("/v1/play/bibliotecas?q=" + encodeURIComponent(j.titulo) + (j.console ? "&console=" + j.console : "")).then((r) => {
+    if (!libRes.isConnected) return;
+    if (r.erro) { libRes.replaceChildren(el("p", { class: "falha" }, r.erro)); return; }
     const ofertas = (r.jogos || []).flatMap((g) => g.ofertas.map((o) => Object.assign({ plataforma: g.plataforma }, o)));
     libRes.replaceChildren(...(ofertas.length ? ofertas.slice(0, 20).map((o) => el("div", { class: "item" },
       el("div", null, o.titulo), el("div", { class: "sub" }, [o.biblioteca_nome, (o.plataforma || "").toUpperCase(), o.tamanho, o.regiao, o.versao].filter(Boolean).join(" · ")),
       el("div", { class: "botoes" },
         o.aquisicao ? el("button", { class: "btn f principal", onclick: () => confirmarDownload({ oferta: o }) }, "Baixar") : null,
         ...(o.telegram_verificado || []).map((c) => el("button", { class: "btn f principal",
-          onclick: () => confirmarDownload({ telegram_verificado_id: c.id }) },
+          onclick: () => confirmarDownload({ telegram_verificado_id: c.id, fingerprint: c.fingerprint }) },
           "Baixar via Telegram: " + c.titulo)),
         ...(o.catalogo_verificado || []).map((c) => el("button", { class: "btn f principal",
           onclick: () => confirmarDownload({ catalogo_id: c.id, titulo: c.titulo, console: c.plataforma }) },
           "Baixar do catálogo verificado: " + c.titulo)),
         (o.botao_cover != null || o.cmd_cover) ? el("button", { class: "btn f", onclick: async (ev) => {
-          ev.currentTarget.disabled = true;
-          const c = await api("/v1/play/acao", { acao: "cover_biblioteca", oferta: o, ref: j.ref, titulo: j.titulo });
-          aviso(c.ok === false ? (c.erro || "falhou") : [c.idiomas ? "Idiomas: " + c.idiomas : "", c.avaliacao ? "Avaliação: " + c.avaliacao : "", (c.sinopse || c.texto_bruto || "").slice(0, 300)].filter(Boolean).join("\n"), c.ok === false);
+          const btn = ev.currentTarget;
+          btn.disabled = true;
+          try {
+            const c = await api("/v1/play/acao", { acao: "cover_biblioteca", oferta: o, ref: j.ref, titulo: j.titulo });
+            if (btn.isConnected) aviso(c.erro || [c.idiomas ? "Idiomas: " + c.idiomas : "", c.avaliacao ? "Avaliação: " + c.avaliacao : "", (c.sinopse || c.texto_bruto || "").slice(0, 300)].filter(Boolean).join("\n") || "Sem informações de Cover.", !!c.erro || c.ok === false);
+          } catch (e) {
+            if (btn.isConnected) aviso("Conexão interrompida ao buscar Cover.", true);
+          } finally { if (btn.isConnected) btn.disabled = false; }
         } }, "Informações (Cover)") : null),
-      (o.aquisicao || (o.telegram_verificado || []).length) ? null : el("p", { class: "apoio" }, "Só descoberta: esta fonte não comprova o direito ao arquivo, então o Commander não baixa dela.")))
+      (o.aquisicao || (o.telegram_verificado || []).length || (o.catalogo_verificado || []).length) ? null : el("p", { class: "apoio" }, "Só descoberta: esta fonte não comprova o direito ao arquivo, então o Commander não baixa dela.")))
       : [el("p", { class: "apoio" }, Object.keys(r.fontes || {}).length ? "Nenhuma biblioteca tem este jogo." : "Nenhuma biblioteca cadastrada.")]));
   }).catch((e) => libRes.replaceChildren(el("p", { class: "apoio" }, "Falhou: " + e.message)));
   const secDestinos = j.destinos ? el("div", { class: "secao" }, el("h3", null, "Baixar em…"), plats,
@@ -555,14 +582,14 @@ function renderPagina(j) {
   // §21 trailer oficial: só um botão; o vídeo só carrega e toca se você pedir
   api("/v1/play/trailer?" + new URLSearchParams({ titulo: j.titulo })).then((t) => {
     const box = $("#trailer");
-    if (p.hidden || !box || !t.url) return;
+    if (!fundo.isConnected || p.hidden || !box || !t.url) return;
     box.append(el("button", { class: "btn f", onclick: () => {
       box.replaceChildren(el("video", { src: t.url, controls: true, autoplay: true, playsinline: true,
         style: "width:min(100%,640px);border-radius:10px;background:#000" }), el("div", { class: "fonte" }, "Trailer: " + t.fonte));
     } }, "Ver trailer"));
   });
   api("/v1/play/relacionados?" + new URLSearchParams({ titulo: j.titulo, tipo: "versoes" })).then((r) => {
-    if (p.hidden || !r.linhas || r.linhas.length < 2) return;
+    if (!fundo.isConnected || p.hidden || !r.linhas || r.linhas.length < 2) return;
     $("#rel").prepend(el("div", { class: "secao", style: "margin:0 var(--margem)" }, el("h3", null, r.titulo),
       el("dl", { class: "ficha" }, r.linhas.map((v) => [el("dt", null, v.console_nome),
         el("dd", null, [v.nota ? "Nota " + v.nota : "sem nota", "roda em: " + v.roda].join(" · "))])),
@@ -570,7 +597,7 @@ function renderPagina(j) {
   });
   for (const tipo of ["franquia", "parecidos"]) {
     api("/v1/play/relacionados?" + new URLSearchParams({ titulo: j.titulo, tipo })).then((r) => {
-      if (p.hidden || !r.itens || !r.itens.length) return;
+      if (!fundo.isConnected || p.hidden || !r.itens || !r.itens.length) return;
       const sec = montarFileira({ id: "rel-" + tipo, titulo: r.titulo, itens: r.itens }, $("#rel"));
       if (tipo === "franquia" && r.itens.length > 1) sec.insertBefore(el("div", { class: "botoes", style: "margin:0 var(--margem) .4em" },
         el("button", { class: "btn f", onclick: async () => { const m = await api("/v1/play/acao", { acao: "maratona", titulo: j.titulo });
@@ -580,8 +607,8 @@ function renderPagina(j) {
   // baixando para o celular: confere a cada 4 s e, quando terminar, mostra "Jogar no celular" sozinho
   if (estadoCel === "baixando") {
     const t = setInterval(() => {
-      if (p.hidden || PILHA[PILHA.length - 1]?.ref !== j.ref) { clearInterval(t); return; }
-      if (APP.noCelular(j.chave) === "instalado") { clearInterval(t); FICHAS.delete(j.ref); abrirPaginaSemVolta(j); }
+      if (!fundo.isConnected || p.hidden) { clearInterval(t); return; }
+      if (APP.noCelular(j.chave) === "instalado") { clearInterval(t); FICHAS.delete(chaveRef(j)); abrirPaginaSemVolta(j); }
     }, 4000);
   }
   (p.querySelector(".btn.principal") || p.querySelector(".f"))?.focus();
@@ -618,6 +645,7 @@ async function abrirPaginaSemVolta(x) {
 
 // ---------------------------------------------------------------------------------------------- abas
 function irAba(nome) {
+  if ($(".conf-fundo")) return;
   fecharPagina();
   for (const t of document.querySelectorAll(".tela")) t.hidden = t.id !== nome;
   for (const b of document.querySelectorAll(".aba")) b.classList.toggle("ativa", b.dataset.aba === nome);
@@ -637,6 +665,7 @@ $("#ir-commander")?.addEventListener("click", () => { location.href = "/web/?dec
 const ABAS = ["inicio", "descobrir", "agora", "lista", "native", "buscar", "perfil"];
 const abaAtual = () => ABAS.find((a) => !document.getElementById(a).hidden) || "inicio";
 function mudarAba(passo) {
+  if ($(".conf-fundo")) return;
   const i = ABAS.indexOf(abaAtual());
   if (i + passo >= ABAS.length) { location.href = "/web/?deck=1"; return; }  // RB depois de Perfil: Commander
   irAba(ABAS[(i + passo + ABAS.length) % ABAS.length]);
@@ -644,13 +673,14 @@ function mudarAba(passo) {
 
 // ---------------------------------------------------------------------------------------------- navegação espacial
 function focaveis() {
-  const raiz = $("#pagina").hidden ? document : $("#pagina");
+  const modal = $(".conf-caixa");
+  const raiz = modal || ($("#pagina").hidden ? document : $("#pagina"));
   return [...raiz.querySelectorAll(".f")].filter((e) => e.offsetParent !== null && !e.disabled &&
     ($("#pagina").hidden ? !e.closest("#pagina") && !e.closest(".tela[hidden]") : true));
 }
 function focarPrimeiro() {
-  const raiz = $("#pagina").hidden ? document.getElementById(abaAtual()) : $("#pagina");
-  (raiz.querySelector(".btn.principal") || raiz.querySelector(".cartao") || raiz.querySelector(".f") || $(".aba.ativa"))?.focus();
+  const raiz = $(".conf-caixa") || ($("#pagina").hidden ? document.getElementById(abaAtual()) : $("#pagina"));
+  (raiz.querySelector(".btn.principal:not(:disabled)") || raiz.querySelector(".cartao") || raiz.querySelector(".f") || $(".aba.ativa"))?.focus();
 }
 function mover(dir) {
   const atual = document.activeElement;
@@ -697,11 +727,13 @@ function mover(dir) {
 }
 // botão voltar do Android (app do celular): fecha a página/aba; no Início devolve "sair" para o app
 function voltarApp() {
+  if ($(".conf-fundo")) { $(".conf-fundo")._fechar(); return "ok"; }
   if (!$("#pagina").hidden) { fecharPagina(); return "ok"; }
   if (abaAtual() !== "inicio") { irAba("inicio"); return "ok"; }
   return "sair";
 }
 function voltar() {
+  if ($(".conf-fundo")) { $(".conf-fundo")._fechar(); return; }
   if (fecharPagina()) return;
   if (abaAtual() !== "inicio") irAba("inicio");
 }
@@ -725,11 +757,21 @@ function acharItem(titulo) {
 }
 
 function ativarFoco() {
+  if ($(".conf-caixa") && !focaveis().includes(document.activeElement)) { focarPrimeiro(); return; }
   const alvo = document.activeElement;
   if (alvo && typeof alvo.click === "function") alvo.click();
   else { focarPrimeiro(); document.activeElement?.click?.(); }
 }
 function teclaDoControle(e) {
+  if ($(".conf-caixa") && e.key === "Tab") {
+    e.preventDefault();
+    const lista = focaveis();
+    if (lista.length) {
+      const i = lista.indexOf(document.activeElement);
+      lista[(i + (e.shiftKey ? -1 : 1) + lista.length) % lista.length].focus();
+    }
+    return;
+  }
   // Steam Input pode chegar como teclado no navegador do modo jogo.
   const campo = e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA";
   const map = { ArrowRight: "dir", ArrowLeft: "esq", ArrowDown: "baixo", ArrowUp: "cima",
