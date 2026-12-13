@@ -98,3 +98,15 @@ A autenticação continua no processo dedicado.
 Fonte `mobile/` 0.6.1 (versionCode 10) = `app-release.apk` compilado = APK servido em `/app/commander.apk`
 (SHA-256 `0dc4652b…c259`, 20.932.743 bytes, assinatura v2/v3 presente). A instalação por cima no celular e no
 RG505 é física.
+
+## Validação real da pesquisa e falhas achadas (13/12, 15:55–16:20)
+| Achado no Deck | Causa | Correção |
+|---|---|---|
+| Cancelar levava 38 s | o cancelamento só era visto quando outra fonte respondia | espera em fatias de 0,5 s (a0c76d7): 0,3 s medido |
+| Total do NSW vazio | cadastro guardou o padrão antigo de "total" | padrões antigos migrados na leitura (a0c76d7) |
+| 11 de 13 fontes estouravam 60 s logo após publicar | o systemd encerra o serviço junto com a API; o socket ficava, o cliente achava que o serviço existia e caía no processo dedicado, uma pesquisa por vez | o cliente testa se o socket atende e sobe o serviço uma vez só (dbf14b8, 42e22e7) |
+
+Depois das correções (publicado e8cb061), no mesmo cenário (socket morto logo após publicar): "Kirby" sem cache,
+**13/13 fontes em 17,0 s**. Progressiva "Mega Man": 1º jogo em 9,0 s, 10 fontes em 13,2 s, a última em 23,7 s,
+sem falhas; facetas EUA 11 / Europa 9 / Japão 1. "Pokemon" no NDS: 90 de 109 (página 5 de 7) e "Carregar mais"
+trouxe as 19 restantes em 28,8 s.
