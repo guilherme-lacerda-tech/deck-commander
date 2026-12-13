@@ -164,22 +164,33 @@ _SUBINDO = threading.Lock()
 _SUBIU_EM = [0.0]
 
 
+def _vivo(sp) -> bool:
+    """O socket atende? (o arquivo sozinho não prova: se o serviço morre junto com a API, numa publicação, o arquivo
+    fica para trás e ninguém subia outro; validação real 13/12 16:10)."""
+    import socket
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1)
+            s.connect(str(sp))
+        return True
+    except OSError:
+        return False
+
+
 def _subir(paths) -> None:
-    """Sobe o serviço (uma vez por processo a cada 15 s) e espera o socket aparecer."""
+    """Sobe o serviço (uma vez por processo a cada 15 s) e espera ele atender."""
     import subprocess
     sp = sock_path(paths)
     with _SUBINDO:
-        if not sp.exists() and time.monotonic() - _SUBIU_EM[0] > 15:
+        if not _vivo(sp) and time.monotonic() - _SUBIU_EM[0] > 15:
             from .bibliotecas import VENV_PY
             subprocess.Popen([str(VENV_PY), "-m", "dc.telegram_servico"], cwd=str(Path(__file__).resolve().parents[1]),
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True)
             _SUBIU_EM[0] = time.monotonic()
     ate = time.monotonic() + 12
-    while time.monotonic() < ate and not sp.exists():
-        time.sleep(0.2)
-    if not sp.exists():
-        time.sleep(1)
+    while time.monotonic() < ate and not _vivo(sp):
+        time.sleep(0.3)
 
 
 def _admin() -> set:

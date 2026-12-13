@@ -106,9 +106,11 @@ def test_varios_pedidos_no_reinicio_esperam_o_servico_novo(tmp_path, monkeypatch
                 threading.Thread(target=lambda: loop.run_until_complete(TS._servir(paths)), daemon=True).start()
             subidas.append(1)
         fim = time.monotonic() + 5
-        while not TS.sock_path(paths).exists() and time.monotonic() < fim:
+        while not TS._vivo(TS.sock_path(paths)) and time.monotonic() < fim:
             time.sleep(0.05)
     monkeypatch.setattr(TS, "_subir", subir)
+    TS.sock_path(paths).parent.mkdir(parents=True, exist_ok=True)
+    TS.sock_path(paths).touch()  # socket morto deixado por uma publicação: não pode enganar o cliente
     res = {}
     ts = [threading.Thread(target=lambda c=c: res.__setitem__(c, TS.pedir(paths, "pesquisar", {"conversa": c}, 10)))
           for c in (f"bot{i}" for i in range(12))]
