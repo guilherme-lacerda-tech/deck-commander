@@ -467,12 +467,87 @@ def _pesq_telegram(paths, b: dict, termo: str) -> list[dict]:
     if not b.get("conversa"):
         raise ValueError("conversa não informada")
     with _trava("tg:" + b["conversa"]):
+        _respeitar_intervalo(b["conversa"])
         r = telegram(paths, "pesquisar", {"conversa": b["conversa"], "comando": b.get("comando_pesquisa") or "{q}",
                                          "termo": termo, "espera_s": (b.get("formato") or {}).get("espera_s", 20),
                                          "silencio_s": (b.get("formato") or {}).get("silencio_s", 4)})
     if not r.get("ok"):
         raise RuntimeError(r.get("erro") or "falha no Telegram")
-    return interpretar(r.get("mensagens", []), b.get("formato") or {}, b.get("plataforma"))
+    itens = _Itens(interpretar(r.get("mensagens", []), b.get("formato") or {}, b.get("plataforma")))
+    itens.meta = meta_telegram(r.get("mensagens", []), b.get("formato") or {})
+    return itens
+
+
+class _Itens(list):
+    """Lista de itens com os metadados da resposta da fonte (total anunciado, páginas lidas e existentes)."""
+    meta: dict = {}
+
+
+def meta_telegram(msgs: list[dict], formato: dict) -> dict:
+    """Total anunciado pelo bot ("Jogos encontrados: 42") e paginação: o que falta fica pedível ("mais")."""
+    f = _formato_efetivo(formato)
+    out = {}
+    for m in msgs:
+        t = m.get("texto") or ""
+        mt = re.search(f["total"], t) if f.get("total") else None
+        if mt:
+            out["total"] = max(out.get("total", 0), int(mt.group("v")))
+        if m.get("paginas_total"):
+            out.update(paginas=m.get("paginas") or 1, paginas_total=m["paginas_total"], msg_id=m.get("id"))
+    if out.get("paginas_total", 0) > out.get("paginas", 1):
+        out["mais"] = {"msg_id": out["msg_id"], "desde": out["paginas"] + 1}
+    return out
+
+
+_ULTIMA_PESQ: dict = {}
+INTERVALO_BOT_S = 3.0  # respeito ao bot: não dispara duas pesquisas seguidas no mesmo bot
+
+
+def _respeitar_intervalo(conversa: str) -> None:
+    k = str(conversa).lower()
+    falta = _ULTIMA_PESQ.get(k, 0) + INTERVALO_BOT_S - time.monotonic()
+    if falta > 0:
+        time.sleep(falta)
+    _ULTIMA_PESQ[k] = time.monotonic()
+
+
+# --------------------------------------------------- metadados que vêm no próprio título ("(USA) (En,Fr,Es)")
+_REGIOES = {"usa": "EUA", "us": "EUA", "u": "EUA", "europe": "Europa", "eu": "Europa", "e": "Europa", "eur": "Europa",
+            "japan": "Japão", "jp": "Japão", "j": "Japão", "jpn": "Japão", "brazil": "Brasil", "br": "Brasil",
+            "world": "Mundo", "asia": "Ásia", "korea": "Coreia", "china": "China", "france": "França",
+            "germany": "Alemanha", "italy": "Itália", "spain": "Espanha", "uk": "Reino Unido", "australia": "Austrália",
+            "russia": "Rússia", "canada": "Canadá", "netherlands": "Holanda", "sweden": "Suécia", "scandinavia": "Escandinávia"}
+_IDIOMAS = {"en": "Inglês", "fr": "Francês", "de": "Alemão", "es": "Espanhol", "it": "Italiano", "pt": "Português",
+            "pt-br": "Português (BR)", "ptbr": "Português (BR)", "ja": "Japonês", "nl": "Holandês", "sv": "Sueco",
+            "no": "Norueguês", "da": "Dinamarquês", "fi": "Finlandês", "ru": "Russo", "zh": "Chinês", "ko": "Coreano",
+            "pl": "Polonês", "ca": "Catalão", "el": "Grego", "tr": "Turco"}
+_TIPOS_ED = {"demo": "demo", "kiosk": "demo", "beta": "beta", "proto": "protótipo", "prototype": "protótipo",
+             "sample": "demo", "trial": "demo", "hack": "hack", "unl": "não licenciado", "pirate": "pirata"}
+
+
+def metadados_titulo(titulo: str) -> dict:
+    """Região, idiomas, versão e tipo de edição escritos no título (padrão No-Intro e afins). Só o que está escrito."""
+    out: dict = {}
+    for grupo in re.findall(r"[(\[]([^)\]]{1,60})[)\]]", titulo or ""):
+        partes = [x.strip() for x in grupo.split(",") if x.strip()]
+        baixo = [x.lower() for x in partes]
+        if partes and all(x.replace("+", "").lower() in _IDIOMAS for x in partes):
+            out.setdefault("idiomas", [])
+            out["idiomas"] += [_IDIOMAS[x.replace("+", "").lower()] for x in partes if _IDIOMAS[x.replace("+", "").lower()]
+                               not in out["idiomas"]]
+        elif partes and all(x in _REGIOES for x in baixo):
+            out["regiao"] = ", ".join(dict.fromkeys(_REGIOES[x] for x in baixo))
+        elif re.fullmatch(r"(?i)(rev(ision)?\s*\w+|v\s?\d+(\.\d+)*\w*)", grupo.strip()):
+            out["versao"] = grupo.strip()
+        else:
+            for x in baixo:
+                for k, v in _TIPOS_ED.items():
+                    if re.fullmatch(k + r"\b.*", x):
+                        out["tipo_edicao"] = v
+    m = re.search(r"(?i)\bv\.?\s?(\d+(?:\.\d+)+)\b", titulo or "")
+    if m and "versao" not in out:
+        out["versao"] = "v" + m.group(1)
+    return out
 
 
 # ---- janela de conversa (pedido do dono 13/12): a mesma sessão do Telegram, só nas conversas cadastradas -------
@@ -617,6 +692,33 @@ def _pesq_telegram_lote(paths, libs: list[dict], termo: str, timeout: float = 40
     return r.get("resultados") or {}
 
 
+FRESCO_S = 2 * 3600  # cache mais velho que isto (e mais novo que cache_s) é usado na hora e renovado em segundo plano
+_RENOVANDO: set = set()
+
+
+def _renovar(paths, b: dict, termo: str) -> None:
+    import threading
+    k = (b["id"], _norm(termo))
+    if k in _RENOVANDO:
+        return
+    _RENOVANDO.add(k)
+
+    def rodar():
+        try:
+            pesquisar_em(paths, b, termo, usar_cache=False)
+        finally:
+            _RENOVANDO.discard(k)
+    threading.Thread(target=rodar, name="biblio-renova", daemon=True).start()
+
+
+def _preparar_itens(b: dict, itens: list) -> None:
+    for x in itens:
+        x.update(biblioteca=b["id"], biblioteca_nome=b.get("nome"), icone=b.get("icone") or "",
+                 aquisicao=b["tipo"] in AQUISICAO_AUTORIZADA)
+        for k, v in metadados_titulo(x.get("titulo") or "").items():
+            x.setdefault(k, v)
+
+
 def pesquisar_em(paths, b: dict, termo: str, usar_cache: bool = True, cache_s: int = 6 * 3600,
                  _resposta: dict | None = None) -> dict:
     """_resposta: o que o lote do Telegram já trouxe para esta biblioteca (não consulta de novo)."""
@@ -624,24 +726,29 @@ def pesquisar_em(paths, b: dict, termo: str, usar_cache: bool = True, cache_s: i
     if usar_cache:
         try:
             c = json.loads(arq.read_text("utf-8"))
-            if time.time() - c["em"] < cache_s:
+            idade = time.time() - c["em"]
+            if idade < cache_s:
                 _atualizar_disponibilidade(paths, b, c["r"]["itens"])
-                return {**c["r"], "cache": True}
+                if idade > FRESCO_S and b.get("tipo") == "telegram":
+                    _renovar(paths, b, termo)  # mostra já e atualiza sozinho para a próxima
+                return {**c["r"], "cache": True, "idade_s": int(idade)}
         except (OSError, ValueError, KeyError):
             pass
     ini = time.time()
     try:
+        meta = {}
         if _resposta is not None:
             if not _resposta.get("ok"):
                 raise RuntimeError(_resposta.get("erro") or "falha no Telegram")
             itens = interpretar(_resposta.get("mensagens", []), b.get("formato") or {}, b.get("plataforma"))
+            meta = meta_telegram(_resposta.get("mensagens", []), b.get("formato") or {})
         else:
             itens = ADAPTADORES[b["tipo"]](paths, b, termo)
-        for x in itens:
-            x.update(biblioteca=b["id"], biblioteca_nome=b.get("nome"), icone=b.get("icone") or "",
-                     aquisicao=b["tipo"] in AQUISICAO_AUTORIZADA)
+            meta = dict(getattr(itens, "meta", {}) or {})
+            itens = list(itens)
+        _preparar_itens(b, itens)
         _atualizar_disponibilidade(paths, b, itens)
-        r = {"ok": True, "itens": itens, "ms": int((time.time() - ini) * 1000)}
+        r = {"ok": True, "itens": itens, "ms": int((time.time() - ini) * 1000), "meta": meta}
         arq.write_text(json.dumps({"em": time.time(), "r": r}, ensure_ascii=False), "utf-8")
     except Exception as e:  # noqa: BLE001 — uma fonte nunca derruba a pesquisa das outras
         r = {"ok": False, "erro": str(e)[:300], "itens": []}
@@ -659,9 +766,10 @@ def _marcar_estado(paths, bid: str, estado: str) -> None:
 
 
 def pesquisar(paths, termo: str, plataformas: list[str] | None = None, bibliotecas: list[str] | None = None,
-              timeout: float = 45) -> dict:
-    """Uma consulta, todas as bibliotecas ativas em paralelo (fila própria por fonte); resultado consolidado."""
-    from concurrent.futures import ThreadPoolExecutor, wait
+              timeout: float = 45, filtros: dict | None = None, ao_progredir=None, cancelado=None) -> dict:
+    """Uma consulta, todas as bibliotecas ativas em paralelo (fila própria por fonte); resultado consolidado.
+    ao_progredir(resultado parcial) a cada fonte que responde; cancelado() interrompe a espera (o que já chegou fica)."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FTimeout
     detectada = None
     if not plataformas:  # "God of War PSP" -> "God of War" só nas bibliotecas de PSP
         termo, detectada = plataforma_no_termo(paths, termo)
@@ -669,37 +777,172 @@ def pesquisar(paths, termo: str, plataformas: list[str] | None = None, bibliotec
     alvo = [b for b in listar(paths) if b.get("ativa", True) and TIPOS.get(b.get("tipo"), {}).get("pesquisa")
             and (not bibliotecas or b["id"] in bibliotecas)
             and (not plataformas or not b.get("plataforma") or b.get("plataforma") in plataformas)]
-    # Telegram: as que não estão no cache vão num lote só (uma sessão, todos os bots ao mesmo tempo)
+    # Sem o serviço persistente, as do Telegram fora do cache vão num lote só (um processo, todos os bots juntos);
+    # com o serviço, cada bot responde quando termina (resultado progressivo, um cliente só).
     tg = [b for b in alvo if b.get("tipo") == "telegram" and not _do_cache(paths, b, termo)]
     lote = {}
-    if len(tg) > 1:
+    if len(tg) > 1 and not _usar_servico():
         lote = _pesq_telegram_lote(paths, tg, termo, timeout=max(timeout - 3, 10))
-    ex = ThreadPoolExecutor(max_workers=max(1, min(8, len(alvo))), thread_name_prefix="biblio")
-    fut = {ex.submit(pesquisar_em, paths, b, termo, True, 6 * 3600, (lote.get(b["conversa"]) or {"ok": False, "erro": "o Telegram não respondeu por esta conversa"})
-                     if lote and b in tg else None): b
-           for b in alvo}
-    feito, _ = wait(fut, timeout=timeout)
-    ex.shutdown(wait=False)
-    fontes, itens = {}, []
-    for f, b in fut.items():
-        if f in feito:
+    ex = ThreadPoolExecutor(max_workers=max(1, min(12, len(alvo))), thread_name_prefix="biblio")
+    fut = {ex.submit(pesquisar_em, paths, b, termo, True, 6 * 3600,
+                     (lote.get(b["conversa"]) or {"ok": False, "erro": "o Telegram não respondeu por esta conversa"})
+                     if lote and b in tg else None): b for b in alvo}
+    fontes = {b["id"]: {"nome": b.get("nome"), "ok": None, "n": 0, "pendente": True} for b in alvo}
+    itens: list = []
+    try:
+        for f in as_completed(fut, timeout=timeout):
+            b = fut[f]
             r = f.result()
             fontes[b["id"]] = {"nome": b.get("nome"), "ok": r["ok"], "n": len(r["itens"]), "erro": r.get("erro"),
-                               "cache": r.get("cache", False)}
+                               "cache": r.get("cache", False), "idade_s": r.get("idade_s"),
+                               **{k: v for k, v in (r.get("meta") or {}).items() if k in ("total", "paginas",
+                                                                                          "paginas_total", "mais")}}
             itens += r["itens"]
-        else:
-            fontes[b["id"]] = {"nome": b.get("nome"), "ok": False, "n": 0, "erro": "sem resposta no tempo"}
-    jogos = consolidar(itens)
+            if ao_progredir:
+                ao_progredir(montar(termo, detectada, fontes, itens, filtros))
+            if cancelado and cancelado():
+                break
+    except FTimeout:
+        pass
+    ex.shutdown(wait=False, cancel_futures=True)
+    motivo = "pesquisa cancelada" if cancelado and cancelado() else "sem resposta no tempo"
+    for bid, f in fontes.items():
+        if f.get("pendente"):
+            fontes[bid] = {"nome": f["nome"], "ok": False, "n": 0, "erro": motivo}
+    return montar(termo, detectada, fontes, itens, filtros)
+
+
+def _chave_oferta(o: dict) -> tuple:
+    return (o.get("biblioteca"), o.get("plataforma"), o.get("cmd_download") or o.get("caminho") or o.get("link")
+            or f"{o.get('msg_id')}|{_norm(o.get('titulo') or '')}|{o.get('tamanho') or o.get('bytes') or ''}")
+
+
+def _passa(o: dict, filtros: dict) -> bool:
+    if filtros.get("regiao") and filtros["regiao"] not in (o.get("regiao") or ""):
+        return False
+    if filtros.get("idioma") and filtros["idioma"] not in (o.get("idiomas") or []) \
+            and filtros["idioma"] not in str(o.get("idioma") or ""):
+        return False
+    if filtros.get("sem_demo") and o.get("tipo_edicao") in ("demo", "beta", "protótipo"):
+        return False
+    if filtros.get("plataforma") and o.get("plataforma") != filtros["plataforma"]:
+        return False
+    if filtros.get("so_autorizadas") and not (o.get("aquisicao") or o.get("telegram_verificado")
+                                              or o.get("catalogo_verificado")):
+        return False
+    return True
+
+
+def montar(termo: str, detectada, fontes: dict, itens: list, filtros: dict | None = None) -> dict:
+    """Consolida (mesmo jogo + plataforma = um cartão), tira ofertas repetidas, calcula facetas e aplica filtros."""
+    filtros = {k: v for k, v in (filtros or {}).items() if v}
+    vistos, unicos = set(), []
+    for o in itens:
+        k = _chave_oferta(o)
+        if k not in vistos:
+            vistos.add(k)
+            unicos.append(o)
+    facetas = {"regioes": {}, "idiomas": {}, "plataformas": {}, "edicoes": {}}
+    for o in unicos:
+        for r in filter(None, (o.get("regiao") or "").split(", ")):
+            facetas["regioes"][r] = facetas["regioes"].get(r, 0) + 1
+        for i in o.get("idiomas") or []:
+            facetas["idiomas"][i] = facetas["idiomas"].get(i, 0) + 1
+        if o.get("plataforma"):
+            facetas["plataformas"][o["plataforma"]] = facetas["plataformas"].get(o["plataforma"], 0) + 1
+        if o.get("tipo_edicao"):
+            facetas["edicoes"][o["tipo_edicao"]] = facetas["edicoes"].get(o["tipo_edicao"], 0) + 1
+    jogos = consolidar([o for o in unicos if _passa(o, filtros)])
     for g in jogos:
         g["relevancia"] = relevancia(termo, g["titulo"])
+        g["ofertas"].sort(key=lambda o: (not (o.get("aquisicao") or o.get("telegram_verificado")
+                                              or o.get("catalogo_verificado")), o.get("tipo_edicao") is not None))
     jogos.sort(key=lambda g: (-g["relevancia"], -len(g["ofertas"]), g["titulo"]))
     # O bot devolve a franquia inteira ("god of war ascension" -> GoW II, God Hand...). O pedido vem primeiro;
     # o resto fica em "relacionados", separado, nunca misturado com o resultado.
     melhor = jogos[0]["relevancia"] if jogos else 0
     corte = 0.9 if melhor >= 0.9 else 0.6
-    return {"termo": termo, "plataforma": detectada, "fontes": fontes,
-            "jogos": [g for g in jogos if g["relevancia"] >= corte],
-            "relacionados": [g for g in jogos if g["relevancia"] < corte][:30]}
+    pend = [f["nome"] for f in fontes.values() if f.get("pendente")]
+    return {"termo": termo, "plataforma": detectada, "fontes": fontes, "pendentes": pend, "filtros": filtros,
+            "facetas": facetas, "jogos": [g for g in jogos if g["relevancia"] >= corte],
+            "relacionados": [g for g in jogos if g["relevancia"] < corte][:30],
+            "duplicadas": len(itens) - len(unicos)}
+
+
+def mais(paths, bid: str, termo: str, msg_id: int, desde: int, quantas: int = 5) -> dict:
+    """Próximas páginas de uma lista paginada (sob demanda): entram no cache da pesquisa e voltam como itens."""
+    b = obter(paths, bid)
+    if not b or b.get("tipo") != "telegram" or not b.get("conversa"):
+        return {"ok": False, "erro": "biblioteca do Telegram não encontrada"}
+    with _trava("tg:" + b["conversa"]):
+        _respeitar_intervalo(b["conversa"])
+        r = telegram(paths, "paginas", {"conversa": b["conversa"], "msg_id": int(msg_id), "desde": int(desde),
+                                        "quantas": int(quantas)}, timeout=60)
+    if not r.get("ok"):
+        return r
+    msgs = r.get("mensagens", [])
+    novos = interpretar(msgs, b.get("formato") or {}, b.get("plataforma"))
+    _preparar_itens(b, novos)
+    _atualizar_disponibilidade(paths, b, novos)
+    m = msgs[0] if msgs else {}
+    meta = {"paginas": m.get("paginas"), "paginas_total": m.get("paginas_total"), "msg_id": int(msg_id)}
+    if (m.get("paginas_total") or 0) > (m.get("paginas") or 0):
+        meta["mais"] = {"msg_id": int(msg_id), "desde": m["paginas"] + 1}
+    arq = _cache_arq(paths, f"{b['id']}|{b.get('atualizada')}|{_norm(termo)}")
+    try:
+        c = json.loads(arq.read_text("utf-8"))
+        vistos = {_chave_oferta(o) for o in c["r"]["itens"]}
+        c["r"]["itens"] += [o for o in novos if _chave_oferta(o) not in vistos]
+        c["r"].setdefault("meta", {}).update(meta)
+        if "mais" not in meta:
+            c["r"]["meta"].pop("mais", None)
+        arq.write_text(json.dumps(c, ensure_ascii=False), "utf-8")
+    except (OSError, ValueError, KeyError):
+        pass
+    return {"ok": True, "itens": novos, "meta": meta}
+
+
+# ---- pesquisa progressiva (o painel mostra cada fonte quando responde; pode cancelar) ----
+_PESQUISAS: dict = {}
+
+
+def iniciar_pesquisa(paths, termo: str, plataformas=None, bibliotecas=None, filtros=None, timeout: float = 60) -> dict:
+    import threading
+    import uuid as _uuid
+    agora = time.time()
+    for k in [k for k, v in _PESQUISAS.items() if agora - v["inicio"] > 600]:
+        _PESQUISAS.pop(k, None)
+    jid = _uuid.uuid4().hex[:12]
+    job = {"id": jid, "inicio": agora, "fim": None, "cancelado": False, "resultado": None}
+    _PESQUISAS[jid] = job
+
+    def rodar():
+        try:
+            job["resultado"] = pesquisar(paths, termo, plataformas, bibliotecas, timeout, filtros,
+                                         ao_progredir=lambda r: job.__setitem__("resultado", r),
+                                         cancelado=lambda: job["cancelado"])
+        except Exception as e:  # noqa: BLE001 - o painel mostra o erro em vez de esperar para sempre
+            job["erro"] = str(e)[:300]
+        job["fim"] = time.time()
+    threading.Thread(target=rodar, name="pesquisa-" + jid, daemon=True).start()
+    return {"ok": True, "id": jid}
+
+
+def estado_pesquisa(jid: str) -> dict:
+    job = _PESQUISAS.get(jid)
+    if not job:
+        return {"ok": False, "erro": "pesquisa não encontrada (expirou?)"}
+    r = job["resultado"] or {"fontes": {}, "jogos": [], "relacionados": [], "pendentes": []}
+    return {"ok": True, "id": jid, "terminada": job["fim"] is not None, "cancelada": job["cancelado"],
+            "erro": job.get("erro"), **r}
+
+
+def cancelar_pesquisa(jid: str) -> dict:
+    job = _PESQUISAS.get(jid)
+    if not job:
+        return {"ok": False, "erro": "pesquisa não encontrada"}
+    job["cancelado"] = True
+    return {"ok": True}
 
 
 _ROM = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}

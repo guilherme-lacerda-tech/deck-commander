@@ -111,6 +111,7 @@ button { font: inherit; color: inherit; }
 .chips { display: flex; flex-wrap: wrap; gap: .45em; }
 .chip { border: 0; border-radius: 999px; padding: .4em .9em; background: var(--fundo-3); color: var(--texto); cursor: pointer; font-size: .85em; }
 .chip.on { background: var(--acento); color: #04121c; font-weight: 700; }
+.chips-filtro { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; margin: .5em 0; }
 .chip.neg.on { background: var(--erro); color: #1c0606; }
 .lista-fontes { display: flex; flex-direction: column; gap: .4em; max-width: 52em; }
 .item { border: 0; text-align: left; background: var(--fundo-2); border-radius: var(--raio); padding: .7em 1em; cursor: pointer; }

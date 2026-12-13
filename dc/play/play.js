@@ -309,22 +309,66 @@ $("#q").addEventListener("input", () => {
     const sec = el("div", { class: "secao", style: "margin:1em var(--margem)" }, el("h3", null, "Nas suas bibliotecas"),
       el("p", { class: "apoio" }, "Consultando suas bibliotecas…"));
     alvo.append(sec);
-    api("/v1/play/bibliotecas?q=" + encodeURIComponent(q)).then((r) => {
-      if ($("#q").value.trim() !== q) return;  // o usuário já digitou outra coisa: não mistura respostas
-      const fora = Object.values(r.fontes || {}).filter((f) => !f.ok);
-      const cartao = (g) => el("button", { class: "item f",
-        onclick: () => abrirPagina({ ref: "busca:" + g.titulo, titulo: g.titulo, console: g.plataforma, console_nome: "" }) },
-        el("div", null, g.titulo), el("div", { class: "sub" }, [g.plataforma ? g.plataforma.toUpperCase() : "",
-          g.ofertas.length + (g.ofertas.length > 1 ? " versões" : " versão"), g.ofertas.map((o) => o.biblioteca_nome).filter((v, i, a) => a.indexOf(v) === i).join(", ")].filter(Boolean).join(" · ")));
-      sec.replaceChildren(el("h3", null, "Nas suas bibliotecas"),
-        (r.jogos || []).length ? el("div", { class: "lista-fontes" }, r.jogos.slice(0, 30).map(cartao))
-          : el("p", { class: "apoio" }, Object.keys(r.fontes || {}).length ? "Nenhuma biblioteca tem esse jogo." : "Nenhuma biblioteca cadastrada (Commander → Bibliotecas)."),
-        (r.relacionados || []).length ? dobra("Relacionados (" + r.relacionados.length + ")", el("div", { class: "lista-fontes" }, r.relacionados.map(cartao))) : null,
-        fora.length ? el("p", { class: "apoio" }, fora.map((f) => f.nome + ": " + (f.erro || "sem resposta")).join(" · ")) : null);
-      if (!(d.itens || []).length && !(r.jogos || []).length) alvo.prepend(el("p", { class: "falha", style: "margin:1em var(--margem)" }, "Não encontrei “" + q + "”. Confira o nome ou tente parte dele."));
-    }).catch((e) => sec.replaceChildren(el("h3", null, "Nas suas bibliotecas"), el("p", { class: "apoio" }, "Falhou: " + e.message)));
+    buscarBibliotecas(q, sec, alvo, d).catch((e) => sec.replaceChildren(el("h3", null, "Nas suas bibliotecas"), el("p", { class: "apoio" }, "Falhou: " + e.message)));
   }, 450);
 });
+
+// Pesquisa nas bibliotecas (13/12): cada fonte aparece quando responde, dá para cancelar, filtrar por região/idioma
+// e pedir as próximas páginas de uma fonte (nada some em silêncio: "Carregar mais … (60 de 142)").
+async function buscarBibliotecas(q, sec, alvo, d) {
+  const filtros = { regiao: "", idioma: "", sem_demo: false };
+  let r = { fontes: {}, jogos: [], relacionados: [], pendentes: [] }, job = null, parar = false;
+  const ainda = () => $("#q").value.trim() === q && !parar;
+  const passa = (o) => (!filtros.regiao || (o.regiao || "").includes(filtros.regiao))
+    && (!filtros.idioma || (o.idiomas || []).includes(filtros.idioma))
+    && (!filtros.sem_demo || !["demo", "beta", "protótipo"].includes(o.tipo_edicao));
+  const filtra = (gs) => (gs || []).map((g) => Object.assign({}, g, { ofertas: g.ofertas.filter(passa) })).filter((g) => g.ofertas.length);
+  const cartao = (g) => el("button", { class: "item f",
+    onclick: () => abrirPagina({ ref: "busca:" + g.titulo, titulo: g.titulo, console: g.plataforma, console_nome: "" }) },
+    el("div", null, g.titulo), el("div", { class: "sub" }, [g.plataforma ? g.plataforma.toUpperCase() : "",
+      g.ofertas.length + (g.ofertas.length > 1 ? " versões" : " versão"), g.ofertas.map((o) => o.biblioteca_nome).filter((v, i, a) => a.indexOf(v) === i).join(", ")].filter(Boolean).join(" · ")));
+  const chips = (rot, mapa, chave) => Object.keys(mapa || {}).length > 1 ? el("div", { class: "chips-filtro" }, el("span", { class: "apoio" }, rot + ":"),
+    ...Object.entries(mapa).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => el("button", { class: "chip f" + (filtros[chave] === k ? " on" : ""),
+      onclick: () => { filtros[chave] = filtros[chave] === k ? "" : k; desenhar(); } }, k + " (" + n + ")"))) : null;
+  const desenhar = () => {
+    const jogos = filtra(r.jogos), rel = filtra(r.relacionados), fac = r.facetas || {};
+    const fontes = Object.entries(r.fontes || {}), pend = r.pendentes || [];
+    const mais = fontes.filter(([, f]) => f.mais).map(([bid, f]) => el("button", { class: "btn f", onclick: async (ev) => {
+      ev.currentTarget.disabled = true; ev.currentTarget.textContent = "Carregando " + f.nome + "…";
+      const x = await api("/v1/play/bibliotecas_mais", { biblioteca: bid, termo: r.termo || q, msg_id: f.mais.msg_id, desde: f.mais.desde });
+      if (!x.ok) return aviso(x.erro || "Não consegui carregar mais.", true);
+      const n = await api("/v1/play/bibliotecas?q=" + encodeURIComponent(q));
+      if (ainda()) { r = n; desenhar(); }
+    } }, "Carregar mais de " + f.nome + " (" + f.n + (f.total ? " de " + f.total : "") + ")"));
+    const situacao = fontes.filter(([, f]) => !f.pendente && f.ok === false).map(([, f]) => f.nome + ": " + (f.erro || "sem resposta"));
+    sec.replaceChildren(el("h3", null, "Nas suas bibliotecas"),
+      pend.length ? el("p", { class: "apoio" }, "Consultando " + pend.join(", ") + "… ",
+        job ? el("button", { class: "chip f", onclick: () => { parar = true; api("/v1/play/bibliotecas_cancelar", { id: job }).catch(() => {}); } }, "Cancelar") : null) : null,
+      chips("Região", fac.regioes, "regiao"), chips("Idioma", fac.idiomas, "idioma"),
+      Object.keys(fac.edicoes || {}).length ? el("button", { class: "chip f" + (filtros.sem_demo ? " on" : ""),
+        onclick: () => { filtros.sem_demo = !filtros.sem_demo; desenhar(); } }, "Sem demos") : null,
+      jogos.length ? el("div", { class: "lista-fontes" }, jogos.slice(0, 30).map(cartao))
+        : pend.length ? null : el("p", { class: "apoio" }, fontes.length ? "Nenhuma biblioteca tem esse jogo." : "Nenhuma biblioteca cadastrada (Commander → Bibliotecas)."),
+      rel.length ? dobra("Relacionados (" + rel.length + ")", el("div", { class: "lista-fontes" }, rel.map(cartao))) : null,
+      ...mais, situacao.length ? el("p", { class: "apoio" }, situacao.join(" · ")) : null);
+  };
+  const ini = await api("/v1/play/bibliotecas?progressivo=1&q=" + encodeURIComponent(q));
+  if (!ini.id) { r = ini; desenhar(); }
+  else {
+    job = ini.id;
+    while (ainda()) {
+      const e = await api("/v1/play/bibliotecas_estado?id=" + job);
+      if (!ainda()) break;
+      if (!e.ok) { sec.replaceChildren(el("h3", null, "Nas suas bibliotecas"), el("p", { class: "apoio" }, e.erro || "Falhou.")); return; }
+      r = e; desenhar();
+      if (e.terminada) break;
+      await new Promise((ok) => setTimeout(ok, 1000));
+    }
+    if (!ainda() && !r.terminada) api("/v1/play/bibliotecas_cancelar", { id: job }).catch(() => {});
+  }
+  if (ainda() && !(d.itens || []).length && !(r.jogos || []).length && !(r.pendentes || []).length)
+    alvo.prepend(el("p", { class: "falha", style: "margin:1em var(--margem)" }, "Não encontrei “" + q + "”. Confira o nome ou tente parte dele."));
+}
 
 // ---------------------------------------------------------------------------------------------- página do jogo
 let VOLTA = null;

@@ -296,9 +296,29 @@ def _play(paths, metodo, sub, q, corpo):
             ident = V.identificar(paths, termo)
         except Exception:  # noqa: BLE001
             ident = None
-        r = B.pesquisar(paths, ident["titulo"] if ident else termo, [q["console"]] if q.get("console") else None, timeout=40)
-        r["corrigido"] = ident["titulo"] if ident and _n(ident["titulo"]) != _n(termo) else None
+        filtros = {k: q.get(k) for k in ("regiao", "idioma", "sem_demo") if q.get(k)}
+        corrigido = ident["titulo"] if ident and _n(ident["titulo"]) != _n(termo) else None
+        if q.get("progressivo"):  # cada fonte aparece quando responde (bibliotecas_estado); dá para cancelar
+            r = B.iniciar_pesquisa(paths, ident["titulo"] if ident else termo,
+                                   [q["console"]] if q.get("console") else None, None, filtros)
+            return 200, r | {"corrigido": corrigido}
+        r = B.pesquisar(paths, ident["titulo"] if ident else termo, [q["console"]] if q.get("console") else None,
+                        timeout=40, **({"filtros": filtros} if filtros else {}))
+        r["corrigido"] = corrigido
         return 200, r
+    if metodo == "GET" and sub == "bibliotecas_estado":
+        from . import bibliotecas as B
+        return 200, B.estado_pesquisa(q.get("id", ""))
+    if metodo == "POST" and sub == "bibliotecas_cancelar":
+        from . import bibliotecas as B
+        return 200, B.cancelar_pesquisa(str(corpo.get("id", "")))
+    if metodo == "POST" and sub == "bibliotecas_mais":  # próximas páginas de uma lista paginada, sob demanda
+        from . import bibliotecas as B
+        try:
+            return 200, B.mais(paths, str(corpo.get("biblioteca", "")), str(corpo.get("termo", "")),
+                               int(corpo.get("msg_id") or 0), int(corpo.get("desde") or 2))
+        except (TypeError, ValueError):
+            return 400, {"ok": False, "erro": "pedido inválido"}
     if metodo == "GET" and sub == "agora":
         return 200, play.agora_sugestoes(paths, q.get("tempo", ""), q.get("intencao", ""))
     if metodo == "GET" and sub == "descobrir":

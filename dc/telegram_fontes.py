@@ -165,44 +165,56 @@ async def _tocar(m, i, j, espera_s: float = 4):
 _PAGINA = re.compile(r"^\s*-?\s*(\d{1,3})\s*-?\s*$")
 
 
-async def _paginas(cli, peer, msgs: list, max_paginas: int = 5, prazo_s: float = 14) -> list:
-    """Lista paginada (13/12, NDS/PSP Library: "Jogos encontrados: 42" + botões -1- 2 3 4 que editam a mesma
-    mensagem): toca nas páginas seguintes e junta o texto de cada uma na mesma mensagem, para a pesquisa ver tudo."""
+async def _ler_paginas(cli, peer, msg_id: int, desde: int = 1, quantas: int = 5, prazo_s: float = 14):
+    """Lista paginada que o bot edita na mesma mensagem (botões "-1- 2 3 4"): navega até a página `desde` e junta o
+    texto de até `quantas` páginas. Devolve ([(página, texto)], total de páginas visto nos botões)."""
     fim = time.monotonic() + prazo_s
+    textos, total = [], 1
+    m = await cli.get_messages(peer, ids=msg_id)
+    for _ in range(60):
+        if not m:
+            break
+        bts = [(int(g.group(1)), i, j, "-" in b.text) for i, ln in enumerate(m.buttons or [])
+               for j, b in enumerate(ln) if (g := _PAGINA.match(b.text or ""))]
+        atual = next((n for n, _, _, marcada in bts if marcada), 1)
+        total = max([total, atual] + [n for n, *_ in bts])
+        if desde <= atual < desde + quantas and all(pg != atual for pg, _ in textos):
+            textos.append((atual, m.message or ""))
+        if len(textos) >= quantas or time.monotonic() > fim:
+            break
+        alvo = atual + 1 if atual >= desde else desde
+        cands = [x for x in bts if x[0] != atual]
+        if not cands or (atual >= desde and all(x[0] != alvo for x in cands)):
+            break  # acabou (a próxima página não existe)
+        n, i, j, _ = min(cands, key=lambda x: (abs(x[0] - alvo), x[0]))
+        antes = m.message
+        toque = asyncio.ensure_future(_tocar(m, i, j))
+        try:
+            m2 = None
+            while time.monotonic() < fim:  # espera o bot editar a mensagem com a página nova
+                await asyncio.sleep(1)
+                m2 = await cli.get_messages(peer, ids=msg_id)
+                if m2 and m2.message != antes:
+                    break
+            else:
+                break
+        finally:
+            toque.cancel()
+        m = m2
+    return textos, total
+
+
+async def _paginas(cli, peer, msgs: list, max_paginas: int = 5, prazo_s: float = 14) -> list:
+    """Pesquisa: lê as primeiras páginas da lista (até `max_paginas`) e registra quantas existem, para o resto ser
+    pedido sob demanda (op "paginas") em vez de sumir em silêncio."""
     for d in msgs:
         if not re.search(r"(?i)encontrad|found", d.get("texto") or ""):
             continue
-        vistas, textos = set(), [d["texto"]]
-        for _ in range(max_paginas - 1):
-            if time.monotonic() > fim:
-                break
-            m = await cli.get_messages(peer, ids=d["id"])
-            if not m or not m.buttons:
-                break
-            atual = next((int(_PAGINA.match(b.text).group(1)) for ln in m.buttons for b in ln
-                          if _PAGINA.match(b.text or "") and "-" in b.text), 1)
-            vistas.add(atual)
-            prox = sorted((int(_PAGINA.match(b.text).group(1)), i, j) for i, ln in enumerate(m.buttons)
-                          for j, b in enumerate(ln) if _PAGINA.match(b.text or "")
-                          and int(_PAGINA.match(b.text).group(1)) not in vistas
-                          and int(_PAGINA.match(b.text).group(1)) > atual)
-            if not prox:
-                break
-            antes = m.message
-            toque = asyncio.ensure_future(_tocar(m, prox[0][1], prox[0][2]))
-            try:
-                while time.monotonic() < fim:  # espera o bot editar a mensagem com a página nova
-                    await asyncio.sleep(1)
-                    m2 = await cli.get_messages(peer, ids=d["id"])
-                    if m2 and m2.message != antes:
-                        textos.append(m2.message or "")
-                        break
-                else:
-                    break
-            finally:
-                toque.cancel()
-        d["texto"] = "\n\n".join(textos)
-        d["paginas"] = len(textos)
+        textos, total = await _ler_paginas(cli, peer, d["id"], 1, max_paginas, prazo_s)
+        if textos:
+            d["texto"] = "\n\n".join(t for _, t in textos)
+            d["paginas"] = textos[-1][0]
+        d["paginas_total"] = total
     return msgs
 
 
@@ -355,7 +367,7 @@ async def _executar(paths, op: str, d: dict) -> dict:
 
 # Operações que mexem na autenticação: só no processo dedicado (o serviço persistente recusa).
 ADMIN = {"configurar", "enviar_codigo", "confirmar", "senha", "revogar"}
-ENVIAM = {"pesquisar", "cover", "baixar", "conversa_enviar", "conversa_clicar", "testar"}
+ENVIAM = {"pesquisar", "cover", "baixar", "conversa_enviar", "conversa_clicar", "testar", "paginas"}
 _TRAVAS_CONV: dict = {}
 
 
@@ -461,6 +473,16 @@ async def _operar_corpo(cli, paths, op: str, d: dict) -> dict:
         if not await _catalogo_dinamico(cli, entity, dist, TI.recebido_path(paths, dist["id"])):
             return {"ok": False, "erro": "o bot não enviou o catálogo (documento JSON)"}
         return {"ok": True}
+    if op == "paginas":  # "carregar mais" de uma lista paginada da pesquisa
+        conversa = str(d.get("conversa") or "").lstrip("@")
+        if conversa.lower() not in _cadastradas(paths):
+            return {"ok": False, "erro": "conversa não cadastrada"}
+        desde = max(1, int(d.get("desde") or 2))
+        textos, total = await _ler_paginas(cli, _peer(conversa), int(d.get("msg_id") or 0), desde,
+                                           max(1, min(int(d.get("quantas") or 5), 10)), 25)
+        return {"ok": True, "mensagens": [{"id": int(d.get("msg_id") or 0), "texto": "\n\n".join(t for _, t in textos),
+                                           "paginas": textos[-1][0] if textos else desde - 1,
+                                           "paginas_total": total, "botoes": []}]}
     if op == "pesquisar_varias":  # um cliente, todos os bots ao mesmo tempo (a sessão é uma só)
         cad = _cadastradas(paths)
 

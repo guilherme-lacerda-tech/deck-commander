@@ -239,7 +239,7 @@ def rotear(paths, metodo: str, rota: str, q: dict, corpo: dict) -> tuple[int, di
     if rota == "/v1/web/vault" or rota.startswith("/v1/web/vault/"):
         return vault(paths, metodo, rota, corpo)
     if rota in ("/v1/web/bibliotecas", "/v1/web/plataformas", "/v1/web/rankings", "/v1/web/pesquisa") \
-            or rota.startswith("/v1/web/telegram/"):
+            or rota.startswith(("/v1/web/telegram/", "/v1/web/pesquisa/")):
         return bibliotecas_web(paths, metodo, rota, q, corpo or {})
     if rota.startswith("/v1/web/painel/") and metodo == "POST":
         return painel(paths, rota.rsplit("/", 1)[-1], corpo)
@@ -493,13 +493,27 @@ def bibliotecas_web(paths, metodo: str, rota: str, q: dict, corpo: dict) -> tupl
                 return 200, {"ok": P.restaurar(paths, str(corpo.get("id", "")))}
         if rota == "/v1/web/rankings":
             return 200, B.rankings(paths, q.get("plataforma") or None, q.get("biblioteca") or None)
+        if rota == "/v1/web/pesquisa/estado":
+            return 200, B.estado_pesquisa(str(q.get("id") or ""))
+        if rota == "/v1/web/pesquisa/cancelar" and metodo == "POST":
+            return 200, B.cancelar_pesquisa(str(corpo.get("id") or ""))
+        if rota == "/v1/web/pesquisa/mais" and metodo == "POST":
+            try:
+                return 200, B.mais(paths, str(corpo.get("biblioteca", "")), str(corpo.get("termo", "")),
+                                   int(corpo.get("msg_id") or 0), int(corpo.get("desde") or 2))
+            except (TypeError, ValueError):
+                return 400, {"ok": False, "erro": "pedido inválido"}
         if rota == "/v1/web/pesquisa":
             termo = str(q.get("q") or corpo.get("q") or "").strip()
             if len(termo) < 2:
                 return 400, {"erro": "digite pelo menos 2 letras"}
             plats = [x for x in str(q.get("plataformas") or "").split(",") if x] or None
             libs = [x for x in str(q.get("bibliotecas") or "").split(",") if x] or None
-            return 200, B.pesquisar(paths, termo, plats, libs)
+            filtros = {k: q.get(k) or corpo.get(k) for k in ("regiao", "idioma", "sem_demo", "so_autorizadas")
+                       if q.get(k) or corpo.get(k)}
+            if q.get("progressivo") or corpo.get("progressivo"):
+                return 200, B.iniciar_pesquisa(paths, termo, plats, libs, filtros)
+            return 200, B.pesquisar(paths, termo, plats, libs, filtros=filtros)
         if rota.startswith("/v1/web/telegram/"):
             op = rota.rsplit("/", 1)[-1]
             if op == "entregas":

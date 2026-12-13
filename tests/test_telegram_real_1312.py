@@ -158,3 +158,76 @@ def test_descoberta_reconhece_abreviacoes_dos_bots(paths):
     assert B.adivinhar_plataforma(paths, "PS2 Torrent Library") == "ps2"
     assert B.adivinhar_plataforma(paths, "3DS Library") == "3ds"
     assert B.adivinhar_plataforma(paths, "Xbox 360 Torrent Library") == "x360"
+
+
+def test_metadados_do_titulo():
+    m = B.metadados_titulo("New Super Mario Bros. (Europe) (En,Fr,De,Es,It) (Demo) (Kiosk, Y78P)")
+    assert m["regiao"] == "Europa" and "Alemão" in m["idiomas"] and m["tipo_edicao"] == "demo"
+    assert B.metadados_titulo("Zelda (USA, Europe) (Rev 1)") == {"regiao": "EUA, Europa", "versao": "Rev 1"}
+    assert B.metadados_titulo("God of War - Chains of Olympus V.4.97")["versao"] == "v4.97"
+    assert B.metadados_titulo("God of War") == {}
+
+
+def test_montar_tira_duplicadas_da_facetas_e_filtra():
+    itens = [
+        {"titulo": "Advance Wars (USA) (En,Fr,Es)", "plataforma": "nds", "biblioteca": "a", "cmd_download": "/download1",
+         "regiao": "EUA", "idiomas": ["Inglês", "Francês", "Espanhol"]},
+        {"titulo": "Advance Wars (USA) (En,Fr,Es)", "plataforma": "nds", "biblioteca": "a", "cmd_download": "/download1",
+         "regiao": "EUA", "idiomas": ["Inglês", "Francês", "Espanhol"]},
+        {"titulo": "Advance Wars (Europe) (Demo)", "plataforma": "nds", "biblioteca": "a", "cmd_download": "/download2",
+         "regiao": "Europa", "tipo_edicao": "demo"},
+    ]
+    r = B.montar("advance wars", None, {}, itens)
+    assert r["duplicadas"] == 1 and len(r["jogos"][0]["ofertas"]) == 2
+    assert r["facetas"]["regioes"] == {"EUA": 1, "Europa": 1} and r["facetas"]["edicoes"] == {"demo": 1}
+    assert len(B.montar("advance wars", None, {}, itens, {"sem_demo": True})["jogos"][0]["ofertas"]) == 1
+    assert B.montar("advance wars", None, {}, itens, {"idioma": "Português"})["jogos"] == []
+
+
+def test_mais_paginas_entram_no_cache_da_pesquisa(paths, monkeypatch):
+    lib = B.salvar(paths, {"nome": "NDS", "tipo": "telegram", "conversa": "NDS_bot", "plataforma": "nds"})
+    pag1 = {"id": 9, "texto": NDS, "botoes": [], "paginas": 1, "paginas_total": 3}
+    monkeypatch.setattr(B, "INTERVALO_BOT_S", 0)
+    monkeypatch.setattr(B, "telegram", lambda p, op, d=None, **k: {"ok": True, "mensagens": [pag1]})
+    r = B.pesquisar(paths, "Mario")
+    f = next(iter(r["fontes"].values()))
+    assert f["total"] == 42 and f["mais"] == {"msg_id": 9, "desde": 2}
+    pag2 = {"id": 9, "texto": "Jogos encontrados: 42\n\nMario Kart DS (USA) \n/download900 /rate900\n",
+            "paginas": 3, "paginas_total": 3}
+    monkeypatch.setattr(B, "telegram", lambda p, op, d=None, **k: {"ok": True, "mensagens": [pag2]} if op == "paginas"
+                        else pytest.fail("não podia pesquisar de novo"))
+    m = B.mais(paths, lib["id"], "Mario", 9, 2)
+    assert m["ok"] and [i["titulo"] for i in m["itens"]] == ["Mario Kart DS (USA)"] and "mais" not in m["meta"]
+    r2 = B.pesquisar(paths, "Mario")  # do cache, já com a página nova e sem "mais"
+    f2 = next(iter(r2["fontes"].values()))
+    assert f2["cache"] and f2["n"] == 3 and "mais" not in f2
+
+
+def test_pesquisa_progressiva_mostra_parcial_e_cancela(paths, monkeypatch):
+    import threading
+    B.salvar(paths, {"nome": "Rapido", "tipo": "telegram", "conversa": "rapido_bot", "plataforma": "psp"})
+    B.salvar(paths, {"nome": "Lento", "tipo": "telegram", "conversa": "lento_bot", "plataforma": "ps2"})
+    monkeypatch.setattr(B, "_usar_servico", lambda: True)  # com o serviço: um pedido por bot, sem lote
+    monkeypatch.setattr(B, "INTERVALO_BOT_S", 0)
+    solta = threading.Event()
+
+    def falso(p, op, d=None, **k):
+        if d["conversa"] == "lento_bot":
+            solta.wait(5)
+        return {"ok": True, "mensagens": [{"id": 1, "texto": PSP, "botoes": []}]}
+    monkeypatch.setattr(B, "telegram", falso)
+    jid = B.iniciar_pesquisa(paths, "God of War")["id"]
+    import time
+    fim = time.time() + 5
+    while time.time() < fim:
+        e = B.estado_pesquisa(jid)
+        if e["jogos"]:
+            break
+        time.sleep(0.05)
+    assert e["jogos"] and e["pendentes"] == ["Lento"] and not e["terminada"]
+    B.cancelar_pesquisa(jid)
+    solta.set()
+    fim = time.time() + 5
+    while not B.estado_pesquisa(jid)["terminada"] and time.time() < fim:
+        time.sleep(0.05)
+    assert B.estado_pesquisa(jid)["terminada"]
