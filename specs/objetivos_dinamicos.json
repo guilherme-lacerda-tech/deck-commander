@@ -811,6 +811,31 @@
    "sem_import": [
     1
    ]
+  },
+  {
+   "id": "INT-UNITYFS-BLOCOS",
+   "plataforma": "outros",
+   "marco": 16,
+   "modulo": "dc/acervo_carga_estatica.py",
+   "funcao": "inventario_unityfs",
+   "contexto": [
+    "dc/unityfs_blocos.py"
+   ],
+   "origem": {
+    "tipo": "integracao",
+    "orfao": "dc/unityfs_blocos.py"
+   },
+   "consumidor": "dc/acervo_carga_estatica.py",
+   "descricao": "Integrar dc/unityfs_blocos.py em dc/acervo_carga_estatica.py: O acervo/carga estática passa a inventariar bundles UnityFS pelo resumo estrutural (dc.unityfs_blocos.resumir) sem extrair payload nem abrir o jogo: mostra versão, total descomprimido (soma dos blocos), número de blocos e a lista de arquivos internos com caminho e tamanho, para estimar peso e carga de assets de jogos Unity; bundles com compressão diferente de zero são marcados como não suportados (total 0, lista vazia) em vez de quebrarem ou sumirem da varredura do acervo.",
+   "criterios": [
+    "inventario_unityfs(caminho) em UnityFS v6 não comprimido retorna suportado=True, versao=6, total_descomprimido igual à soma dos tamanhos dos blocos, num_blocos, num_arquivos e arquivos com chaves caminho e tamanho na ordem do diretório interno",
+    "inventario_unityfs(caminho) em UnityFS com compressao != 0 retorna suportado=False, compressao preservada, total_descomprimido=0, num_blocos=0, num_arquivos=0 e arquivos=[] sem levantar exceção"
+   ],
+   "ancoras": [
+    "import struct\ntmp_path = __import__('pathlib').Path(__import__('tempfile').mkdtemp())\ninfo = bytes(16)\ninfo += struct.pack('>I', 1)\ninfo += struct.pack('>IIH', 128, 128, 0)\ninfo += struct.pack('>I', 2)\ninfo += struct.pack('>QQI', 0, 80, 0) + b'assets/textura_principal.png' + bytes([0])\ninfo += struct.pack('>QQI', 80, 48, 0) + b'assets/musica_tema.ogg' + bytes([0])\nprefixo = b'UnityFS' + bytes([0]) + struct.pack('>I', 6) + b'2022.3.0f1' + bytes([0]) + b'abc123' + bytes([0])\nheader_len = len(prefixo) + 20\nheader = prefixo + struct.pack('>QIII', header_len + len(info), len(info), len(info), 0)\np = tmp_path / 'bundle.unity3d'\np.write_bytes(header + info)\nr = inventario_unityfs(str(p))\nassert r['suportado'] is True\nassert r['versao'] == 6\nassert r['total_descomprimido'] == 128\nassert r['num_blocos'] == 1\nassert r['num_arquivos'] == 2\nassert [a['caminho'] for a in r['arquivos']] == ['assets/textura_principal.png', 'assets/musica_tema.ogg']\nassert [a['tamanho'] for a in r['arquivos']] == [80, 48]",
+    "import struct\ntmp_path = __import__('pathlib').Path(__import__('tempfile').mkdtemp())\nprefixo = b'UnityFS' + bytes([0]) + struct.pack('>I', 6) + b'2022.3.0f1' + bytes([0]) + b'abc123' + bytes([0])\nheader_len = len(prefixo) + 20\nheader = prefixo + struct.pack('>QIII', header_len, 0, 0, 1)\np = tmp_path / 'bundle_compactado.unity3d'\np.write_bytes(header)\nr = inventario_unityfs(str(p))\nassert r['suportado'] is False\nassert r['compressao'] == 1\nassert r['total_descomprimido'] == 0\nassert r['num_blocos'] == 0\nassert r['num_arquivos'] == 0\nassert r['arquivos'] == []"
+   ],
+   "sem_import": []
   }
  ]
 }

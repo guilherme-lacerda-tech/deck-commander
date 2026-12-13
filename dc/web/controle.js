@@ -4,13 +4,15 @@
   const q=new URLSearchParams(location.search);
   if(q.get('deck')==='1'){document.documentElement.classList.add('deck');sessionStorage.setItem('dc-deck','1')}
   else if(sessionStorage.getItem('dc-deck')==='1')document.documentElement.classList.add('deck');
-  const SEL='button,a[href],select,input,[data-c],[data-sobe],.file';
-  const visiveis=()=>[...document.querySelectorAll(SEL)].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&!e.disabled&&getComputedStyle(e).visibility!=='hidden'});
+  const SEL='button,a[href],select,input,textarea,[data-c],[data-sobe],.file';
+  // conversa do Telegram aberta: o foco anda só dentro dela (B minimiza e volta ao Commander)
+  const raiz=()=>{const c=document.getElementById('conv');return c&&!c.hidden?c:document};
+  const visiveis=()=>[...raiz().querySelectorAll(SEL)].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&!e.disabled&&getComputedStyle(e).visibility!=='hidden'});
   const centro=r=>({x:r.left+r.width/2,y:r.top+r.height/2});
   function focar(e){if(!e)return;if(!e.hasAttribute('tabindex')&&!/^(BUTTON|A|SELECT|INPUT)$/.test(e.tagName))e.setAttribute('tabindex','0');e.focus({preventScroll:true});e.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'})}
   function mover(d){
     const atual=document.activeElement&&document.activeElement!==document.body?document.activeElement:null;
-    const els=visiveis();if(!atual){focar(document.querySelector('#nav .active')||els[0]);return}
+    const els=visiveis();if(!atual||!els.includes(atual)&&raiz()!==document){focar(document.querySelector('#nav .active')||els[0]);return}
     const a=centro(atual.getBoundingClientRect());let melhor=null,nota=1e12;
     for(const e of els){if(e===atual)continue;const c=centro(e.getBoundingClientRect());const dx=c.x-a.x,dy=c.y-a.y;
       const ok={dir:dx>4,esq:dx<-4,baixo:dy>4,cima:dy<-4}[d];if(!ok)continue;
@@ -20,6 +22,7 @@
   }
   function secao(p){const b=[...document.querySelectorAll('#nav [data-tab]')];const i=b.findIndex(x=>x.classList.contains('active'));const n=b[(i+p+b.length)%b.length];n.click();setTimeout(()=>focar(n),50)}
   function voltar(){
+    if(window.convVoltar&&convVoltar()){const b=document.getElementById('conv-bolinha');if(b&&!b.hidden)focar(b);return 'ok'}
     if(window.state&&state.tab!=='inicio'){tab('inicio');setTimeout(()=>focar(document.querySelector('#nav .active')),50);return 'ok'}
     if(document.documentElement.classList.contains('deck')){location.href='/play/';return 'ok'}
     return 'sair';

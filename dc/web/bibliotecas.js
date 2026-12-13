@@ -91,7 +91,7 @@ async function bibliotecasTela(){
   let cards=d.bibliotecas.map(b=>`<div class="cartao-b"><div><b>${esc(b.icone||'')} ${esc(b.nome)}</b>
      ${b.ativa===false?'<span class="tag">desativada</span>':`<span class="tag ${String(b.estado).startsWith('erro')?'bad':'ok'}">${esc(b.estado||'não testada')}</span>`}</div>
      <small>${esc(d.tipos[b.tipo]?.nome||b.tipo)}${b.conversa?' · @'+esc(b.conversa):''} · ${esc((bib.plats.find(x=>x.id===b.plataforma)||{}).nome||'várias plataformas')}</small>
-     <div class="row-actions"><button data-b="testar_pesquisa" data-id="${b.id}">Testar pesquisa</button>${b.tipo==='telegram'?`<button class="ghost" data-b="testar_cover" data-id="${b.id}">Testar Cover</button>`:''}
+     <div class="row-actions"><button data-b="testar_pesquisa" data-id="${b.id}">Testar pesquisa</button>${b.tipo==='telegram'?`<button data-b="conversar" data-id="${b.id}">💬 Conversar</button><button class="ghost" data-b="testar_cover" data-id="${b.id}">Testar Cover</button>`:''}
      <button class="ghost" data-b="testar_conexao" data-id="${b.id}">Conexão</button><button class="ghost" data-b="editar" data-id="${b.id}">Editar</button>
      <button class="ghost" data-b="${b.ativa===false?'ativar':'desativar'}" data-id="${b.id}">${b.ativa===false?'Ativar':'Desativar'}</button>
      <button class="ghost" data-b="hist" data-id="${b.id}">Histórico</button><button class="ghost" data-b="remover" data-id="${b.id}">Remover</button></div></div>`).join('');
@@ -123,6 +123,7 @@ function listaConv(){let q=(bib.filtro||'').toLowerCase();let l=(bib.conversas||
 async function bibAcao(a,id){
   const post=(body)=>api('/bibliotecas',{method:'POST',body});
   if(a==='descobrir'){let r=await ocupado('Procurando bots e canais com nome de console…',()=>api('/telegram/descobrir',{method:'POST',body:{}}));if(!r.ok)return toast(r.erro);bib.desc=r;bib.conversas=null;return render()}
+  if(a==='conversar'){let x=(bib.dados?.bibliotecas||[]).find(y=>y.id===id);return abrirConversa(id,x?.nome)}
   if(a==='fechar_desc'){bib.desc=null;return render()}
   if(a==='aprovar'){let lista=[];bib.desc.candidatas.forEach((c,i)=>{let ck=document.getElementById('dc-'+i);if(ck&&ck.checked&&!c.cadastrada)lista.push({...c.dados,plataforma:v('dp-'+i)})});
     if(!lista.length)return toast('Nada marcado');let r=await ocupado(`Salvando ${lista.length} biblioteca(s)…`,()=>api('/telegram/aprovar',{method:'POST',body:{bibliotecas:lista}}));bib.desc=null;toast(`${r.salvas} biblioteca(s) cadastrada(s). Toque em Testar pesquisa em uma delas.`);return render()}

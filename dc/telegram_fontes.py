@@ -81,6 +81,75 @@ def _msg(m, pasta_fotos: Path | None = None) -> dict:
     return d
 
 
+# ---- janela de conversa no Commander: lê, envia e toca em botões, só nas conversas cadastradas -----------------
+CONVERSA_FOTOS = "telegram-conversa"
+
+
+def foto_conversa(paths, conversa: str, msg_id: int) -> Path:
+    nome = re.sub(r"[^A-Za-z0-9_-]", "_", str(conversa))[:64]
+    return paths.state / CONVERSA_FOTOS / f"{nome}_{int(msg_id)}.jpg"
+
+
+def _tipo_botao(b) -> str:
+    from telethon.tl import types as T
+    bt = getattr(b, "button", None)
+    if isinstance(bt, T.KeyboardButtonUrl) or getattr(b, "url", None):
+        return "url"
+    if isinstance(bt, T.KeyboardButtonCallback):
+        return "callback"
+    if type(bt) is T.KeyboardButton:  # teclado de resposta: tocar manda o texto do botão
+        return "texto"
+    return "outro"  # telefone, localização, pagamento, jogo, inline...: não é acionado pelo Commander
+
+
+def _msg_conversa(m) -> dict:
+    from telethon.tl import types as T
+    links = []
+    for ent, txt in (m.get_entities_text() if m.message else []):
+        if isinstance(ent, T.MessageEntityTextUrl):
+            links.append({"texto": txt, "url": ent.url})
+    linhas = [[{"texto": b.text, "tipo": _tipo_botao(b), "url": getattr(b, "url", None)} for b in linha]
+              for linha in (m.buttons or [])]
+    arq = None
+    if m.document and not m.photo:
+        arq = {"nome": getattr(m.file, "name", None) or "arquivo", "bytes": m.file.size or 0}
+    return {"id": m.id, "out": bool(m.out), "texto": m.message or "", "links": links, "botoes": linhas,
+            "foto": bool(m.photo), "arquivo": arq, "data": m.date.timestamp() if m.date else None,
+            "editada": bool(m.edit_date)}
+
+
+async def _conversa(cli, paths, conversa, d) -> dict:
+    peer = _peer(conversa)
+    op = d["_op"]
+    if op == "conversa_enviar":
+        texto = str(d.get("texto") or "").strip()
+        if not texto or len(texto) > 4096:
+            return {"ok": False, "erro": "mensagem vazia ou longa demais"}
+        m = await cli.send_message(peer, texto)
+        return {"ok": True, "id": m.id}
+    if op == "conversa_clicar":
+        m = await cli.get_messages(peer, ids=int(d.get("msg_id") or 0))
+        i, j = int(d.get("linha", -1)), int(d.get("coluna", -1))
+        if not m or not m.buttons or not (0 <= i < len(m.buttons)) or not (0 <= j < len(m.buttons[i])):
+            return {"ok": False, "erro": "botão não encontrado (a mensagem mudou?)"}
+        if _tipo_botao(m.buttons[i][j]) not in ("callback", "texto"):
+            return {"ok": False, "erro": "esse tipo de botão não é acionado pelo Commander"}
+        r = await m.click(i, j)
+        return {"ok": True, "resposta": getattr(r, "message", None) if r is not None else None}
+    # conversa: as últimas mensagens (as nossas e as do bot), na ordem em que chegaram
+    limite = max(1, min(int(d.get("limite") or 40), 100))
+    out = []
+    for m in reversed(await cli.get_messages(peer, limit=limite)):
+        x = _msg_conversa(m)
+        if m.photo:
+            f = foto_conversa(paths, conversa, m.id)
+            if not f.exists():
+                f.parent.mkdir(parents=True, exist_ok=True)
+                await cli.download_media(m, file=str(f), thumb=-1)
+        out.append(x)
+    return {"ok": True, "mensagens": out}
+
+
 async def _coletar(cli, peer, depois_de: int, espera_s: float, silencio_s: float, pasta=None) -> list:
     """Respostas da conversa após a nossa mensagem; edições reaproveitam o id (a última versão vence)."""
     fim, ultima_mudanca, vistos = time.monotonic() + espera_s, time.monotonic(), {}
@@ -275,6 +344,10 @@ async def _executar(paths, op: str, d: dict) -> dict:
                 return {"ok": False, "erro": "o bot não enviou o catálogo (documento JSON)"}
             return {"ok": True}
         conversa = str(d.get("conversa") or "").lstrip("@")
+        if op in ("conversa", "conversa_enviar", "conversa_clicar"):
+            if conversa.lower() not in _cadastradas(paths):
+                return {"ok": False, "erro": "conversa não cadastrada: só falo com as que você cadastrou"}
+            return await _conversa(cli, paths, conversa, d | {"_op": op})
         if op == "sugerir":
             e = await cli.get_entity(_peer(conversa))
             if not (getattr(e, "bot", False) or getattr(e, "broadcast", False)):

@@ -437,6 +437,37 @@ def _pesq_telegram(paths, b: dict, termo: str) -> list[dict]:
     return interpretar(r.get("mensagens", []), b.get("formato") or {}, b.get("plataforma"))
 
 
+# ---- janela de conversa (pedido do dono 13/12): a mesma sessão do Telegram, só nas conversas cadastradas -------
+def conversa(paths, op: str, corpo: dict) -> dict:
+    """Ler (op "conversa"), enviar ("conversa_enviar"), tocar em botão ("conversa_clicar") ou pegar a foto
+    ("conversa_foto") de uma biblioteca Telegram cadastrada. Mostra as mensagens como vieram; não interpreta."""
+    import base64
+    b = obter(paths, str(corpo.get("biblioteca") or ""))
+    if not b or b.get("tipo") != "telegram" or not b.get("conversa"):
+        return {"ok": False, "erro": "escolha uma biblioteca do Telegram cadastrada"}
+    if op == "conversa_foto":
+        from .telegram_fontes import foto_conversa
+        try:
+            f = foto_conversa(paths, b["conversa"], int(corpo.get("msg_id")))
+        except (TypeError, ValueError):
+            return {"ok": False, "erro": "mensagem inválida"}
+        if not f.is_file() or f.stat().st_size > 8 * 1024 * 1024:
+            return {"ok": False, "erro": "foto indisponível"}
+        return {"ok": True, "dados": "data:image/jpeg;base64," + base64.b64encode(f.read_bytes()).decode()}
+    dados = {k: corpo[k] for k in ("texto", "msg_id", "linha", "coluna", "limite") if k in corpo}
+    trava = _trava("tg:" + b["conversa"])
+    # ler não espera uma pesquisa em andamento (tenta de novo no próximo ciclo); enviar e tocar esperam um pouco
+    if not trava.acquire(timeout=1 if op == "conversa" else 30):
+        return {"ok": True, "ocupado": True, "mensagens": None}
+    try:
+        r = telegram(paths, op, {"conversa": b["conversa"], **dados}, timeout=60)
+    finally:
+        trava.release()
+    if op != "conversa":
+        _registrar(paths, b["id"], "conversa", ok=bool(r.get("ok")), erro=r.get("erro"))
+    return r
+
+
 # Separação descoberta x aquisição (pedido 12/12, item 9): estar numa conversa ou num ranking NÃO comprova direito
 # ao arquivo. Bibliotecas do Telegram servem para descobrir (pesquisa, Cover, idiomas, rankings); arquivo só vem de
 # fonte com procedência: suas pastas/PC/equipamentos, catálogo verificado com hash e homebrew.

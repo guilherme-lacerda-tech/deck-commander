@@ -42,15 +42,10 @@ def inventario_gltf(caminho: str) -> dict:
     try:
         from dc.gltf_resumo import resumir as _resumir_gltf
         result = _resumir_gltf(caminho)
-        # Ensure the expected keys are present with correct values
-        # The gltf_resumo module returns 'bytes_buffers' but we need 'total_bytes_buffers'
-        # and 'buffers' should be a list of byteLengths, not the count
         if 'total_bytes_buffers' not in result:
-            # Check if it has 'bytes_buffers' (from gltf_resumo)
             if 'bytes_buffers' in result:
                 result['total_bytes_buffers'] = result['bytes_buffers']
             else:
-                # Calculate from buffers list if it's a list of numbers
                 if isinstance(result.get('buffers'), list) and all(isinstance(b, (int, float)) for b in result['buffers']):
                     result['total_bytes_buffers'] = sum(result['buffers'])
                 else:
@@ -97,7 +92,6 @@ def inventario_gltf(caminho: str) -> dict:
     meshes = len(data.get('meshes', []))
     materials = len(data.get('materials', []))
     textures = len(data.get('textures', []))
-    buffers = len(data.get('buffers', []))
 
     # Calculate total bytes for buffers
     total_bytes_buffers = 0
@@ -114,4 +108,45 @@ def inventario_gltf(caminho: str) -> dict:
         'texturas': textures,
         'buffers': buffer_lengths,
         'total_bytes_buffers': total_bytes_buffers
+    }
+
+
+def inventario_unityfs(caminho: str) -> dict:
+    """
+    Estimate UnityFS asset inventory by delegating to dc.unityfs_blocos.resumir.
+    """
+    from dc.unityfs_blocos import resumir as resumir_unityfs
+
+    info = resumir_unityfs(caminho)
+    compressao = info.get("compressao", 0)
+
+    if compressao != 0:
+        return {
+            "suportado": False,
+            "versao": info.get("versao", 0),
+            "compressao": compressao,
+            "total_descomprimido": 0,
+            "num_blocos": 0,
+            "num_arquivos": 0,
+            "arquivos": [],
+        }
+
+    blocos = info.get("blocos") or []
+    arquivos_raw = info.get("arquivos") or []
+
+    total_descomprimido = sum(b["tamanho"] for b in blocos)
+    num_blocos = len(blocos)
+    num_arquivos = len(arquivos_raw)
+    arquivos = [
+        {"caminho": a["nome"], "tamanho": a["tamanho"]} for a in arquivos_raw
+    ]
+
+    return {
+        "suportado": info.get("suportado", True),
+        "versao": info.get("versao", 0),
+        "compressao": 0,
+        "total_descomprimido": total_descomprimido,
+        "num_blocos": num_blocos,
+        "num_arquivos": num_arquivos,
+        "arquivos": arquivos,
     }

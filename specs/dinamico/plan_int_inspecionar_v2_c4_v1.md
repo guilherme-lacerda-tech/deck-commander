@@ -1,0 +1,1 @@
+inspecionar_arquivo deve retornar {ok:False, codigo:3, resultado:None, erro contendo 'Sem leitor compatível'} para formatos sem leitor. Não deve lançar exceções nem imprimir. Deve preservar formatos na chave 'formatos'. Testes devem validar regressão e novo comportamento.

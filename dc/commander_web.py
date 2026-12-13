@@ -508,6 +508,8 @@ def bibliotecas_web(paths, metodo: str, rota: str, q: dict, corpo: dict) -> tupl
                     return 405, {"ok": False, "erro": "método não permitido"}
                 result = TE.get_entregas(paths) if metodo == "GET" else TE.post_entregas(paths, corpo)
                 return (200 if result.get("ok") else 400), result
+            if op in ("conversa", "conversa_enviar", "conversa_clicar", "conversa_foto") and metodo == "POST":
+                return 200, B.conversa(paths, op, corpo)
             if op == "descobrir" and metodo == "POST":
                 return 200, B.descobrir(paths)
             if op == "aprovar" and metodo == "POST":

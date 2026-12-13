@@ -16,12 +16,18 @@ import time
 from pathlib import Path
 
 from . import perf
+from .medicao.mangohud_csv import resumir as _resumir_mangohud_csv
 from .paths import Paths
 
 
 def steam_gameid(appid: int) -> int:
     """ID que o steam:// usa para atalho não-Steam."""
     return ((int(appid) & 0xFFFFFFFF) << 32) | 0x02000000
+
+
+def resumir_csv_benchmark(texto: str, minimo_s: float = 60.0) -> dict:
+    """Consolida um CSV do MangoHud para o resultado de um benchmark."""
+    return _resumir_mangohud_csv(texto, minimo_s=minimo_s)
 
 
 def launcher_pids(game_id: str | None = None) -> list[int]:

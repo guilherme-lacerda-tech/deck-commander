@@ -1,0 +1,1 @@
+inspecionar_arquivo deve retornar {ok:True, codigo:0, total_arquivos, arquivos} para .cpk usando dc.cpk_toc.listar; formato desconhecido retorna {ok:False, codigo:3, erro contendo 'Sem leitor compatível'}; mantém regressões existentes.

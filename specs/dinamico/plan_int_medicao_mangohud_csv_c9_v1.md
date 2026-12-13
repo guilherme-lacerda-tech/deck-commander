@@ -1,0 +1,1 @@
+Teste de resumo de benchmark com dados CSV. Função `resumir_csv_benchmark` deve processar linhas com fps, frametime, temperaturas e tempo. Casos: válido com 120 amostras, inválido com menos de 60s, mínimo ajustável. Valores esperados calculados manualmente.

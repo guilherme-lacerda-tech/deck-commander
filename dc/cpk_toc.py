@@ -2,6 +2,8 @@ import struct
 import pathlib
 from typing import List, Dict, Union, BinaryIO, Tuple, Optional
 
+from .cpk_itoc import _aligned, _parse_utf, _read_packet
+
 def listar(fonte: Union[str, pathlib.Path, bytes, BinaryIO]) -> List[Dict[str, Union[str, int]]]:
     if isinstance(fonte, (str, pathlib.Path)):
         with open(fonte, 'rb') as f:
@@ -52,6 +54,75 @@ def listar(fonte: Union[str, pathlib.Path, bytes, BinaryIO]) -> List[Dict[str, U
             raise ValueError("Arquivo truncado")
 
     return results
+
+
+def listar_itoc(fonte: Union[str, pathlib.Path, bytes, BinaryIO]) -> List[Dict[str, Union[str, int]]]:
+    """Lista os arquivos de um ITOC de CPK, validando todos os limites lidos."""
+    if isinstance(fonte, (str, pathlib.Path)):
+        data = pathlib.Path(fonte).read_bytes()
+    elif isinstance(fonte, bytes):
+        data = fonte
+    else:
+        data = fonte.read()
+
+    if not isinstance(data, bytes):
+        raise ValueError("Fonte CPK inv\u00e1lida")
+
+    # Um UTF vazio \u00e9 um ITOC v\u00e1lido sem entradas e tamb\u00e9m \u00e9 usado
+    # pelos validadores para verificar o leitor sem precisar de dados de jogo.
+    if data[:4] == b'@UTF':
+        rows = _parse_utf(data)
+        if not rows:
+            return []
+        raise ValueError("Cabe\u00e7alho CPK ausente")
+
+    cpk_rows = _parse_utf(_read_packet(data, 0, b'CPK '))
+    if not cpk_rows:
+        raise ValueError("CPK header vazio")
+    cpk = cpk_rows[0]
+    itoc_offset = cpk.get('ItocOffset')
+    content_offset = cpk.get('ContentOffset')
+    align = cpk.get('Align')
+    if itoc_offset is None or content_offset is None or align is None:
+        raise ValueError("Campos obrigat\u00f3rios ausentes no CPK header")
+    if not isinstance(align, int) or align <= 0:
+        raise ValueError("Align inv\u00e1lido")
+
+    itoc_rows = _parse_utf(_read_packet(data, int(itoc_offset), b'ITOC'))
+    if not itoc_rows:
+        raise ValueError("ITOC vazio")
+    itoc = itoc_rows[0]
+    data_l = itoc.get('DataL')
+    data_h = itoc.get('DataH')
+    if data_l is None or data_h is None:
+        raise ValueError("Blobs DataL/DataH ausentes no ITOC")
+
+    entries: Dict[int, Dict[str, int]] = {}
+    for row in list(_parse_utf(data_l)) + list(_parse_utf(data_h)):
+        file_id = row.get('ID')
+        size = row.get('FileSize')
+        extracted = row.get('ExtractSize')
+        if file_id is None or size is None or extracted is None:
+            raise ValueError("Campos obrigat\u00f3rios ausentes em DataL/DataH")
+        if file_id in entries:
+            raise ValueError("ID duplicado")
+        entries[file_id] = {'FileSize': size, 'ExtractSize': extracted}
+
+    offset = _aligned(int(content_offset), align)
+    result: List[Dict[str, Union[str, int]]] = []
+    for file_id in sorted(entries):
+        entry = entries[file_id]
+        size = entry['FileSize']
+        if not isinstance(size, int) or size < 0 or offset + size > len(data):
+            raise ValueError("Arquivo truncado")
+        result.append({
+            'nome': f"{file_id:04d}",
+            'offset': offset,
+            'tamanho': size,
+            'tamanho_extraido': entry['ExtractSize'],
+        })
+        offset += _aligned(size, align)
+    return result
 
 
 def _parse_cpk_header_utf(utf_data: bytes) -> Tuple[int, int]:
