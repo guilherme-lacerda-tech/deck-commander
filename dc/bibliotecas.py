@@ -333,11 +333,29 @@ def telegram(paths, op: str, dados: dict | None = None, timeout: int = 90, esper
     bots falhando numa pesquisa). Uma trava entre processos (bot, API, painel) deixa um usar a sessão por vez; a
     pesquisa em várias bibliotecas vai num lote só (pesquisar_varias)."""
     from .lock import LockTimeout, OperationLock
+    from . import telegram_servico as TS
+    servico = _usar_servico()
+    if servico and op not in TS._admin():  # caminho normal: sessão persistente (dc/telegram_servico.py)
+        r = TS.pedir(paths, op, dados, timeout)
+        if r is not None:
+            return r
+    elif servico:
+        TS.parar(paths)  # autenticação: libera a sessão para o processo dedicado
     try:
         with OperationLock(Path(paths.state) / "telegram-sessao.lock", "tg-sessao", "telegram", timeout=espera_sessao):
             return _telegram_processo(op, dados, timeout)
     except LockTimeout:
+        if servico and op not in TS._admin():
+            r = TS.pedir(paths, op, dados, timeout)  # o serviço pegou a sessão enquanto esperávamos
+            if r is not None:
+                return r
         return {"ok": False, "ocupado": True, "erro": "o Telegram está ocupado com outra consulta; tente de novo"}
+
+
+def _usar_servico() -> bool:
+    import os
+    return (os.name == "posix" and VENV_PY.exists() and os.environ.get("DC_TELEGRAM_SERVICO", "1") != "0"
+            and not os.environ.get("DC_TEST_SANDBOX"))
 
 
 def _telegram_processo(op: str, dados: dict | None, timeout: int) -> dict:
@@ -475,15 +493,16 @@ def conversa(paths, op: str, corpo: dict) -> dict:
             return {"ok": False, "erro": "foto indisponível"}
         return {"ok": True, "dados": "data:image/jpeg;base64," + base64.b64encode(f.read_bytes()).decode()}
     dados = {k: corpo[k] for k in ("texto", "msg_id", "linha", "coluna", "limite") if k in corpo}
-    trava = _trava("tg:" + b["conversa"])
-    # ler não espera uma pesquisa em andamento (tenta de novo no próximo ciclo); enviar e tocar esperam um pouco
-    if not trava.acquire(timeout=1 if op == "conversa" else 30):
-        return {"ok": True, "ocupado": True, "mensagens": None}
-    try:
-        r = telegram(paths, op, {"conversa": b["conversa"], **dados}, timeout=60,
-                     espera_sessao=2 if op == "conversa" else 45)
-    finally:
-        trava.release()
+    if op == "conversa":  # ler não entra em fila de ninguém (com o serviço persistente, nem da sessão)
+        r = telegram(paths, op, {"conversa": b["conversa"], **dados}, timeout=60, espera_sessao=2)
+    else:  # enviar e tocar: um por vez nesta conversa (o serviço também enfileira entre processos)
+        trava = _trava("tg:" + b["conversa"])
+        if not trava.acquire(timeout=30):
+            return {"ok": False, "ocupado": True, "erro": "o bot ainda está respondendo a outro pedido; tente de novo"}
+        try:
+            r = telegram(paths, op, {"conversa": b["conversa"], **dados}, timeout=60, espera_sessao=45)
+        finally:
+            trava.release()
     if op == "conversa" and r.get("ocupado"):
         return {"ok": True, "ocupado": True, "mensagens": None}
     if op != "conversa":

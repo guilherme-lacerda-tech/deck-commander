@@ -347,186 +347,216 @@ async def _executar(paths, op: str, d: dict) -> dict:
     cli = _cliente(paths)
     await cli.connect()
     try:
-        if op == "estado":
-            auth = await cli.is_user_authorized()
-            return {"ok": True, "configurada": True, "autenticada": auth,
-                    "aguardando_codigo": bool(_cfg(paths).get("phone_code_hash")) and not auth}
-        if op == "enviar_codigo":
-            tel = re.sub(r"[^\d+]", "", str(d.get("telefone", "")))
-            if len(tel) < 10:
-                return {"ok": False, "erro": "telefone com DDI, ex.: +55 11 9…"}
-            r = await cli.send_code_request(tel)
-            _salvar_cfg(paths, {**_cfg(paths), "telefone": tel, "phone_code_hash": r.phone_code_hash})
-            return {"ok": True, "texto": "Código enviado pelo Telegram. Digite no painel."}
-        if op == "confirmar":
-            c = _cfg(paths)
-            try:
-                await cli.sign_in(c.get("telefone"), str(d.get("codigo", "")).strip(), phone_code_hash=c.get("phone_code_hash"))
-            except errors.SessionPasswordNeededError:
-                return {"ok": True, "precisa_senha": True}
-            _salvar_cfg(paths, {k: v for k, v in c.items() if k != "phone_code_hash"})
-            return {"ok": True, "autenticada": True}
-        if op == "senha":
-            await cli.sign_in(password=str(d.get("senha", "")))
-            _salvar_cfg(paths, {k: v for k, v in _cfg(paths).items() if k != "phone_code_hash"})
-            return {"ok": True, "autenticada": True}
-        if op == "revogar":
-            if await cli.is_user_authorized():
-                await cli.log_out()
-            return {"ok": True, "texto": "Sessão revogada no Telegram e apagada daqui."}
-        if not await cli.is_user_authorized():
-            return {"ok": False, "erro": "Telegram não autenticado: faça a autenticação no painel"}
-        if op == "conversas":
-            # pedido do dono (12/12): escolher da lista em vez de digitar. Só bots e canais: pessoas e grupos nunca
-            # aparecem, e nenhuma mensagem é lida aqui (só nome e @ de cada diálogo).
-            out = []
-            async for dg in cli.iter_dialogs(limit=400):
-                e = dg.entity
-                bot = bool(getattr(e, "bot", False))
-                canal = bool(getattr(e, "broadcast", False))
-                if not (bot or canal):
-                    continue
-                out.append({"id": str(dg.id), "username": getattr(e, "username", None) or "",
-                            "titulo": dg.name or "", "tipo": "bot" if bot else "canal"})
-            return {"ok": True, "conversas": out}
-        if op == "amostras":  # só as conversas que o dono vai aprovar (bots/canais com nome de plataforma)
-            out = {}
-            for c in [str(x) for x in (d.get("conversas") or [])][:40]:
-                try:
-                    e = await cli.get_entity(_peer(c))
-                    if not (getattr(e, "bot", False) or getattr(e, "broadcast", False)):
-                        continue
-                    out[c] = [_msg(m) for m in await cli.get_messages(e, limit=15) if not m.out]
-                except (errors.RPCError, ValueError):
-                    out[c] = []
-            return {"ok": True, "amostras": out}
-        if op == "documento_verificado":
-            from . import telegram_catalogo as TC
-            fonte, item = TC.resolver(paths, d.get("id"))
-            if fonte["conversa"].lower() not in _cadastradas(paths):
-                return {"ok": False, "erro": "conversa não cadastrada"}
-            entity = await cli.get_entity(_peer(fonte["conversa"]))
-            if not (getattr(entity, "bot", False) or getattr(entity, "broadcast", False)):
-                return {"ok": False, "erro": "fonte não é bot ou canal"}
-            target = TC.descritor_path(paths, fonte)
-            if fonte.get("modo", "mensagem") == "bot":
-                ok = await _entrega_dinamica(cli, entity, fonte, item, target, espera_s=90, paths=paths)
-            else:
-                msg = await cli.get_messages(entity, ids=fonte["mensagem"])
-                ok = await _guardar_descritor(cli, msg, target, fonte, item)
-            if not ok:
-                return {"ok": False, "erro": "nem torrent nem arquivo verificado recebido"}
-            return {"ok": True}
-        if op == "catalogo_distribuidor":
-            from . import telegram_inventario as TI
-            dist, _b = TI._distribuidor(paths, str(d.get("id") or ""))
-            if dist["conversa"].lower() not in _cadastradas(paths):
-                return {"ok": False, "erro": "conversa não cadastrada"}
-            entity = await cli.get_entity(_peer(dist["conversa"]))
-            if not await _catalogo_dinamico(cli, entity, dist, TI.recebido_path(paths, dist["id"])):
-                return {"ok": False, "erro": "o bot não enviou o catálogo (documento JSON)"}
-            return {"ok": True}
-        if op == "pesquisar_varias":  # um cliente, todos os bots ao mesmo tempo (a sessão é uma só)
-            cad = _cadastradas(paths)
-
-            async def uma(p):
-                c = str(p.get("conversa") or "").lstrip("@")
-                if c.lower() not in cad:
-                    return c, {"ok": False, "erro": "conversa não cadastrada"}
-                try:
-                    peer = _peer(c)
-                    texto = str(p.get("comando") or "{q}").replace("{q}", str(p.get("termo", "")).strip())[:200]
-                    enviada = await cli.send_message(peer, texto)
-                    msgs = await _coletar(cli, peer, enviada.id, float(p.get("espera_s", 20)),
-                                          float(p.get("silencio_s", 4)))
-                    return c, {"ok": True, "mensagens": await _paginas(cli, peer, msgs)}
-                except Exception as e:  # noqa: BLE001 - um bot fora do ar não derruba os outros
-                    return c, {"ok": False, "erro": f"{type(e).__name__}: {e}"[:200]}
-            pares = await asyncio.gather(*(uma(p) for p in (d.get("pedidos") or [])[:30]))
-            return {"ok": True, "resultados": dict(pares)}
-        conversa = str(d.get("conversa") or "").lstrip("@")
-        if op in ("conversa", "conversa_enviar", "conversa_clicar"):
-            if conversa.lower() not in _cadastradas(paths):
-                return {"ok": False, "erro": "conversa não cadastrada: só falo com as que você cadastrou"}
-            return await _conversa(cli, paths, conversa, d | {"_op": op})
-        if op == "sugerir":
-            e = await cli.get_entity(_peer(conversa))
-            if not (getattr(e, "bot", False) or getattr(e, "broadcast", False)):
-                return {"ok": False, "erro": "só bots e canais podem virar biblioteca"}
-            ms = await cli.get_messages(e, limit=40)
-            return {"ok": True, "titulo": getattr(e, "title", None) or getattr(e, "first_name", "") or conversa,
-                    "username": getattr(e, "username", None) or "", "bot": bool(getattr(e, "bot", False)),
-                    "mensagens": [_msg(m) for m in ms if not m.out]}
-        if conversa.lower() not in _cadastradas(paths):
-            return {"ok": False, "erro": "conversa não cadastrada: só falo com as que você cadastrou"}
-        peer = _peer(conversa)
-        if op == "testar":
-            e = await cli.get_entity(peer)
-            return {"ok": True, "nome": getattr(e, "title", None) or getattr(e, "first_name", "") or conversa,
-                    "bot": bool(getattr(e, "bot", False))}
-        if op == "pesquisar":
-            texto = str(d.get("comando") or "{q}").replace("{q}", str(d.get("termo", "")).strip())[:200]
-            enviada = await cli.send_message(peer, texto)
-            msgs = await _coletar(cli, peer, enviada.id, float(d.get("espera_s", 20)), float(d.get("silencio_s", 4)))
-            return {"ok": True, "mensagens": await _paginas(cli, peer, msgs)}
-        if op == "cover":
-            pasta = Path(d["pasta_fotos"]) if d.get("pasta_fotos") else None
-            if d.get("comando"):
-                enviada = await cli.send_message(peer, str(d["comando"])[:200])
-                ref = enviada.id
-            else:
-                m = await cli.get_messages(peer, ids=int(d.get("msg_id") or 0))
-                if not m or d.get("botao") is None:
-                    return {"ok": False, "erro": "mensagem/botão de cover não encontrado"}
-                ref = max(m.id, (await cli.get_messages(peer, limit=1))[0].id)
-                await m.click(int(d["botao"]))
-            msgs = await _coletar(cli, peer, ref, 25, 4, pasta)
-            return {"ok": True, "mensagens": msgs}
-        if op == "baixar":
-            alvo = Path(d["destino"]).expanduser()
-            if not str(alvo.resolve()).startswith(str(Path.home().resolve())):
-                return {"ok": False, "erro": "destino fora de /home/deck"}
-            if d.get("comando"):
-                ref = (await cli.send_message(peer, str(d["comando"])[:200])).id
-            else:
-                m = await cli.get_messages(peer, ids=int(d.get("msg_id") or 0))
-                if not m or d.get("botao") is None:
-                    return {"ok": False, "erro": "mensagem/botão de download não encontrado"}
-                ref = (await cli.get_messages(peer, limit=1))[0].id
-                await m.click(int(d["botao"]))
-            fim = time.monotonic() + float(d.get("espera_s", 180))
-            doc = None
-            while time.monotonic() < fim and doc is None:
-                await asyncio.sleep(3)
-                for m in await cli.get_messages(peer, min_id=ref, limit=30):
-                    if not m.out and m.document:
-                        doc = m
-                        break
-            if doc is None:
-                return {"ok": False, "erro": "a fonte não enviou arquivo (pode ter pedido outra etapa: veja a conversa)"}
-            alvo.mkdir(parents=True, exist_ok=True)
-            nome = re.sub(r"[/\\]", "_", doc.file.name or f"arquivo_{doc.id}{doc.file.ext or ''}")
-            tmp = alvo / (nome + ".dc-parcial")
-            await cli.download_media(doc, file=str(tmp))
-            import hashlib
-            h = hashlib.sha256()
-            with tmp.open("rb") as f:
-                for bloco in iter(lambda: f.read(1 << 20), b""):
-                    h.update(bloco)
-            final = alvo / nome
-            tmp.rename(final)
-            return {"ok": True, "arquivo": str(final), "bytes": final.stat().st_size, "sha256": h.hexdigest()}
-        if op == "recentes":
-            ms = await cli.get_messages(peer, limit=min(int(d.get("limite", 40)), 100))
-            return {"ok": True, "mensagens": [_msg(m) for m in ms if not m.out]}
-        return {"ok": False, "erro": "operação desconhecida"}
-    except errors.FloodWaitError as e:
-        return {"ok": False, "erro": f"o Telegram pediu para esperar {e.seconds} s (limite de uso)"}
-    except (errors.RPCError, ValueError) as e:
-        return {"ok": False, "erro": str(e)[:300]}
+        return await _operar(cli, paths, op, d)
     finally:
         await cli.disconnect()
         _protege(paths)
+
+
+# Operações que mexem na autenticação: só no processo dedicado (o serviço persistente recusa).
+ADMIN = {"configurar", "enviar_codigo", "confirmar", "senha", "revogar"}
+ENVIAM = {"pesquisar", "cover", "baixar", "conversa_enviar", "conversa_clicar", "testar"}
+_TRAVAS_CONV: dict = {}
+
+
+def _trava_conv(conversa) -> "asyncio.Lock":
+    """Uma operação que envia por vez em cada conversa (pesquisa, toque, envio manual): as respostas de um bot não
+    se misturam entre pedidos. Leitura não usa. Conversas diferentes seguem em paralelo."""
+    return _TRAVAS_CONV.setdefault(str(conversa).lstrip("@").lower(), asyncio.Lock())
+
+
+async def _operar(cli, paths, op: str, d: dict) -> dict:
+    """Operações com um cliente já conectado (processo dedicado ou serviço persistente)."""
+    from telethon import errors
+    try:
+        if op in ENVIAM and d.get("conversa"):
+            async with _trava_conv(d["conversa"]):
+                return await _operar_corpo(cli, paths, op, d)
+        return await _operar_corpo(cli, paths, op, d)
+    except errors.FloodWaitError as e:
+        return {"ok": False, "erro": f"o Telegram pediu para esperar {e.seconds} s (limite de uso)",
+                "espera_s": e.seconds}
+    except (errors.RPCError, ValueError) as e:
+        return {"ok": False, "erro": str(e)[:300]}
+
+
+async def _operar_corpo(cli, paths, op: str, d: dict) -> dict:
+    from telethon import errors
+    if op == "estado":
+        auth = await cli.is_user_authorized()
+        return {"ok": True, "configurada": True, "autenticada": auth,
+                "aguardando_codigo": bool(_cfg(paths).get("phone_code_hash")) and not auth}
+    if op == "enviar_codigo":
+        tel = re.sub(r"[^\d+]", "", str(d.get("telefone", "")))
+        if len(tel) < 10:
+            return {"ok": False, "erro": "telefone com DDI, ex.: +55 11 9…"}
+        r = await cli.send_code_request(tel)
+        _salvar_cfg(paths, {**_cfg(paths), "telefone": tel, "phone_code_hash": r.phone_code_hash})
+        return {"ok": True, "texto": "Código enviado pelo Telegram. Digite no painel."}
+    if op == "confirmar":
+        c = _cfg(paths)
+        try:
+            await cli.sign_in(c.get("telefone"), str(d.get("codigo", "")).strip(), phone_code_hash=c.get("phone_code_hash"))
+        except errors.SessionPasswordNeededError:
+            return {"ok": True, "precisa_senha": True}
+        _salvar_cfg(paths, {k: v for k, v in c.items() if k != "phone_code_hash"})
+        return {"ok": True, "autenticada": True}
+    if op == "senha":
+        await cli.sign_in(password=str(d.get("senha", "")))
+        _salvar_cfg(paths, {k: v for k, v in _cfg(paths).items() if k != "phone_code_hash"})
+        return {"ok": True, "autenticada": True}
+    if op == "revogar":
+        if await cli.is_user_authorized():
+            await cli.log_out()
+        return {"ok": True, "texto": "Sessão revogada no Telegram e apagada daqui."}
+    if not await cli.is_user_authorized():
+        return {"ok": False, "erro": "Telegram não autenticado: faça a autenticação no painel"}
+    if op == "conversas":
+        # pedido do dono (12/12): escolher da lista em vez de digitar. Só bots e canais: pessoas e grupos nunca
+        # aparecem, e nenhuma mensagem é lida aqui (só nome e @ de cada diálogo).
+        out = []
+        async for dg in cli.iter_dialogs(limit=400):
+            e = dg.entity
+            bot = bool(getattr(e, "bot", False))
+            canal = bool(getattr(e, "broadcast", False))
+            if not (bot or canal):
+                continue
+            out.append({"id": str(dg.id), "username": getattr(e, "username", None) or "",
+                        "titulo": dg.name or "", "tipo": "bot" if bot else "canal"})
+        return {"ok": True, "conversas": out}
+    if op == "amostras":  # só as conversas que o dono vai aprovar (bots/canais com nome de plataforma)
+        out = {}
+        for c in [str(x) for x in (d.get("conversas") or [])][:40]:
+            try:
+                e = await cli.get_entity(_peer(c))
+                if not (getattr(e, "bot", False) or getattr(e, "broadcast", False)):
+                    continue
+                out[c] = [_msg(m) for m in await cli.get_messages(e, limit=15) if not m.out]
+            except (errors.RPCError, ValueError):
+                out[c] = []
+        return {"ok": True, "amostras": out}
+    if op == "documento_verificado":
+        from . import telegram_catalogo as TC
+        fonte, item = TC.resolver(paths, d.get("id"))
+        if fonte["conversa"].lower() not in _cadastradas(paths):
+            return {"ok": False, "erro": "conversa não cadastrada"}
+        entity = await cli.get_entity(_peer(fonte["conversa"]))
+        if not (getattr(entity, "bot", False) or getattr(entity, "broadcast", False)):
+            return {"ok": False, "erro": "fonte não é bot ou canal"}
+        target = TC.descritor_path(paths, fonte)
+        if fonte.get("modo", "mensagem") == "bot":
+            ok = await _entrega_dinamica(cli, entity, fonte, item, target, espera_s=90, paths=paths)
+        else:
+            msg = await cli.get_messages(entity, ids=fonte["mensagem"])
+            ok = await _guardar_descritor(cli, msg, target, fonte, item)
+        if not ok:
+            return {"ok": False, "erro": "nem torrent nem arquivo verificado recebido"}
+        return {"ok": True}
+    if op == "catalogo_distribuidor":
+        from . import telegram_inventario as TI
+        dist, _b = TI._distribuidor(paths, str(d.get("id") or ""))
+        if dist["conversa"].lower() not in _cadastradas(paths):
+            return {"ok": False, "erro": "conversa não cadastrada"}
+        entity = await cli.get_entity(_peer(dist["conversa"]))
+        if not await _catalogo_dinamico(cli, entity, dist, TI.recebido_path(paths, dist["id"])):
+            return {"ok": False, "erro": "o bot não enviou o catálogo (documento JSON)"}
+        return {"ok": True}
+    if op == "pesquisar_varias":  # um cliente, todos os bots ao mesmo tempo (a sessão é uma só)
+        cad = _cadastradas(paths)
+
+        async def uma(p):
+            c = str(p.get("conversa") or "").lstrip("@")
+            if c.lower() not in cad:
+                return c, {"ok": False, "erro": "conversa não cadastrada"}
+            try:
+                peer = _peer(c)
+                texto = str(p.get("comando") or "{q}").replace("{q}", str(p.get("termo", "")).strip())[:200]
+                async with _trava_conv(c):
+                    enviada = await cli.send_message(peer, texto)
+                    msgs = await _coletar(cli, peer, enviada.id, float(p.get("espera_s", 20)),
+                                          float(p.get("silencio_s", 4)))
+                    msgs = await _paginas(cli, peer, msgs)
+                return c, {"ok": True, "mensagens": msgs}
+            except Exception as e:  # noqa: BLE001 - um bot fora do ar não derruba os outros
+                return c, {"ok": False, "erro": f"{type(e).__name__}: {e}"[:200]}
+        pares = await asyncio.gather(*(uma(p) for p in (d.get("pedidos") or [])[:30]))
+        return {"ok": True, "resultados": dict(pares)}
+    conversa = str(d.get("conversa") or "").lstrip("@")
+    if op in ("conversa", "conversa_enviar", "conversa_clicar"):
+        if conversa.lower() not in _cadastradas(paths):
+            return {"ok": False, "erro": "conversa não cadastrada: só falo com as que você cadastrou"}
+        return await _conversa(cli, paths, conversa, d | {"_op": op})
+    if op == "sugerir":
+        e = await cli.get_entity(_peer(conversa))
+        if not (getattr(e, "bot", False) or getattr(e, "broadcast", False)):
+            return {"ok": False, "erro": "só bots e canais podem virar biblioteca"}
+        ms = await cli.get_messages(e, limit=40)
+        return {"ok": True, "titulo": getattr(e, "title", None) or getattr(e, "first_name", "") or conversa,
+                "username": getattr(e, "username", None) or "", "bot": bool(getattr(e, "bot", False)),
+                "mensagens": [_msg(m) for m in ms if not m.out]}
+    if conversa.lower() not in _cadastradas(paths):
+        return {"ok": False, "erro": "conversa não cadastrada: só falo com as que você cadastrou"}
+    peer = _peer(conversa)
+    if op == "testar":
+        e = await cli.get_entity(peer)
+        return {"ok": True, "nome": getattr(e, "title", None) or getattr(e, "first_name", "") or conversa,
+                "bot": bool(getattr(e, "bot", False))}
+    if op == "pesquisar":
+        texto = str(d.get("comando") or "{q}").replace("{q}", str(d.get("termo", "")).strip())[:200]
+        enviada = await cli.send_message(peer, texto)
+        msgs = await _coletar(cli, peer, enviada.id, float(d.get("espera_s", 20)), float(d.get("silencio_s", 4)))
+        return {"ok": True, "mensagens": await _paginas(cli, peer, msgs)}
+    if op == "cover":
+        pasta = Path(d["pasta_fotos"]) if d.get("pasta_fotos") else None
+        if d.get("comando"):
+            enviada = await cli.send_message(peer, str(d["comando"])[:200])
+            ref = enviada.id
+        else:
+            m = await cli.get_messages(peer, ids=int(d.get("msg_id") or 0))
+            if not m or d.get("botao") is None:
+                return {"ok": False, "erro": "mensagem/botão de cover não encontrado"}
+            ref = max(m.id, (await cli.get_messages(peer, limit=1))[0].id)
+            await m.click(int(d["botao"]))
+        msgs = await _coletar(cli, peer, ref, 25, 4, pasta)
+        return {"ok": True, "mensagens": msgs}
+    if op == "baixar":
+        alvo = Path(d["destino"]).expanduser()
+        if not str(alvo.resolve()).startswith(str(Path.home().resolve())):
+            return {"ok": False, "erro": "destino fora de /home/deck"}
+        if d.get("comando"):
+            ref = (await cli.send_message(peer, str(d["comando"])[:200])).id
+        else:
+            m = await cli.get_messages(peer, ids=int(d.get("msg_id") or 0))
+            if not m or d.get("botao") is None:
+                return {"ok": False, "erro": "mensagem/botão de download não encontrado"}
+            ref = (await cli.get_messages(peer, limit=1))[0].id
+            await m.click(int(d["botao"]))
+        fim = time.monotonic() + float(d.get("espera_s", 180))
+        doc = None
+        while time.monotonic() < fim and doc is None:
+            await asyncio.sleep(3)
+            for m in await cli.get_messages(peer, min_id=ref, limit=30):
+                if not m.out and m.document:
+                    doc = m
+                    break
+        if doc is None:
+            return {"ok": False, "erro": "a fonte não enviou arquivo (pode ter pedido outra etapa: veja a conversa)"}
+        alvo.mkdir(parents=True, exist_ok=True)
+        nome = re.sub(r"[/\\]", "_", doc.file.name or f"arquivo_{doc.id}{doc.file.ext or ''}")
+        tmp = alvo / (nome + ".dc-parcial")
+        await cli.download_media(doc, file=str(tmp))
+        import hashlib
+        h = hashlib.sha256()
+        with tmp.open("rb") as f:
+            for bloco in iter(lambda: f.read(1 << 20), b""):
+                h.update(bloco)
+        final = alvo / nome
+        tmp.rename(final)
+        return {"ok": True, "arquivo": str(final), "bytes": final.stat().st_size, "sha256": h.hexdigest()}
+    if op == "recentes":
+        ms = await cli.get_messages(peer, limit=min(int(d.get("limite", 40)), 100))
+        return {"ok": True, "mensagens": [_msg(m) for m in ms if not m.out]}
+    return {"ok": False, "erro": "operação desconhecida"}
 
 
 def main(argv: list[str]) -> int:

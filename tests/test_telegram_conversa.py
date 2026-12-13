@@ -151,11 +151,12 @@ def test_painel_usa_a_conversa_da_biblioteca_e_nao_a_do_cliente(ctx, monkeypatch
 
 
 def test_leitura_nao_trava_atras_de_uma_pesquisa_em_andamento(ctx, monkeypatch):
+    """13/12: com a sessão persistente, ler não entra em fila de ninguém (antes devolvia "ocupado")."""
     paths, lib = ctx
-    monkeypatch.setattr(B, "telegram", lambda *a, **k: pytest.fail("não deveria chamar o Telegram"))
+    monkeypatch.setattr(B, "telegram", lambda *a, **k: {"ok": True, "mensagens": [{"id": 1}]})
     trava = B._trava("tg:meu_bot")
     trava.acquire()
     try:
-        assert B.conversa(paths, "conversa", {"biblioteca": lib["id"]}) == {"ok": True, "ocupado": True, "mensagens": None}
+        assert B.conversa(paths, "conversa", {"biblioteca": lib["id"]})["mensagens"] == [{"id": 1}]
     finally:
         trava.release()
